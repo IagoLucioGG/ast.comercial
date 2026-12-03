@@ -1,0 +1,74 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+import UiModal from '@/components/ui/UiModal.vue'
+import { useAcoesNegocio } from '@/composables/useAcoesNegocio'
+import { odataRequest } from '@/services/api'
+
+const props = defineProps<{ modelValue: boolean; negocioId: number | null; titulo?: string }>()
+const emit = defineEmits<{ 'update:modelValue': [v: boolean]; ganho: [id: number] }>()
+
+const { ganhar, processando } = useAcoesNegocio()
+const verificando = ref(false)
+const pendencias = ref<string[]>([])
+const erro = ref('')
+
+// Ao abrir, pergunta ao servidor o que falta (regras do funil) para avisar antes de tentar ganhar.
+watch(() => props.modelValue, async (aberto) => {
+  if (!aberto || props.negocioId === null) return
+  verificando.value = true
+  pendencias.value = []
+  erro.value = ''
+  try {
+    const r = await odataRequest<{ pendencias: string[] }>('GET', `Negocios(${props.negocioId})/PendenciasGanho`)
+    pendencias.value = r.pendencias ?? []
+  } catch (e) {
+    erro.value = e instanceof Error ? e.message : 'Não foi possível verificar o negócio.'
+  } finally {
+    verificando.value = false
+  }
+})
+
+async function confirmar() {
+  if (props.negocioId === null) return
+  if (await ganhar(props.negocioId)) {
+    emit('ganho', props.negocioId)
+    emit('update:modelValue', false)
+  }
+}
+</script>
+
+<template>
+  <UiModal :model-value="modelValue" titulo="Ganhar negócio" largura="460px" @update:model-value="emit('update:modelValue', $event)">
+    <p v-if="titulo" class="gn-nome">{{ titulo }}</p>
+
+    <p v-if="verificando" class="gn-info"><i class="mdi mdi-loading mdi-spin" aria-hidden="true"></i> Verificando o negócio...</p>
+    <p v-else-if="erro" class="gn-erro" role="alert">{{ erro }}</p>
+    <div v-else-if="pendencias.length" class="gn-alerta" role="alert">
+      <strong>Antes de ganhar, resolva:</strong>
+      <ul><li v-for="p in pendencias" :key="p">{{ p }}</li></ul>
+      <small>Essas exigências vêm das regras do funil (Administração → Funis).</small>
+    </div>
+    <p v-else class="gn-info">Confirma que este negócio foi ganho? As integrações configuradas (como o ERP) serão acionadas.</p>
+
+    <template #rodape>
+      <button class="gn-btn" type="button" @click="emit('update:modelValue', false)">Cancelar</button>
+      <button class="gn-btn gn-ok" type="button" :disabled="verificando || processando || pendencias.length > 0 || !!erro" @click="confirmar">
+        {{ processando ? 'Salvando...' : 'Marcar como ganho' }}
+      </button>
+    </template>
+  </UiModal>
+</template>
+
+<style scoped>
+.gn-nome { font-size: 13px; color: var(--text-secondary); margin-bottom: 14px; }
+.gn-info { font-size: 13px; color: var(--text-primary); }
+.gn-erro { font-size: 13px; color: var(--danger); }
+.gn-alerta { border: 1px solid rgba(245, 158, 11, .5); background: rgba(245, 158, 11, .08); border-radius: 8px; padding: 12px 14px; font-size: 13px; color: var(--text-primary); }
+.gn-alerta ul { margin: 8px 0; padding-left: 18px; }
+.gn-alerta small { color: var(--text-muted); }
+.gn-btn { padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-secondary); font-size: 12px; font-weight: 600; cursor: pointer; }
+.gn-btn:hover:not(:disabled) { background: var(--bg-elevated); color: var(--text-primary); }
+.gn-btn:disabled { opacity: .5; cursor: not-allowed; }
+.gn-ok { background: #16a34a; border-color: #16a34a; color: #fff; }
+.gn-ok:hover:not(:disabled) { background: #16a34a; color: #fff; filter: brightness(1.1); }
+</style>

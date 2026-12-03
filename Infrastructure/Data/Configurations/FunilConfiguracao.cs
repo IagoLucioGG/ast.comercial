@@ -15,6 +15,9 @@ public class FunilConfiguracao : IEntityTypeConfiguration<Funil>
         builder.Property(f => f.Descricao).HasMaxLength(500);
         builder.Property(f => f.ProibirRetornoEtapa).HasDefaultValue(false);
         builder.Property(f => f.ExigirTodasEtapas).HasDefaultValue(false);
+        builder.Property(f => f.ExigirContatoAoGanhar).HasDefaultValue(false);
+        builder.Property(f => f.ExigirItensAoGanhar).HasDefaultValue(false);
+        builder.Property(f => f.ExigirDadosClienteAoGanhar).HasDefaultValue(false);
     }
 }
 

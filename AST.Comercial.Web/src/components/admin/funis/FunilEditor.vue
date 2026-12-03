@@ -5,7 +5,10 @@ import { campo, lista, mensagemErro, type Registro } from '@/composables/useEnti
 import { useToast } from '@/composables/useToast'
 import ChecklistEtapaEditor from '@/components/admin/funis/ChecklistEtapaEditor.vue'
 
-export interface FunilReg { id: number; nome: string; descricao: string; proibirRetorno: boolean; exigirTodas: boolean }
+export interface FunilReg {
+  id: number; nome: string; descricao: string; proibirRetorno: boolean; exigirTodas: boolean
+  exigirContato: boolean; exigirItens: boolean; exigirDadosCliente: boolean
+}
 
 const props = defineProps<{ funil: FunilReg }>()
 const emit = defineEmits<{ alterado: []; arquivado: [] }>()
@@ -17,6 +20,9 @@ const nome = ref('')
 const descricao = ref('')
 const proibirRetorno = ref(false)
 const exigirTodas = ref(false)
+const exigirContato = ref(false)
+const exigirItens = ref(false)
+const exigirDadosCliente = ref(false)
 const salvandoFunil = ref(false)
 
 const etapas = ref<Etapa[]>([])
@@ -28,13 +34,18 @@ const expandida = ref<number | null>(null)
 
 const sujo = computed(() =>
   nome.value.trim() !== props.funil.nome || descricao.value.trim() !== props.funil.descricao
-  || proibirRetorno.value !== props.funil.proibirRetorno || exigirTodas.value !== props.funil.exigirTodas)
+  || proibirRetorno.value !== props.funil.proibirRetorno || exigirTodas.value !== props.funil.exigirTodas
+  || exigirContato.value !== props.funil.exigirContato || exigirItens.value !== props.funil.exigirItens
+  || exigirDadosCliente.value !== props.funil.exigirDadosCliente)
 
 function preencher() {
   nome.value = props.funil.nome
   descricao.value = props.funil.descricao
   proibirRetorno.value = props.funil.proibirRetorno
   exigirTodas.value = props.funil.exigirTodas
+  exigirContato.value = props.funil.exigirContato
+  exigirItens.value = props.funil.exigirItens
+  exigirDadosCliente.value = props.funil.exigirDadosCliente
 }
 
 async function carregarEtapas() {
@@ -60,6 +71,7 @@ async function salvarFunil() {
   try {
     await odataRequest('PATCH', `Funis(${props.funil.id})`, {
       Nome: n, Descricao: descricao.value.trim() || null, ProibirRetornoEtapa: proibirRetorno.value, ExigirTodasEtapas: exigirTodas.value,
+      ExigirContatoAoGanhar: exigirContato.value, ExigirItensAoGanhar: exigirItens.value, ExigirDadosClienteAoGanhar: exigirDadosCliente.value,
     })
     toast.success('Funil salvo.')
     emit('alterado')
@@ -155,7 +167,8 @@ function alternarChecklist(id: number) { expandida.value = expandida.value === i
 
 watch(() => props.funil.id, () => { expandida.value = null; preencher(); carregarEtapas() })
 // Só reenche o formulário se os valores gravados mudarem (um refresh da lista não apaga edição em andamento)
-watch(() => [props.funil.nome, props.funil.descricao, props.funil.proibirRetorno, props.funil.exigirTodas], preencher)
+watch(() => [props.funil.nome, props.funil.descricao, props.funil.proibirRetorno, props.funil.exigirTodas,
+  props.funil.exigirContato, props.funil.exigirItens, props.funil.exigirDadosCliente], preencher)
 onMounted(() => { preencher(); carregarEtapas() })
 </script>
 
@@ -182,6 +195,21 @@ onMounted(() => { preencher(); carregarEtapas() })
         <label class="fe-check">
           <input v-model="exigirTodas" type="checkbox" />
           <span><strong>Exigir passar por todas as etapas</strong><small>O negócio só avança para a etapa seguinte, sem pular.</small></span>
+        </label>
+      </fieldset>
+      <fieldset class="fe-regras">
+        <legend>Para ganhar um negócio (ideal quando a venda segue para o ERP)</legend>
+        <label class="fe-check">
+          <input v-model="exigirContato" type="checkbox" />
+          <span><strong>Exigir contato principal</strong><small>O negócio precisa ter a pessoa de contato definida.</small></span>
+        </label>
+        <label class="fe-check">
+          <input v-model="exigirItens" type="checkbox" />
+          <span><strong>Exigir produtos no negócio</strong><small>Ao menos um produto deve estar na aba Produtos.</small></span>
+        </label>
+        <label class="fe-check">
+          <input v-model="exigirDadosCliente" type="checkbox" />
+          <span><strong>Exigir dados completos do cliente</strong><small>CNPJ/CPF válido, endereço, cidade, estado e CEP.</small></span>
         </label>
       </fieldset>
       <div class="fe-rodape">

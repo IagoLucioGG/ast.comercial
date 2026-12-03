@@ -5,6 +5,8 @@ using AST.Comercial.Infrastructure.Data;
 using Microsoft.AspNetCore.OData.Deltas;
 using Microsoft.EntityFrameworkCore;
 
+using AST.Comercial.Application.Negocios;
+
 namespace AST.Comercial.Application.Servicos;
 
 public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador, IIntegracaoEventoPublicador integracaoPublicador, IChecklistServico checklists) : INegocioServico
@@ -22,6 +24,7 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         negocio.EmpresaId = db.EmpresaIdAtual;
         negocio.ResponsavelId ??= db.UsuarioIdAtual;
         await ValidarResponsavelAsync(negocio.ResponsavelId, ct);
+        await ValidarContatoPrincipalAsync(negocio, ct);
 
         // A etapa precisa existir e pertencer ao funil informado
         var etapaValida = await db.EtapasFunil.AnyAsync(e => e.Id == negocio.EtapaId && e.FunilId == negocio.FunilId, ct);
@@ -62,9 +65,16 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         var funilAnteriorId = negocio.FunilId;
         var empresaId = negocio.EmpresaId;
         var responsavelAnteriorId = negocio.ResponsavelId;
+        var (contatoAnteriorId, clienteAnteriorId) = (negocio.PessoaContatoId, negocio.ClienteId);
 
         delta.Patch(negocio);
         negocio.EmpresaId = empresaId; // o tenant nunca muda via PATCH
+
+        if (negocio.PessoaContatoId != contatoAnteriorId || negocio.ClienteId != clienteAnteriorId)
+        {
+            try { await ValidarContatoPrincipalAsync(negocio, ct); }
+            catch { await db.Entry(negocio).ReloadAsync(ct); throw; }
+        }
 
         if (negocio.ResponsavelId != responsavelAnteriorId)
         {
@@ -146,10 +156,27 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         return true;
     }
 
+    public async Task<IReadOnlyList<string>> ObterPendenciasGanhoAsync(long id, CancellationToken ct = default)
+    {
+        var negocio = await db.Negocios.AsNoTracking().FirstOrDefaultAsync(n => n.Id == id, ct)
+            ?? throw new KeyNotFoundException($"Negócio {id} não encontrado.");
+        var funil = await db.Funis.AsNoTracking().FirstOrDefaultAsync(f => f.Id == negocio.FunilId, ct);
+        var cliente = await db.Clientes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == negocio.ClienteId, ct);
+        if (funil is null || cliente is null) return [];
+
+        var itens = await db.ItensNegocio.CountAsync(i => i.NegocioId == id, ct);
+        return ValidadorGanharNegocio.Pendencias(funil, cliente, negocio.PessoaContatoId is not null, itens);
+    }
+
     public async Task GanharAsync(long id, CancellationToken ct = default)
     {
         var negocio = await db.Negocios.FirstOrDefaultAsync(n => n.Id == id, ct)
             ?? throw new KeyNotFoundException($"Negócio {id} não encontrado.");
+
+        var pendencias = await ObterPendenciasGanhoAsync(id, ct);
+        if (pendencias.Count > 0)
+            throw new RegraNegocioException("Não é possível ganhar este negócio. " + string.Join(" ", pendencias));
+
         negocio.FechadoEm = DateTime.UtcNow;
         negocio.MotivoPerdaId = null;
         negocio.StatusId = await ObterStatusPorTipoAsync(TipoStatusNegocio.Ganho, negocio.StatusId, ct);
@@ -223,6 +250,15 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
                 return;
         }
         await checklists.ValidarObrigatoriosAsync(negocio.Id, etapaAnteriorId, ct);
+    }
+
+    /// <summary>O contato principal precisa existir e pertencer ao cliente do negócio.</summary>
+    private async Task ValidarContatoPrincipalAsync(Negocio negocio, CancellationToken ct)
+    {
+        if (negocio.PessoaContatoId is null) return;
+        var pertence = await db.PessoasContato.AnyAsync(p => p.Id == negocio.PessoaContatoId && p.ClienteId == negocio.ClienteId, ct);
+        if (!pertence)
+            throw new RegraNegocioException("O contato informado não existe ou não pertence ao cliente do negócio.");
     }
 
     /// <summary>O responsável precisa ser um usuário ativo da mesma empresa (filtro global do EF).</summary>

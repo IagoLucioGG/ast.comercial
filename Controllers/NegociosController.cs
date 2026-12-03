@@ -52,6 +52,21 @@ public class NegociosController(INegocioServico servico) : ODataController
         }
     }
 
+    /// <summary>Lista o que falta para ganhar o negócio (regras do funil). Usada pela confirmação da tela.</summary>
+    [HttpGet("odata/Negocios({key})/PendenciasGanho")]
+    public async Task<ActionResult> PendenciasGanho(long key, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var pendencias = await servico.ObterPendenciasGanhoAsync(key, cancellationToken);
+            return Ok(new { pendencias });
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
+    }
+
     [HttpPost("odata/Negocios({key})/Perder")]
     public async Task<ActionResult> Perder(long key, [FromBody] PerderNegocioRequest? corpo, CancellationToken cancellationToken)
     {

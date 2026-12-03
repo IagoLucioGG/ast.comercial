@@ -10,6 +10,7 @@ import { useToast } from '@/composables/useToast'
 import UiTabs, { type AbaConfig } from '@/components/ui/UiTabs.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import PerderNegocioModal from '@/components/negocio/PerderNegocioModal.vue'
+import GanharNegocioModal from '@/components/negocio/GanharNegocioModal.vue'
 import DadosEntidade, { type CampoDef } from '@/components/detalhe/DadosEntidade.vue'
 import ContatosEntidade from '@/components/detalhe/ContatosEntidade.vue'
 import AtividadesEntidade from '@/components/detalhe/AtividadesEntidade.vue'
@@ -43,7 +44,7 @@ async function carregar(idNegocio: number, silencioso = false) {
     carregando.value = false
   }
 }
-const { ganhar, reabrir, processando } = useAcoesNegocio()
+const { reabrir, processando } = useAcoesNegocio()
 
 interface EtapaItem { id: number; nome: string; ordem: number }
 const etapas = ref<EtapaItem[]>([])
@@ -55,6 +56,7 @@ const salvandoResp = ref(false)
 const contatos = ref<{ id: number; nome: string }[]>([])
 const movendo = ref<number | null>(null)
 const perderAberto = ref(false)
+const ganharAberto = ref(false)
 const abaAtiva = ref('dados')
 const chaveTimeline = ref(0)
 const auxPronto = ref(false)
@@ -185,7 +187,7 @@ async function trocarResponsavel(valor: string) {
   }
 }
 
-async function aoGanhar() { if (await ganhar(id.value)) await recarregar() }
+async function aoGanhar() { await recarregar() }
 async function aoReabrir() { if (await reabrir(id.value)) await recarregar() }
 async function aoPerder() { await recarregar() }
 
@@ -221,7 +223,7 @@ onMounted(iniciar)
             </div>
             <div class="nd-acoes">
               <template v-if="!fechado">
-                <button class="nd-btn nd-ganhar" :disabled="processando" @click="aoGanhar"><i class="mdi mdi-trophy-outline"></i> Ganhar</button>
+                <button class="nd-btn nd-ganhar" :disabled="processando" @click="ganharAberto = true"><i class="mdi mdi-trophy-outline"></i> Ganhar</button>
                 <button class="nd-btn nd-perder" :disabled="processando" @click="perderAberto = true"><i class="mdi mdi-close-circle-outline"></i> Perder</button>
               </template>
               <button v-else class="nd-btn" :disabled="processando" @click="aoReabrir"><i class="mdi mdi-restore"></i> Reabrir</button>
@@ -281,7 +283,7 @@ onMounted(iniciar)
           <DetalheEstado v-if="abaAtiva === 'dados' && !auxPronto" carregando />
           <DadosEntidade v-else-if="abaAtiva === 'dados'" entidade="Negocio" endpoint="Negocios" :registro="negocio" :padrao="camposPadrao" :moedas="moedas" @salvo="recarregar" />
           <template v-else-if="abaAtiva === 'contatos'">
-            <ContatosEntidade v-if="clienteId" :cliente-id="clienteId" :principal-id="campo(negocio, 'PessoaContatoId')" />
+            <ContatosEntidade v-if="clienteId" :cliente-id="clienteId" :principal-id="campo(negocio, 'PessoaContatoId')" :negocio-id="fechado ? null : id" @principal-alterado="recarregar" />
           </template>
           <AtividadesEntidade v-else-if="abaAtiva === 'atividades'" endpoint="Negocios" :pai-id="id" :vinculo="{ NegocioId: id, ...(clienteId ? { ClienteId: clienteId } : {}) }" @alterado="chaveTimeline++" />
           <PropostasEntidade v-else-if="abaAtiva === 'propostas'" filtro-campo="NegocioId" :pai-id="id" :nova-query="{ negocioId: id, ...(clienteId ? { clienteId } : {}) }" />
@@ -294,6 +296,7 @@ onMounted(iniciar)
         </section>
 
         <PerderNegocioModal v-model="perderAberto" :negocio-id="id" :titulo="campo(negocio, 'Titulo')" @perdido="aoPerder" />
+        <GanharNegocioModal v-model="ganharAberto" :negocio-id="id" :titulo="campo(negocio, 'Titulo')" @ganho="aoGanhar" />
       </template>
     </DetalheEstado>
   </div>

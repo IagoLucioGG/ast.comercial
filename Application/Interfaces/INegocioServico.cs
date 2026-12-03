@@ -12,6 +12,8 @@ public interface INegocioServico
     Task<Negocio?> AtualizarAsync(long id, Delta<Negocio> delta, CancellationToken ct = default);
     Task<bool> RemoverAsync(long id, CancellationToken ct = default);
     Task GanharAsync(long id, CancellationToken ct = default);
+    /// <summary>O que falta para ganhar o negócio, segundo as regras do funil (lista vazia = pode ganhar).</summary>
+    Task<IReadOnlyList<string>> ObterPendenciasGanhoAsync(long id, CancellationToken ct = default);
     Task PerderAsync(long id, long? motivoPerdaId = null, CancellationToken ct = default);
     Task ReabrirAsync(long id, CancellationToken ct = default);
     IQueryable<StatusNegocio> ObterStatus();

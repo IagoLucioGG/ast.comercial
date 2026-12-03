@@ -3,6 +3,7 @@ import { computed, ref, toRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import KanbanColuna from '@/components/funil/KanbanColuna.vue'
 import PerderNegocioModal from '@/components/negocio/PerderNegocioModal.vue'
+import GanharNegocioModal from '@/components/negocio/GanharNegocioModal.vue'
 import { useFunisStore } from '@/stores/funis'
 import { useFunilKanban, type FiltroStatus } from '@/composables/useFunilKanban'
 import { useAcoesNegocio } from '@/composables/useAcoesNegocio'
@@ -92,8 +93,17 @@ async function soltar(etapaId: number) {
   if (a && a.deEtapaId !== etapaId) await mover(a.id, etapaId)
 }
 
-async function ganhar(id: number) {
-  if (await acoes.ganhar(id)) await kanban.aposFechamento(id)
+const ganhando = ref<{ id: number; titulo: string } | null>(null)
+const ganharAberto = computed({
+  get: () => ganhando.value !== null,
+  set: (v: boolean) => { if (!v) ganhando.value = null },
+})
+
+function ganhar(id: number) {
+  for (const c of Object.values(kanban.colunas)) {
+    const card = c.cards.find((x) => x.id === id)
+    if (card) { ganhando.value = { id, titulo: card.titulo }; return }
+  }
 }
 
 function perder(id: number) {
@@ -130,6 +140,7 @@ defineExpose({
     />
   </div>
   <PerderNegocioModal v-model="perderAberto" :negocio-id="perdendo?.id ?? null" :titulo="perdendo?.titulo" @perdido="kanban.aposFechamento" />
+  <GanharNegocioModal v-model="ganharAberto" :negocio-id="ganhando?.id ?? null" :titulo="ganhando?.titulo" @ganho="kanban.aposFechamento" />
 </template>
 
 <style scoped>

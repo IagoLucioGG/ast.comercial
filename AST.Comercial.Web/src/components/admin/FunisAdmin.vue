@@ -16,6 +16,8 @@ const campoNovo = ref<HTMLInputElement | null>(null)
 
 const selecionado = computed(() => funis.value.find((f) => f.id === selecionadoId.value) ?? null)
 
+const SELECT_FUNIL = 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas,ExigirContatoAoGanhar,ExigirItensAoGanhar,ExigirDadosClienteAoGanhar'
+
 function paraFunil(r: Registro): FunilReg {
   return {
     id: Number(campo(r, 'Id')),
@@ -23,6 +25,9 @@ function paraFunil(r: Registro): FunilReg {
     descricao: String(campo(r, 'Descricao') ?? ''),
     proibirRetorno: !!campo(r, 'ProibirRetornoEtapa'),
     exigirTodas: !!campo(r, 'ExigirTodasEtapas'),
+    exigirContato: !!campo(r, 'ExigirContatoAoGanhar'),
+    exigirItens: !!campo(r, 'ExigirItensAoGanhar'),
+    exigirDadosCliente: !!campo(r, 'ExigirDadosClienteAoGanhar'),
   }
 }
 
@@ -30,7 +35,7 @@ async function carregar(manterSelecao = true) {
   carregando.value = true
   erro.value = ''
   try {
-    const q = montarQuery({ $select: 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas', $orderby: 'Ordem asc,Id asc', $top: 100 })
+    const q = montarQuery({ $select: SELECT_FUNIL, $orderby: 'Ordem asc,Id asc', $top: 100 })
     funis.value = lista<Registro>(await odataRequest<unknown>('GET', `Funis${q}`)).map(paraFunil)
     if (!manterSelecao || !funis.value.some((f) => f.id === selecionadoId.value)) selecionadoId.value = funis.value[0]?.id ?? null
   } catch (e) {
@@ -43,7 +48,7 @@ async function carregar(manterSelecao = true) {
 /** Recarrega a lista sem mexer na tela (nomes/regras podem ter mudado). */
 async function atualizarLista() {
   try {
-    const q = montarQuery({ $select: 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas', $orderby: 'Ordem asc,Id asc', $top: 100 })
+    const q = montarQuery({ $select: SELECT_FUNIL, $orderby: 'Ordem asc,Id asc', $top: 100 })
     funis.value = lista<Registro>(await odataRequest<unknown>('GET', `Funis${q}`)).map(paraFunil)
   } catch (e) {
     toast.error(mensagemErro(e, 'Não foi possível atualizar a lista de funis'))

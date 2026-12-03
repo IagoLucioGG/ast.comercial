@@ -578,6 +578,10 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<DateTime?>("AtualizadoEm")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Bairro")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("Cep")
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
@@ -586,6 +590,14 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("Cidade")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("CodigoCnae")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Complemento")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -611,6 +623,10 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasMaxLength(2)
                         .HasColumnType("character varying(2)");
 
+                    b.Property<string>("InscricaoEstadual")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -621,6 +637,10 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.Property<long?>("OrigemId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("Pais")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
 
                     b.Property<long?>("PorteEmpresaId")
                         .HasColumnType("bigint");
@@ -872,6 +892,10 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("NomeErp")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
                     b.Property<string>("RazaoSocial")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
@@ -879,6 +903,11 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<string>("Telefone")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
+
+                    b.Property<bool>("VendasIntegradasErp")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.HasKey("Id");
 
@@ -1687,6 +1716,21 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.Property<long>("EmpresaId")
                         .HasColumnType("bigint");
+
+                    b.Property<bool>("ExigirContatoAoGanhar")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("ExigirDadosClienteAoGanhar")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("ExigirItensAoGanhar")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("ExigirTodasEtapas")
                         .ValueGeneratedOnAdd()

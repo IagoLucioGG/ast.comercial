@@ -19,11 +19,19 @@ export interface PermissaoEntidade {
   escopo: EscopoVisibilidade
 }
 
+/** Módulos da empresa. Com as vendas integradas ao ERP, Pedidos fica desativado para todos os perfis. */
+interface ModulosEmpresa {
+  pedidos: boolean
+  vendasIntegradasErp: boolean
+  nomeErp: string | null
+}
+
 interface MinhasPermissoes {
   usuarioId: number | null
   perfil: string
   administrador: boolean
   permissoes: PermissaoEntidade[]
+  modulos?: ModulosEmpresa
 }
 
 // Estado único (módulo): todas as telas compartilham a mesma cópia das permissões do usuário logado.
@@ -107,8 +115,13 @@ export function usePermissoes() {
   const administrador = computed(() => dados.value?.administrador === true)
   const perfil = computed(() => dados.value?.perfil ?? '')
 
+  const vendasIntegradas = computed(() => dados.value?.modulos?.vendasIntegradasErp === true)
+  const nomeErp = computed(() => dados.value?.modulos?.nomeErp ?? null)
+
   function pode(entidade: EntidadeChave | string, acao: AcaoPermissao = 'ver'): boolean {
     if (!dados.value) return true
+    // Módulo desativado vale para todos, inclusive o Administrador
+    if (entidade === 'Pedido' && dados.value.modulos?.pedidos === false) return false
     if (dados.value.administrador) return true
     const p = mapaPorEntidade.value.get(entidade)
     if (!p) return false
@@ -125,5 +138,5 @@ export function usePermissoes() {
     return mapaPorEntidade.value.get(entidade)?.escopo ?? 'Todos'
   }
 
-  return { carregar, limpar, pode, escopo, carregado, carregando, falhou, administrador, perfil }
+  return { carregar, limpar, pode, escopo, carregado, carregando, falhou, administrador, perfil, vendasIntegradas, nomeErp }
 }

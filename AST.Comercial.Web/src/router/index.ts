@@ -89,7 +89,10 @@ router.beforeEach(async (to) => {
         (to.meta.somenteAdmin === true && !perm.administrador.value) ||
         (!!to.meta.entidade && !perm.pode(to.meta.entidade, 'ver'))
       if (bloqueado) {
-        useToast().warning(`Sem permissão para acessar ${to.meta.titulo ?? 'esta tela'}.`)
+        const desativado = to.meta.entidade === 'Pedido' && perm.vendasIntegradas.value
+        useToast().warning(desativado
+          ? `${to.meta.titulo} está desativado: as vendas são integradas ao ${perm.nomeErp.value || 'ERP'}.`
+          : `Sem permissão para acessar ${to.meta.titulo ?? 'esta tela'}.`)
         return { name: 'home' }
       }
     }

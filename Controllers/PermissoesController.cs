@@ -18,7 +18,7 @@ public record SalvarPermissoesRequest(List<PermissaoItemDto>? Permissoes);
 /// </summary>
 [ApiController]
 [Route("api/permissoes")]
-public class PermissoesController(AppDbContext db, IPermissaoServico servico) : ControllerBase
+public class PermissoesController(AppDbContext db, IPermissaoServico servico, IModulosEmpresaServico modulosEmpresa) : ControllerBase
 {
     /// <summary>Entidades cujo escopo de visibilidade é aplicado pelo servidor (filtro global do EF).</summary>
     private static readonly HashSet<string> EntidadesComEscopoAplicado =
@@ -147,12 +147,15 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico) : 
             };
         });
 
+        var modulos = await modulosEmpresa.ObterAsync(db.EmpresaIdAtual, ct);
         return Ok(new
         {
             usuarioId = db.UsuarioIdAtual,
             perfil = perfil.ToString(),
             administrador = perfil == PerfilUsuario.Administrador,
-            permissoes = itens
+            permissoes = itens,
+            // Módulos da empresa: com as vendas integradas ao ERP, Pedidos fica desativado para todos os perfis.
+            modulos = new { pedidos = modulos.PedidosAtivos, vendasIntegradasErp = modulos.VendasIntegradasErp, nomeErp = modulos.NomeErp }
         });
     }
 }

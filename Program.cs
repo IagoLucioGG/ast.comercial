@@ -87,6 +87,8 @@ builder.Services.AddScoped<AST.Comercial.Infrastructure.Integracoes.ExecutorFlux
 builder.Services.AddScoped<IEtiquetaServico, EtiquetaServico>();
 builder.Services.AddScoped<IMetaServico, MetaServico>();
 builder.Services.AddScoped<IPedidoServico, PedidoServico>();
+builder.Services.AddScoped<IValorCampoRegistroServico, ValorCampoRegistroServico>();
+builder.Services.AddScoped<IModulosEmpresaServico, AST.Comercial.Infrastructure.Autorizacao.ModulosEmpresaServico>();
 builder.Services.AddScoped<IMoedaServico, MoedaServico>();
 builder.Services.AddSingleton<AST.Comercial.Application.Importacoes.ExecutorImportacao>();
 builder.Services.AddScoped<IImportacaoServico, ImportacaoServico>();
@@ -146,6 +148,10 @@ modelBuilder.EntitySet<FluxoAprovacao>("FluxosAprovacao");
 modelBuilder.EntitySet<SolicitacaoAprovacao>("SolicitacoesAprovacao");
 modelBuilder.EntitySet<Integracao>("Integracoes");
 modelBuilder.EntitySet<LogIntegracao>("LogsIntegracao");
+// Configuração de integração com entity sets próprios (POST/PATCH em Integracoes@... chegavam com o Delta vazio)
+modelBuilder.EntitySet<FluxoIntegracao>("FluxosIntegracao");
+modelBuilder.EntitySet<MapeamentoCampoIntegracao>("MapeamentosIntegracao");
+modelBuilder.EntitySet<EtapaFluxoIntegracao>("EtapasFluxoIntegracao");
 modelBuilder.EntitySet<Automacao>("Automacoes");
 modelBuilder.EntitySet<FiltroAutomacao>("FiltrosAutomacao");
 modelBuilder.EntitySet<AcaoAutomacao>("AcoesAutomacao");

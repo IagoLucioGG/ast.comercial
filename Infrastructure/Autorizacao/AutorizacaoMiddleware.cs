@@ -13,7 +13,7 @@ namespace AST.Comercial.Infrastructure.Autorizacao;
 /// </summary>
 public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMiddleware> logger)
 {
-    public async Task InvokeAsync(HttpContext context, AppDbContext db, IPermissaoServico permissoes)
+    public async Task InvokeAsync(HttpContext context, AppDbContext db, IPermissaoServico permissoes, IModulosEmpresaServico modulos)
     {
         var caminho = context.Request.Path;
         var controlado = caminho.StartsWithSegments("/odata", StringComparison.OrdinalIgnoreCase)
@@ -26,6 +26,19 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
             || db.PerfilAtual is null)
         {
             await next(context);
+            return;
+        }
+
+        // Vendas integradas ao ERP: o módulo Pedidos fica desativado para a empresa toda, inclusive para o Administrador.
+        if (MapaPermissaoRotas.EhRotaDePedidos(caminho)
+            && !(await modulos.ObterAsync(db.EmpresaIdAtual, context.RequestAborted)).PedidosAtivos)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            await context.Response.WriteAsJsonAsync(new
+            {
+                erro = "O módulo Pedidos está desativado: as vendas desta empresa são integradas ao ERP.",
+                status = 404
+            });
             return;
         }
 

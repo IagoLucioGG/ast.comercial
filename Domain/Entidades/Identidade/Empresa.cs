@@ -16,6 +16,15 @@ public class Empresa : EntidadeBase
     public string? Cep { get; set; }
     public string? LogoUrl { get; set; }
 
+    /// <summary>
+    /// As vendas ganhas seguem para um ERP (ex.: Bimer) e o pedido nasce lá. Quando ligado, o módulo Pedidos
+    /// fica desativado para toda a empresa (menu, telas e API).
+    /// </summary>
+    public bool VendasIntegradasErp { get; set; }
+
+    /// <summary>Nome do ERP, só para exibição (opcional).</summary>
+    public string? NomeErp { get; set; }
+
     public ICollection<Usuario> Usuarios { get; set; } = [];
     public ICollection<ValorCampo> OutrasPropriedades { get; set; } = [];
 }

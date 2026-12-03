@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AST.Comercial.Application.Servicos;
 
-public class EmpresaServico(AppDbContext db) : IEmpresaServico
+public class EmpresaServico(AppDbContext db, IModulosEmpresaServico modulos) : IEmpresaServico
 {
     // Empresa não tem filtro global de tenant: restringe sempre à empresa do usuário logado.
     public IQueryable<Empresa> ObterTodos()
@@ -46,6 +46,7 @@ public class EmpresaServico(AppDbContext db) : IEmpresaServico
         empresa.Estado = Limpar(empresa.Estado, 50, "Estado");
         empresa.Cep = Limpar(empresa.Cep, 15, "CEP");
         empresa.LogoUrl = Limpar(empresa.LogoUrl, 500, "Logo");
+        empresa.NomeErp = Limpar(empresa.NomeErp, 60, "Nome do ERP");
         if (empresa.Email is not null && !empresa.Email.Contains('@'))
             throw new RegraNegocioException("E-mail da empresa inválido.");
         if (empresa.LogoUrl is not null && !(empresa.LogoUrl.StartsWith("https://") || empresa.LogoUrl.StartsWith("http://") || empresa.LogoUrl.StartsWith('/')))
@@ -53,6 +54,7 @@ public class EmpresaServico(AppDbContext db) : IEmpresaServico
 
         empresa.AtualizadoEm = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+        modulos.Invalidar(empresa.Id); // a mudança de "vendas integradas ao ERP" vale já na próxima requisição
         return empresa;
     }
 

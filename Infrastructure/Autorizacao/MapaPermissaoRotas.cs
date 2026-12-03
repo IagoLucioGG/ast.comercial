@@ -87,6 +87,9 @@ public static partial class MapaPermissaoRotas
         ["filaautomacao"] = new(CatalogoEntidades.Automacao, Filho: true),
         ["integracoes"] = new(CatalogoEntidades.Integracao),
         ["logsintegracao"] = new(CatalogoEntidades.Integracao, Filho: true),
+        ["fluxosintegracao"] = new(CatalogoEntidades.Integracao, Filho: true),
+        ["mapeamentosintegracao"] = new(CatalogoEntidades.Integracao, Filho: true),
+        ["etapasfluxointegracao"] = new(CatalogoEntidades.Integracao, Filho: true),
         ["usuarios"] = new(CatalogoEntidades.Usuario),
         ["equipes"] = new(CatalogoEntidades.Equipe),
         ["membrosequipe"] = new(CatalogoEntidades.Equipe, Filho: true),
@@ -97,6 +100,7 @@ public static partial class MapaPermissaoRotas
         ["regrascampo"] = new(CatalogoEntidades.Campo, LeituraLivre: true, Filho: true),
         ["configuracoescampo"] = new(CatalogoEntidades.Campo, LeituraLivre: true, Filho: true),
         ["valorescampo"] = new(CatalogoEntidades.Campo, LeituraLivre: true, EscritaComercial: true),
+        ["valores-campo"] = new(CatalogoEntidades.Campo, LeituraLivre: true, EscritaComercial: true),
         ["formularios"] = new(CatalogoEntidades.Formulario, LeituraLivre: true),
         ["secoesformulario"] = new(CatalogoEntidades.Formulario, LeituraLivre: true, Filho: true),
         ["camposformulario"] = new(CatalogoEntidades.Formulario, LeituraLivre: true, Filho: true),
@@ -156,6 +160,21 @@ public static partial class MapaPermissaoRotas
         if (seg[0].Equals("odata", StringComparison.OrdinalIgnoreCase)) return ResolverOData(metodo, seg, query, usuarioId);
         if (seg[0].Equals("api", StringComparison.OrdinalIgnoreCase)) return ResolverApi(metodo, seg);
         return RegraRota.Livre; // fora de odata/* e api/* a matriz não atua
+    }
+
+    /// <summary>Rota do módulo Pedidos: odata/Pedidos*, ItensPedido*, EtapasPedido* e api/pedidos*.</summary>
+    public static bool EhRotaDePedidos(PathString caminho)
+    {
+        var seg = (caminho.Value ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (seg.Length < 2) return false;
+        if (!seg[0].Equals("odata", StringComparison.OrdinalIgnoreCase) && !seg[0].Equals("api", StringComparison.OrdinalIgnoreCase)) return false;
+
+        var nome = seg[1];
+        var fim = nome.IndexOfAny(['(', '@']);
+        if (fim >= 0) nome = nome[..fim];
+        return nome.Equals("Pedidos", StringComparison.OrdinalIgnoreCase)
+            || nome.Equals("ItensPedido", StringComparison.OrdinalIgnoreCase)
+            || nome.Equals("EtapasPedido", StringComparison.OrdinalIgnoreCase);
     }
 
     private static AcaoPermissao? AcaoDoVerbo(string metodo) => metodo.ToUpperInvariant() switch

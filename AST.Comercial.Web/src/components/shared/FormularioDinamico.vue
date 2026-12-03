@@ -1,27 +1,40 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
-import { odataGet, odataPost, odataPatch, odataDelete } from '@/services/api'
+import { ApiError, odataGet, odataRequest, odataDelete } from '@/services/api'
+import CampoDoFormulario from './CampoDoFormulario.vue'
+import { carregarDefinicoes, lerValores, salvarValores, type CampoDef, type ValorSimples } from '@/composables/useValoresCampo'
 
 interface SecaoForm { Id: number; Nome: string; Ordem: number; Colunas: number; Colapsavel: boolean; IniciaColapsada: boolean }
-interface CampoForm { Id: number; NomeCampoFixo: string | null; Rotulo: string | null; Placeholder: string | null; Dica: string | null; Ordem: number; Obrigatorio: boolean; Visivel: boolean; SomenteLeitura: boolean; SecaoFormularioId: number | null }
+interface CampoForm {
+  Id: number; NomeCampoFixo: string | null; CampoId: number | null; Rotulo: string | null; Placeholder: string | null; Dica: string | null
+  Ordem: number; Obrigatorio: boolean; Visivel: boolean; SomenteLeitura: boolean; SecaoFormularioId: number | null
+}
 
 const props = defineProps<{ entidade: string; endpoint: string; id?: number | null; titulo: string }>()
 const emit = defineEmits<{ fechar: []; salvo: [] }>()
 
 const secoes = ref<SecaoForm[]>([])
 const campos = ref<CampoForm[]>([])
+const defs = ref<Record<number, CampoDef>>({})
 const valores = ref<Record<string, any>>({})
 const carregando = ref(false)
 const salvando = ref(false)
 const erro = ref('')
 const secoesColapsadas = ref<Set<number>>(new Set())
-const modoEdicao = computed(() => !!props.id)
+// Depois do primeiro salvamento o registro passa a existir: novas tentativas atualizam em vez de criar outro.
+const registroId = ref<number | null>(props.id ?? null)
+const modoEdicao = computed(() => !!registroId.value)
+
+/** Chave do valor no formulário: "c:<id>" para campo personalizado, o nome da propriedade para campo do sistema. */
+function chave(c: CampoForm): string { return c.CampoId ? `c:${c.CampoId}` : (c.NomeCampoFixo ?? '') }
+function defDe(c: CampoForm): CampoDef | undefined { return c.CampoId ? defs.value[c.CampoId] : undefined }
 
 function camposDaSecao(secaoId: number | null) {
-  return campos.value.filter(c => c.SecaoFormularioId === secaoId && c.Visivel).sort((a, b) => a.Ordem - b.Ordem)
+  return campos.value
+    // campo personalizado inativo/removido some do formulário
+    .filter(c => c.SecaoFormularioId === secaoId && c.Visivel && (!c.CampoId || defs.value[c.CampoId]))
+    .sort((a, b) => a.Ordem - b.Ordem)
 }
-
-function labelCampo(c: CampoForm): string { return c.Rotulo || c.NomeCampoFixo || '' }
 
 function toggleSecao(id: number) {
   if (secoesColapsadas.value.has(id)) secoesColapsadas.value.delete(id)
@@ -42,42 +55,74 @@ async function carregarFormulario() {
     secoes.value = resSecoes.value
     campos.value = resCampos.value
     secoesColapsadas.value = new Set(resSecoes.value.filter(s => s.IniciaColapsada).map(s => s.Id))
+    defs.value = await carregarDefinicoes(resCampos.value.map(c => c.CampoId).filter((i): i is number => !!i))
   } finally { carregando.value = false }
 }
 
 async function carregarDados() {
-  if (!props.id) return
+  if (!registroId.value) return
   try {
-    const res = await fetch(`/odata/${props.endpoint}(${props.id})`, { headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` } })
-    if (res.ok) {
-      const data = await res.json()
+    const data = await odataRequest<Record<string, any>>('GET', `${props.endpoint}(${registroId.value})`)
+    for (const c of campos.value) {
+      const key = c.NomeCampoFixo
+      if (key && data[key] !== undefined) valores.value[key] = data[key]
+    }
+    if (campos.value.some(c => c.CampoId)) {
+      const personalizados = await lerValores(props.entidade, registroId.value)
       for (const c of campos.value) {
-        const key = c.NomeCampoFixo
-        if (key && data[key] !== undefined) valores.value[key] = data[key]
+        if (!c.CampoId || personalizados[c.CampoId] === undefined) continue
+        const v = personalizados[c.CampoId]
+        // <input type="datetime-local"> não aceita fuso/segundos
+        valores.value[chave(c)] = defs.value[c.CampoId]?.Tipo === 'DataHora' && typeof v === 'string' ? v.slice(0, 16) : v
       }
     }
   } catch {}
 }
 
+const vazio = (v: unknown) => v === undefined || v === '' || v === null
+
 async function salvar() {
   salvando.value = true; erro.value = ''
   try {
     const payload: Record<string, any> = {}
+    const personalizados: Record<string, ValorSimples> = {}
     for (const c of campos.value) {
-      const key = c.NomeCampoFixo
-      if (!key) continue
-      const v = valores.value[key]
-      if (v !== undefined && v !== '' && v !== null) payload[key] = v
+      const v = valores.value[chave(c)]
+      if (c.CampoId) {
+        // campo personalizado: ao editar envia também os vazios (para limpar o valor)
+        if (defs.value[c.CampoId] && (modoEdicao.value || !vazio(v))) personalizados[String(c.CampoId)] = vazio(v) ? null : v
+      } else if (c.NomeCampoFixo && !vazio(v)) {
+        payload[c.NomeCampoFixo] = v
+      }
     }
-    if (modoEdicao.value) await odataPatch(props.endpoint, props.id!, payload)
-    else await odataPost(props.endpoint, payload)
+
+    const enviar = async (cabecalhos?: Record<string, string>) => {
+      if (registroId.value) {
+        await odataRequest('PATCH', `${props.endpoint}(${registroId.value})`, payload, cabecalhos)
+      } else {
+        const criado = await odataRequest<{ Id: number }>('POST', props.endpoint, payload, cabecalhos)
+        registroId.value = criado.Id
+      }
+    }
+    try {
+      await enviar()
+    } catch (e) {
+      // 409 = aviso que o usuário pode confirmar (ex.: já existe um cliente com este nome)
+      if (e instanceof ApiError && e.status === 409 && window.confirm(`${e.message}\n\nSalvar mesmo assim?`)) await enviar({ 'X-Confirmar-Duplicidade': '1' })
+      else throw e
+    }
+
+    if (Object.keys(personalizados).length) {
+      try { await salvarValores(props.entidade, registroId.value!, personalizados) }
+      catch (e: any) { erro.value = `O cadastro foi salvo, mas há campos personalizados com problema: ${e.message ?? 'erro ao salvar'}`; return }
+    }
     emit('salvo'); emit('fechar')
   } catch (e: any) { erro.value = e.message ?? 'Erro ao salvar' } finally { salvando.value = false }
 }
 
 async function excluir() {
-  if (!props.id || !confirm('Deseja realmente excluir?')) return
-  try { await odataDelete(props.endpoint, props.id); emit('salvo'); emit('fechar') } catch (e: any) { erro.value = e.message ?? 'Erro' }
+  if (!registroId.value || !confirm('Deseja realmente excluir?')) return
+  try { await odataDelete(props.endpoint, registroId.value); emit('salvo'); emit('fechar') } catch (e: any) { erro.value = e.message ?? 'Erro' }
 }
 
 onMounted(async () => { await carregarFormulario(); await carregarDados() })
@@ -95,11 +140,7 @@ onMounted(async () => { await carregarFormulario(); await carregarDados() })
       <template v-else>
         <!-- Campos sem seção -->
         <div v-if="camposDaSecao(null).length" class="fd-grid">
-          <div v-for="c in camposDaSecao(null)" :key="c.Id" class="fd-campo">
-            <label :class="{ obrig: c.Obrigatorio }">{{ labelCampo(c) }}</label>
-            <input v-model="valores[c.NomeCampoFixo!]" :placeholder="c.Placeholder || labelCampo(c)" :disabled="c.SomenteLeitura" :required="c.Obrigatorio" />
-            <small v-if="c.Dica" class="fd-dica">{{ c.Dica }}</small>
-          </div>
+          <CampoDoFormulario v-for="c in camposDaSecao(null)" :key="c.Id" v-model="valores[chave(c)]" :campo="c" :def="defDe(c)" />
         </div>
         <!-- Seções -->
         <div v-for="s in secoes" :key="s.Id" class="fd-secao">
@@ -108,11 +149,7 @@ onMounted(async () => { await carregarFormulario(); await carregarDados() })
             <span>{{ s.Nome }}</span>
           </button>
           <div v-if="!secoesColapsadas.has(s.Id)" class="fd-grid" :style="{ 'grid-template-columns': `repeat(${s.Colunas || 2}, 1fr)` }">
-            <div v-for="c in camposDaSecao(s.Id)" :key="c.Id" class="fd-campo">
-              <label :class="{ obrig: c.Obrigatorio }">{{ labelCampo(c) }}</label>
-              <input v-model="valores[c.NomeCampoFixo!]" :placeholder="c.Placeholder || labelCampo(c)" :disabled="c.SomenteLeitura" :required="c.Obrigatorio" />
-              <small v-if="c.Dica" class="fd-dica">{{ c.Dica }}</small>
-            </div>
+            <CampoDoFormulario v-for="c in camposDaSecao(s.Id)" :key="c.Id" v-model="valores[chave(c)]" :campo="c" :def="defDe(c)" />
           </div>
         </div>
       </template>
@@ -137,13 +174,6 @@ onMounted(async () => { await carregarFormulario(); await carregarDados() })
 .fd-body{padding:24px;max-height:65vh;overflow-y:auto}
 .fd-loading{text-align:center;padding:40px;color:var(--text-muted)}
 .fd-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:8px}
-.fd-campo{display:flex;flex-direction:column;gap:5px}
-.fd-campo label{font-size:12px;font-weight:500;color:var(--text-secondary)}
-.fd-campo label.obrig::after{content:' *';color:#ef4444}
-.fd-campo input{background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text-primary);font-size:14px;outline:none;width:100%;box-sizing:border-box}
-.fd-campo input:focus{border-color:var(--accent)}
-.fd-campo input:disabled{opacity:.5;cursor:not-allowed}
-.fd-dica{font-size:11px;color:var(--text-muted)}
 .fd-secao{margin-top:16px;border:1px solid var(--border);border-radius:10px;overflow:hidden}
 .fd-secao-head{display:flex;align-items:center;gap:8px;width:100%;padding:12px 16px;border:none;background:var(--bg-secondary);color:var(--text-primary);font-size:13px;font-weight:600;cursor:pointer;text-align:left}
 .fd-secao-head:hover{background:var(--bg-elevated)}

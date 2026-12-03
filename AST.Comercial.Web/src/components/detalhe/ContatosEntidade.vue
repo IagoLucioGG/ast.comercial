@@ -13,8 +13,10 @@ const props = defineProps<{
   editavel?: boolean
   /** Contato principal do negócio (destacado). */
   principalId?: number | null
+  /** Negócio aberto em que um contato pode ser definido como principal (mostra o botão "Tornar principal"). */
+  negocioId?: number | null
 }>()
-const emit = defineEmits<{ alterado: [] }>()
+const emit = defineEmits<{ alterado: []; 'principal-alterado': [] }>()
 
 const toast = useToast()
 const itens = ref<Registro[]>([])
@@ -51,6 +53,17 @@ async function excluir(c: Registro) {
   }
 }
 
+async function tornarPrincipal(c: Registro) {
+  if (!props.negocioId) return
+  try {
+    await odataRequest('PATCH', `Negocios(${props.negocioId})`, { PessoaContatoId: campo(c, 'Id') })
+    toast.success(`${campo(c, 'Nome')} é o contato principal do negócio.`)
+    emit('principal-alterado')
+  } catch (e) {
+    toast.error(mensagemErro(e, 'Não foi possível definir o contato principal'))
+  }
+}
+
 async function aoSalvar() {
   await carregar()
   emit('alterado')
@@ -74,7 +87,7 @@ defineExpose({ carregar })
             <div class="ce-nome">
               {{ campo(c, 'Nome') }}
               <UiBadge v-if="campo(c, 'Decisor')" tom="destaque">Decisor</UiBadge>
-              <UiBadge v-if="principalId && principalId === campo(c, 'Id')" tom="info">Contato do negócio</UiBadge>
+              <UiBadge v-if="principalId && Number(principalId) === Number(campo(c, 'Id'))" tom="info">Contato principal</UiBadge>
             </div>
             <div class="ce-sub">
               <span v-if="campo(c, 'Cargo')">{{ campo(c, 'Cargo') }}</span>
@@ -82,6 +95,10 @@ defineExpose({ carregar })
               <span v-if="campo(c, 'Telefone')">{{ campo(c, 'Telefone') }}</span>
             </div>
           </div>
+          <button
+            v-if="negocioId && Number(principalId) !== Number(campo(c, 'Id'))" type="button" class="ce-principal"
+            @click="tornarPrincipal(c)"
+          ><i class="mdi mdi-star-outline" aria-hidden="true"></i> Tornar principal</button>
           <div v-if="editavel" class="ce-acoes">
             <button :aria-label="`Editar ${campo(c, 'Nome')}`" @click="abrirEditar(c)"><i class="mdi mdi-pencil-outline"></i></button>
             <button :aria-label="`Excluir ${campo(c, 'Nome')}`" class="del" @click="excluir(c)"><i class="mdi mdi-delete-outline"></i></button>
@@ -104,6 +121,8 @@ defineExpose({ carregar })
 .ce-nome { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 14px; color: var(--text-primary); font-weight: 500; }
 .ce-sub { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
 .ce-sub a { color: var(--accent); text-decoration: none; }
+.ce-principal { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
+.ce-principal:hover { border-color: var(--accent); color: var(--accent); }
 .ce-acoes { display: flex; gap: 4px; }
 .ce-acoes button { width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text-secondary); cursor: pointer; }
 .ce-acoes button:hover { background: var(--bg-elevated); color: var(--text-primary); }

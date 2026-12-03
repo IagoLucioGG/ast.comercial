@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="AST.Comercial.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- O projeto de testes mora dentro desta pasta: não pode ser compilado junto com a API -->
     <Compile Remove="tests/**" />
     <Content Remove="tests/**" />

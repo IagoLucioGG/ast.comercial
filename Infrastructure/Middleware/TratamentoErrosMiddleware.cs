@@ -19,6 +19,11 @@ public class TratamentoErrosMiddleware(RequestDelegate next, ILogger<TratamentoE
             logger.LogInformation("Regra de negócio violada: {Path} - {Mensagem}", context.Request.Path, ex.Message);
             await EscreverResposta(context, 422, ex.Message);
         }
+        catch (AST.Comercial.Application.ConflitoNegocioException ex)
+        {
+            logger.LogInformation("Conflito de negócio: {Path} - {Mensagem}", context.Request.Path, ex.Message);
+            await EscreverResposta(context, 409, ex.Message);
+        }
         catch (KeyNotFoundException ex)
         {
             logger.LogWarning(ex, "Recurso não encontrado: {Path}", context.Request.Path);

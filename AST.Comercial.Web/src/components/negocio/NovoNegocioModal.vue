@@ -23,6 +23,8 @@ const buscando = ref(false)
 const salvando = ref(false)
 const tentou = ref(false)
 const statusAbertoId = ref<number | null>(null)
+const contatos = ref<{ id: number; nome: string }[]>([])
+const contatoId = ref<number | null>(null)
 let timer: ReturnType<typeof setTimeout> | undefined
 let seq = 0
 
@@ -33,6 +35,8 @@ watch(() => props.modelValue, async (aberto) => {
   titulo.value = ''
   valor.value = ''
   cliente.value = null
+  contatos.value = []
+  contatoId.value = null
   buscaCliente.value = ''
   resultados.value = []
   tentou.value = false
@@ -49,6 +53,8 @@ watch(() => props.modelValue, async (aberto) => {
 
 function aoDigitarCliente() {
   cliente.value = null
+  contatos.value = []
+  contatoId.value = null
   clearTimeout(timer)
   const termo = buscaCliente.value.trim()
   if (termo.length < 2) { resultados.value = []; return }
@@ -79,6 +85,18 @@ function escolher(c: { id: number; nome: string }) {
   cliente.value = c
   buscaCliente.value = c.nome
   resultados.value = []
+  carregarContatos(c.id)
+}
+
+/** Pessoas de contato do cliente escolhido, para definir o contato principal já na criação. */
+async function carregarContatos(clienteId: number) {
+  contatoId.value = null
+  try {
+    const q = montarQuery({ $select: 'Id,Nome', $filter: `ClienteId eq ${clienteId}`, $orderby: 'Nome asc', $top: 100 })
+    const r = await odataRequest<unknown>('GET', `PessoasContato${q}`)
+    if (cliente.value?.id !== clienteId) return
+    contatos.value = extrairLista(r).map((p) => ({ id: Number(lerCampo(p, 'Id')), nome: String(lerCampo(p, 'Nome') ?? '') }))
+  } catch { contatos.value = [] }
 }
 
 const erros = computed(() => ({
@@ -101,6 +119,7 @@ async function salvar() {
       EtapaId: etapaSel.value,
     }
     if (numero !== null) corpo.Valor = numero
+    if (contatoId.value) corpo.PessoaContatoId = contatoId.value
     if (moedaId.value) corpo.MoedaId = moedaId.value
     if (statusAbertoId.value) corpo.StatusId = statusAbertoId.value
     await odataRequest('POST', 'Negocios', corpo)
@@ -139,6 +158,14 @@ onBeforeUnmount(() => clearTimeout(timer))
         <small v-else-if="buscaCliente.trim().length >= 2 && !cliente" class="nn-dica">Nenhum cliente encontrado.</small>
         <small v-if="tentou && erros.cliente" class="nn-erro" role="alert">Selecione um cliente da lista.</small>
       </div>
+
+      <label v-if="contatos.length" class="nn-campo">
+        <span>Contato principal</span>
+        <select v-model="contatoId">
+          <option :value="null">Definir depois</option>
+          <option v-for="p in contatos" :key="p.id" :value="p.id">{{ p.nome }}</option>
+        </select>
+      </label>
 
       <div class="nn-linha">
         <label class="nn-campo">

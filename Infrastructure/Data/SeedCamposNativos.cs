@@ -49,7 +49,7 @@ public static class SeedCamposNativos
         }
     }
 
-    private static IEnumerable<(EntidadeAlvo Entidade, (string Nome, string Chave, TipoCampo Tipo, bool Obrigatorio)[] Campos)> ObterCamposNativos()
+    internal static IEnumerable<(EntidadeAlvo Entidade, (string Nome, string Chave, TipoCampo Tipo, bool Obrigatorio)[] Campos)> ObterCamposNativos()
     {
         // Cliente - dados de contato/empresa principal
         yield return (EntidadeAlvo.Cliente, new (string, string, TipoCampo, bool)[]
@@ -58,8 +58,7 @@ public static class SeedCamposNativos
             ("Razão social", "RazaoSocial", TipoCampo.Texto, false),
             ("E-mail", "Email", TipoCampo.Email, false),
             ("Telefone", "Telefone", TipoCampo.Telefone, false),
-            ("CPF", "Cpf", TipoCampo.Cpf, false),
-            ("CNPJ", "Cnpj", TipoCampo.Cnpj, false),
+            ("CNPJ", "Documento", TipoCampo.Cnpj, false),
             ("Bairro", "Bairro", TipoCampo.Texto, false),
             ("Cidade", "Cidade", TipoCampo.Texto, false),
             ("Estado", "Estado", TipoCampo.Texto, false),
@@ -69,14 +68,8 @@ public static class SeedCamposNativos
             ("CEP", "Cep", TipoCampo.Cep, false),
             ("Observações", "Observacoes", TipoCampo.TextoLongo, false),
             ("Site", "Site", TipoCampo.Texto, false),
-            ("Facebook", "Facebook", TipoCampo.Texto, false),
-            ("Latitude", "Latitude", TipoCampo.Decimal, false),
-            ("Longitude", "Longitude", TipoCampo.Decimal, false),
-            ("Data de nascimento", "DataNascimento", TipoCampo.Data, false),
             ("Código CNAE", "CodigoCnae", TipoCampo.Texto, false),
             ("Inscrição estadual", "InscricaoEstadual", TipoCampo.Texto, false),
-            ("Recebe e-mail marketing", "RecebeEmailMarketing", TipoCampo.Booleano, false),
-            ("Avatar", "Avatar", TipoCampo.Imagem, false),
             ("Chave externa", "ChaveExterna", TipoCampo.Texto, false),
         });
 
@@ -85,10 +78,8 @@ public static class SeedCamposNativos
         {
             ("Título", "Titulo", TipoCampo.Texto, true),
             ("Valor", "Valor", TipoCampo.Moeda, false),
-            ("Status", "Status", TipoCampo.Texto, false),
-            ("Data de fechamento", "DataFechamento", TipoCampo.Data, false),
-            ("Data prevista de fechamento", "DataPrevistaFechamento", TipoCampo.Data, false),
-            ("Observações", "Observacoes", TipoCampo.TextoLongo, false),
+            ("Fechado em", "FechadoEm", TipoCampo.Data, false),
+            ("Previsão de fechamento", "PrevisaoFechamento", TipoCampo.Data, false),
             ("Chave externa", "ChaveExterna", TipoCampo.Texto, false),
         });
 
@@ -97,8 +88,7 @@ public static class SeedCamposNativos
         {
             ("Título", "Titulo", TipoCampo.Texto, true),
             ("Valor", "Valor", TipoCampo.Moeda, false),
-            ("Status", "Status", TipoCampo.Texto, false),
-            ("Data de validade", "DataValidade", TipoCampo.Data, false),
+            ("Data de validade", "DataExpiracao", TipoCampo.Data, false),
             ("Observações", "Observacoes", TipoCampo.TextoLongo, false),
             ("Desconto", "Desconto", TipoCampo.Percentagem, false),
         });
@@ -110,7 +100,7 @@ public static class SeedCamposNativos
             ("Código", "Codigo", TipoCampo.Texto, false),
             ("Descrição", "Descricao", TipoCampo.TextoLongo, false),
             ("Preço", "Preco", TipoCampo.Moeda, false),
-            ("Custo", "Custo", TipoCampo.Moeda, false),
+            ("Custo", "PrecoCusto", TipoCampo.Moeda, false),
             ("Unidade", "Unidade", TipoCampo.Texto, false),
             ("Ativo", "Ativo", TipoCampo.Booleano, false),
         });
@@ -120,9 +110,8 @@ public static class SeedCamposNativos
         {
             ("Título", "Titulo", TipoCampo.Texto, true),
             ("Descrição", "Descricao", TipoCampo.TextoLongo, false),
-            ("Data de início", "DataInicio", TipoCampo.DataHora, false),
-            ("Data de fim", "DataFim", TipoCampo.DataHora, false),
-            ("Status", "Status", TipoCampo.Texto, false),
+            ("Data de vencimento", "DataVencimento", TipoCampo.DataHora, false),
+            ("Concluída em", "ConcluidaEm", TipoCampo.DataHora, false),
             ("Tipo", "Tipo", TipoCampo.Texto, false),
         });
 
@@ -133,7 +122,6 @@ public static class SeedCamposNativos
             ("E-mail", "Email", TipoCampo.Email, false),
             ("Telefone", "Telefone", TipoCampo.Telefone, false),
             ("Cargo", "Cargo", TipoCampo.Texto, false),
-            ("Departamento", "Departamento", TipoCampo.Texto, false),
             ("Observações", "Observacoes", TipoCampo.TextoLongo, false),
         });
 
@@ -161,7 +149,6 @@ public static class SeedCamposNativos
             ("E-mail", "Email", TipoCampo.Email, false),
             ("Telefone", "Telefone", TipoCampo.Telefone, false),
             ("Endereço", "Endereco", TipoCampo.Endereco, false),
-            ("Site", "Site", TipoCampo.Texto, false),
         });
 
         // Departamento - divisões organizacionais

@@ -1,3 +1,4 @@
+using AST.Comercial.Application.Clientes;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Entidades;
 using Microsoft.AspNetCore.Mvc;
@@ -19,17 +20,21 @@ public class ClientesController(IClienteServico servico) : ODataController
         return resultado is null ? NotFound() : Ok(resultado);
     }
 
-    public async Task<ActionResult> Post([FromBody] Delta<Cliente> delta)
+    public async Task<ActionResult> Post([FromBody] Delta<Cliente> delta, CancellationToken ct)
     {
-        var resultado = await servico.CriarAsync(delta);
+        var resultado = await servico.CriarAsync(delta, ct, Duplicidade());
         return Created(resultado);
     }
 
-    public async Task<ActionResult> Patch(long key, [FromBody] Delta<Cliente> delta)
+    public async Task<ActionResult> Patch(long key, [FromBody] Delta<Cliente> delta, CancellationToken ct)
     {
-        var resultado = await servico.AtualizarAsync(key, delta);
+        var resultado = await servico.AtualizarAsync(key, delta, ct, Duplicidade());
         return resultado is null ? NotFound() : Ok(resultado);
     }
+
+    /// <summary>A tela reenvia com X-Confirmar-Duplicidade: 1 depois que o usuário confirma o aviso de nome repetido.</summary>
+    private VerificacaoDuplicidade Duplicidade()
+        => Request.Headers["X-Confirmar-Duplicidade"] == "1" ? VerificacaoDuplicidade.Confirmada : VerificacaoDuplicidade.Verificar;
 
     public async Task<ActionResult> Delete(long key)
     {

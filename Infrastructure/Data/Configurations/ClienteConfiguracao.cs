@@ -20,6 +20,11 @@ public class ClienteConfiguracao : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.Endereco).HasMaxLength(300);
         builder.Property(c => c.Cep).HasMaxLength(10);
         builder.Property(c => c.Site).HasMaxLength(300);
+        builder.Property(c => c.InscricaoEstadual).HasMaxLength(30);
+        builder.Property(c => c.CodigoCnae).HasMaxLength(20);
+        builder.Property(c => c.Bairro).HasMaxLength(100);
+        builder.Property(c => c.Complemento).HasMaxLength(100);
+        builder.Property(c => c.Pais).HasMaxLength(60);
 
         builder.HasOne(c => c.StatusCliente)
             .WithMany()

@@ -39,13 +39,18 @@ async function fetchComRefresh(url: string, options: RequestInit): Promise<Respo
   return res
 }
 
-function tratarErro(res: Response, url: string): never {
+/**
+ * Lança ApiError com a mensagem que o servidor enviou ({ erro, status }). Sem corpo legível,
+ * cai no texto genérico "NNN em url".
+ */
+async function tratarErro(res: Response, url: string): Promise<never> {
   if (res.status === 401) {
     localStorage.removeItem('token')
     localStorage.removeItem('refreshToken')
     window.location.href = '/login'
   }
-  throw new Error(`${res.status} em ${url}`)
+  const corpo = await lerCorpo(res).catch(() => null)
+  throw new ApiError(res.status, mensagemDoCorpo(corpo, `${res.status} em ${url}`), corpo)
 }
 
 export interface ODataResponse<T> {
@@ -79,35 +84,35 @@ function buildQuery(params?: ODataParams): string {
 export async function odataGet<T>(endpoint: string, params?: ODataParams): Promise<ODataResponse<T>> {
   const url = `${BASE}/odata/${endpoint}${buildQuery(params)}`
   const res = await fetchComRefresh(url, { headers: headers() })
-  if (!res.ok) tratarErro(res, url)
+  if (!res.ok) await tratarErro(res, url)
   return res.json()
 }
 
 export async function odataGetOne<T>(endpoint: string, id: number): Promise<T> {
   const url = `${BASE}/odata/${endpoint}(${id})`
   const res = await fetchComRefresh(url, { headers: headers() })
-  if (!res.ok) tratarErro(res, url)
+  if (!res.ok) await tratarErro(res, url)
   return res.json()
 }
 
 export async function odataPost<T>(endpoint: string, data: Partial<T>): Promise<T> {
   const url = `${BASE}/odata/${endpoint}`
   const res = await fetchComRefresh(url, { method: 'POST', headers: headers(), body: JSON.stringify(data) })
-  if (!res.ok) tratarErro(res, url)
+  if (!res.ok) await tratarErro(res, url)
   return res.json()
 }
 
 export async function odataPatch<T>(endpoint: string, id: number, data: Partial<T>): Promise<T> {
   const url = `${BASE}/odata/${endpoint}(${id})`
   const res = await fetchComRefresh(url, { method: 'PATCH', headers: headers(), body: JSON.stringify(data) })
-  if (!res.ok) tratarErro(res, url)
+  if (!res.ok) await tratarErro(res, url)
   return res.json()
 }
 
 export async function odataDelete(endpoint: string, id: number): Promise<void> {
   const url = `${BASE}/odata/${endpoint}(${id})`
   const res = await fetchComRefresh(url, { method: 'DELETE', headers: headers() })
-  if (!res.ok) tratarErro(res, url)
+  if (!res.ok) await tratarErro(res, url)
 }
 
 // ---------------------------------------------------------------------------
@@ -148,15 +153,21 @@ function mensagemDoCorpo(corpo: unknown, fallback: string): string {
  * Requisição OData com erro tipado (ApiError). `path` é relativo a /odata/,
  * ex.: "Negocios(5)" ou "Negocios?$top=15&$filter=...". Já deve vir com a query codificada.
  */
-export async function odataRequest<T>(
-  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
-  path: string,
-  body?: unknown,
-): Promise<T> {
-  const url = `${BASE}/odata/${path}`
+type Metodo = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
+
+export function odataRequest<T>(method: Metodo, path: string, body?: unknown, cabecalhos?: Record<string, string>): Promise<T> {
+  return requisitar<T>(method, `${BASE}/odata/${path}`, body, cabecalhos)
+}
+
+/** Requisição para rotas api/* (JSON em camelCase) com o mesmo tratamento de erro. `path` começa com "/api/". */
+export function apiRequest<T>(method: Metodo, path: string, body?: unknown): Promise<T> {
+  return requisitar<T>(method, `${BASE}${path}`, body)
+}
+
+async function requisitar<T>(method: Metodo, url: string, body?: unknown, cabecalhos?: Record<string, string>): Promise<T> {
   const res = await fetchComRefresh(url, {
     method,
-    headers: headers(),
+    headers: { ...headers(), ...cabecalhos },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (res.status === 401) {

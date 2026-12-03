@@ -14,6 +14,13 @@ public class Cliente : EntidadeBase
     public string? Observacoes { get; set; }
     public string? Site { get; set; }
 
+    // Dados fiscais e de endereço que o ERP exige para cadastrar o cliente.
+    public string? InscricaoEstadual { get; set; }
+    public string? CodigoCnae { get; set; }
+    public string? Bairro { get; set; }
+    public string? Complemento { get; set; }
+    public string? Pais { get; set; }
+
     public long? StatusClienteId { get; set; }
     public StatusCliente? StatusCliente { get; set; }
 

@@ -1,5 +1,7 @@
-﻿using AST.Comercial.Application.Dtos;
+﻿using AST.Comercial.Application.Clientes;
+using AST.Comercial.Application.Dtos;
 using AST.Comercial.Application.Interfaces;
+using AST.Comercial.Application.Negocios;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.AspNetCore.OData.Deltas;
@@ -15,11 +17,13 @@ public class ClienteServico(AppDbContext db, IFilaAutomacaoPublicador publicador
     public async Task<Cliente?> ObterPorIdAsync(long id, CancellationToken ct = default)
         => await db.Clientes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct);
 
-    public async Task<Cliente> CriarAsync(Delta<Cliente> delta, CancellationToken ct = default)
+    public async Task<Cliente> CriarAsync(Delta<Cliente> delta, CancellationToken ct = default,
+        VerificacaoDuplicidade duplicidade = VerificacaoDuplicidade.Nenhuma)
     {
         var cliente = new Cliente { EmpresaId = db.EmpresaIdAtual };
         delta.Patch(cliente);
         cliente.EmpresaId = db.EmpresaIdAtual;
+        await ValidarDuplicidadeAsync(cliente, null, duplicidade, ct);
 
         db.Clientes.Add(cliente);
         await db.SaveChangesAsync(ct);
@@ -36,12 +40,17 @@ public class ClienteServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         return cliente;
     }
 
-    public async Task<Cliente?> AtualizarAsync(long id, Delta<Cliente> delta, CancellationToken ct = default)
+    public async Task<Cliente?> AtualizarAsync(long id, Delta<Cliente> delta, CancellationToken ct = default,
+        VerificacaoDuplicidade duplicidade = VerificacaoDuplicidade.Nenhuma)
     {
         var cliente = await db.Clientes.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (cliente is null) return null;
 
+        var (nomeAntes, documentoAntes) = (cliente.Nome, cliente.Documento);
         delta.Patch(cliente);
+        // Só confere quando nome ou documento mudaram: editar outro campo de um cadastro antigo repetido não deve falhar.
+        if (cliente.Nome != nomeAntes || cliente.Documento != documentoAntes)
+            await ValidarDuplicidadeAsync(cliente, id, duplicidade, ct);
         await db.SaveChangesAsync(ct);
 
         await publicador.PublicarEventoAsync(new EventoAutomacao
@@ -54,6 +63,36 @@ public class ClienteServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         }, ct);
 
         return cliente;
+    }
+
+    /// <summary>
+    /// CNPJ/CPF repetido é sempre bloqueado (422). Nome repetido (sem diferenciar maiúsculas) gera conflito (409)
+    /// que o usuário pode confirmar. Não faz nada com <see cref="VerificacaoDuplicidade.Nenhuma"/>.
+    /// </summary>
+    private async Task ValidarDuplicidadeAsync(Cliente cliente, long? idAtual, VerificacaoDuplicidade verificacao, CancellationToken ct)
+    {
+        if (verificacao == VerificacaoDuplicidade.Nenhuma) return;
+        var outroId = idAtual ?? 0;
+
+        var variantes = DocumentoFiscal.Variantes(cliente.Documento);
+        if (variantes.Count > 0)
+        {
+            var existente = await db.Clientes.AsNoTracking()
+                .Where(c => c.Id != outroId && c.Documento != null && variantes.Contains(c.Documento))
+                .Select(c => new { c.Id, c.Nome }).FirstOrDefaultAsync(ct);
+            if (existente is not null)
+                throw new RegraNegocioException($"Já existe o cliente \"{existente.Nome}\" (nº {existente.Id}) com este CNPJ/CPF.");
+        }
+
+        if (verificacao == VerificacaoDuplicidade.Verificar && !string.IsNullOrWhiteSpace(cliente.Nome))
+        {
+            var nome = cliente.Nome.Trim().ToLower();
+            var existente = await db.Clientes.AsNoTracking()
+                .Where(c => c.Id != outroId && c.Nome.ToLower() == nome)
+                .Select(c => new { c.Id, c.Nome }).FirstOrDefaultAsync(ct);
+            if (existente is not null)
+                throw new ConflitoNegocioException($"Já existe um cliente chamado \"{existente.Nome}\" (nº {existente.Id}).");
+        }
     }
 
     public async Task<bool> RemoverAsync(long id, CancellationToken ct = default)

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import { odataGet, odataPost, odataPatch, odataDelete } from '@/services/api'
+import { listarCamposDaEntidade, type CampoDef } from '@/composables/useValoresCampo'
 
 interface Formulario {
   Id: number; Nome: string; EntidadeAlvo: string; Padrao: boolean; Ordem: number; Ativo: boolean
@@ -45,8 +46,46 @@ const secaoEditandoId = ref<number | null>(null)
 
 // Modal campo
 const modalCampoAberto = ref(false)
-const campoForm = ref({ NomeCampoFixo: '', Rotulo: '', Placeholder: '', Dica: '', Coluna: null as number | null, LarguraColunas: null as number | null, Obrigatorio: false, Visivel: true, SomenteLeitura: false, SecaoFormularioId: null as number | null })
+const campoForm = ref({ Rotulo: '', Placeholder: '', Dica: '', Coluna: null as number | null, LarguraColunas: null as number | null, Obrigatorio: false, Visivel: true, SomenteLeitura: false, SecaoFormularioId: null as number | null })
 const campoEditandoId = ref<number | null>(null)
+
+// Escolha do campo: "fixo:<Propriedade>" (campo do sistema) ou "pers:<id>" (campo personalizado)
+const escolha = ref('')
+const camposDisponiveis = ref<CampoDef[]>([])
+const carregandoDisponiveis = ref(false)
+
+const propriedadeDe = (c: CampoDef) => c.Chave.slice(c.Chave.indexOf('_') + 1)
+function jaNoFormulario(valor: string): boolean {
+  return campos.value.some(c => c.Id !== campoEditandoId.value
+    && (c.CampoId ? `pers:${c.CampoId}` : `fixo:${c.NomeCampoFixo}`) === valor)
+}
+const opcoesFixas = computed(() => {
+  const lista = camposDisponiveis.value.filter(c => c.Nativo)
+    .map(c => ({ valor: `fixo:${propriedadeDe(c)}`, rotulo: c.Nome }))
+    .filter(o => !jaNoFormulario(o.valor))
+  // campo já gravado que não está mais no catálogo (ex.: inativado) continua selecionável ao editar
+  if (escolha.value.startsWith('fixo:') && !lista.some(o => o.valor === escolha.value))
+    lista.push({ valor: escolha.value, rotulo: `${escolha.value.slice(5)} (fora do catálogo)` })
+  return lista
+})
+const opcoesPersonalizadas = computed(() => camposDisponiveis.value.filter(c => !c.Nativo)
+  .map(c => ({ valor: `pers:${c.Id}`, rotulo: c.Nome }))
+  .filter(o => !jaNoFormulario(o.valor)))
+
+async function carregarDisponiveis() {
+  if (!formularioSelecionado.value) return
+  carregandoDisponiveis.value = true
+  try { camposDisponiveis.value = await listarCamposDaEntidade(formularioSelecionado.value.EntidadeAlvo) }
+  catch { camposDisponiveis.value = [] }
+  finally { carregandoDisponiveis.value = false }
+}
+
+// Ao escolher o campo, sugere o nome dele como rótulo se ainda não houver um.
+function aoEscolher() {
+  if (campoForm.value.Rotulo) return
+  const o = [...opcoesFixas.value, ...opcoesPersonalizadas.value].find(x => x.valor === escolha.value)
+  if (o) campoForm.value.Rotulo = o.rotulo
+}
 
 const formulariosPorEntidade = computed(() => {
   const mapa: Record<string, Formulario[]> = {}
@@ -157,12 +196,22 @@ async function excluirSecao(s: SecaoFormulario) {
 }
 
 // CRUD Campo
-function abrirNovoCampo(secaoId: number | null) { campoEditandoId.value = null; campoForm.value = { NomeCampoFixo: '', Rotulo: '', Placeholder: '', Dica: '', Coluna: null, LarguraColunas: null, Obrigatorio: false, Visivel: true, SomenteLeitura: false, SecaoFormularioId: secaoId }; modalCampoAberto.value = true }
-function abrirEditarCampo(c: CampoFormulario) { campoEditandoId.value = c.Id; campoForm.value = { NomeCampoFixo: c.NomeCampoFixo ?? '', Rotulo: c.Rotulo ?? '', Placeholder: c.Placeholder ?? '', Dica: c.Dica ?? '', Coluna: c.Coluna, LarguraColunas: c.LarguraColunas, Obrigatorio: c.Obrigatorio, Visivel: c.Visivel, SomenteLeitura: c.SomenteLeitura, SecaoFormularioId: c.SecaoFormularioId }; modalCampoAberto.value = true }
+function abrirNovoCampo(secaoId: number | null) {
+  campoEditandoId.value = null; escolha.value = ''
+  campoForm.value = { Rotulo: '', Placeholder: '', Dica: '', Coluna: null, LarguraColunas: null, Obrigatorio: false, Visivel: true, SomenteLeitura: false, SecaoFormularioId: secaoId }
+  modalCampoAberto.value = true; carregarDisponiveis()
+}
+function abrirEditarCampo(c: CampoFormulario) {
+  campoEditandoId.value = c.Id
+  escolha.value = c.CampoId ? `pers:${c.CampoId}` : `fixo:${c.NomeCampoFixo ?? ''}`
+  campoForm.value = { Rotulo: c.Rotulo ?? '', Placeholder: c.Placeholder ?? '', Dica: c.Dica ?? '', Coluna: c.Coluna, LarguraColunas: c.LarguraColunas, Obrigatorio: c.Obrigatorio, Visivel: c.Visivel, SomenteLeitura: c.SomenteLeitura, SecaoFormularioId: c.SecaoFormularioId }
+  modalCampoAberto.value = true; carregarDisponiveis()
+}
 async function salvarCampo() {
-  if (!formularioSelecionado.value) return
+  if (!formularioSelecionado.value || !escolha.value) return
   const payload: any = { ...campoForm.value, FormularioId: formularioSelecionado.value.Id, Ordem: campos.value.length }
-  if (!payload.NomeCampoFixo) delete payload.NomeCampoFixo
+  if (escolha.value.startsWith('pers:')) { payload.CampoId = Number(escolha.value.slice(5)); payload.NomeCampoFixo = null }
+  else { payload.NomeCampoFixo = escolha.value.slice(5); payload.CampoId = null }
   if (!payload.Rotulo) delete payload.Rotulo
   if (!payload.Placeholder) delete payload.Placeholder
   if (!payload.Dica) delete payload.Dica
@@ -287,7 +336,21 @@ onMounted(carregarFormularios)
       <div class="fa-modal">
         <div class="fa-modal-head"><h3>{{ campoEditandoId ? 'Editar Campo' : 'Adicionar Campo' }}</h3><button @click="modalCampoAberto = false"><i class="mdi mdi-close"></i></button></div>
         <div class="fa-modal-body">
-          <div class="fa-field"><label>Nome do campo fixo</label><input v-model="campoForm.NomeCampoFixo" placeholder="Ex: Nome, Email, Valor..." /></div>
+          <div class="fa-field">
+            <label>Campo</label>
+            <select v-model="escolha" :disabled="carregandoDisponiveis" @change="aoEscolher">
+              <option value="" disabled>{{ carregandoDisponiveis ? 'Carregando campos...' : 'Selecione o campo' }}</option>
+              <optgroup v-if="opcoesFixas.length" label="Campos do sistema">
+                <option v-for="o in opcoesFixas" :key="o.valor" :value="o.valor">{{ o.rotulo }}</option>
+              </optgroup>
+              <optgroup v-if="opcoesPersonalizadas.length" label="Campos personalizados">
+                <option v-for="o in opcoesPersonalizadas" :key="o.valor" :value="o.valor">{{ o.rotulo }}</option>
+              </optgroup>
+            </select>
+            <small v-if="!carregandoDisponiveis && !opcoesFixas.length && !opcoesPersonalizadas.length" class="fa-dica">
+              Todos os campos desta entidade já estão neste formulário. Crie um campo novo em "Campos".
+            </small>
+          </div>
           <div class="fa-field"><label>Rótulo (override)</label><input v-model="campoForm.Rotulo" placeholder="Rótulo personalizado (opcional)" /></div>
           <div class="fa-field"><label>Placeholder</label><input v-model="campoForm.Placeholder" placeholder="Texto de placeholder" /></div>
           <div class="fa-field"><label>Dica</label><input v-model="campoForm.Dica" placeholder="Texto de ajuda" /></div>
@@ -302,7 +365,7 @@ onMounted(carregarFormularios)
         <div class="fa-modal-foot">
           <button v-if="campoEditandoId" class="fa-btn-del" @click="excluirCampo({ Id: campoEditandoId } as CampoFormulario)"><i class="mdi mdi-delete-outline"></i></button>
           <div style="flex:1"></div>
-          <button class="fa-btn-save" @click="salvarCampo">Salvar</button>
+          <button class="fa-btn-save" :disabled="!escolha" @click="salvarCampo">Salvar</button>
         </div>
       </div>
     </div>
@@ -368,6 +431,7 @@ onMounted(carregarFormularios)
 .fa-field input,.fa-field select{background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text-primary);font-size:14px;outline:none;width:100%;box-sizing:border-box}
 .fa-field input:focus,.fa-field select:focus{border-color:var(--accent)}
 .fa-row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fa-dica{font-size:11px;color:var(--text-muted)}
 .fa-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .fa-toggle span{font-size:13px;color:var(--text-primary)}
 .fa-sw{position:relative;display:inline-block;width:42px;height:24px;flex-shrink:0;cursor:pointer}

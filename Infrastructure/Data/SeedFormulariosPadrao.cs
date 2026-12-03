@@ -99,7 +99,7 @@ public static class SeedFormulariosPadrao
         }
     }
 
-    private static List<Formulario> ObterFormulariosPadrao(long empresaId)
+    internal static List<Formulario> ObterFormulariosPadrao(long empresaId)
     {
         var lista = new List<Formulario>();
         var ordem = 0;
@@ -110,8 +110,8 @@ public static class SeedFormulariosPadrao
                 CriarSecao("Localização", 1, 2, [
                     ("Endereço", "Endereco", false), ("Bairro", "Bairro", false),
                     ("Cidade", "Cidade", false), ("Estado", "Estado", false),
-                    ("CEP", "Cep", false), ("País", "Pais", false),
-                    ("Latitude", "Latitude", false), ("Longitude", "Longitude", false),
+                    ("CEP", "Cep", false), ("Complemento", "Complemento", false),
+                    ("País", "Pais", false),
                 ], colapsavel: true),
                 CriarSecao("Informações Adicionais", 2, 2, [
                     ("Observações", "Observacoes", false), ("Código CNAE", "CodigoCnae", false),
@@ -119,16 +119,15 @@ public static class SeedFormulariosPadrao
                 ], colapsavel: true),
             ],
             camposSoltos: [
-                ("Nome", "Nome", true), ("CNPJ", "Cnpj", false),
+                ("Nome", "Nome", true), ("CNPJ", "Documento", false),
                 ("Razão social", "RazaoSocial", false), ("E-mail", "Email", false),
                 ("Telefone", "Telefone", false), ("Site", "Site", false),
-                ("Facebook", "Facebook", false), ("Data de nascimento", "DataNascimento", false),
             ]));
 
         lista.Add(CriarFormulario(empresaId, EntidadeAlvo.Cliente, "Empresas (mini)", ordem++, false,
             [],
             camposSoltos: [
-                ("Nome", "Nome", true), ("CNPJ", "Cnpj", false),
+                ("Nome", "Nome", true), ("CNPJ", "Documento", false),
                 ("E-mail", "Email", false), ("Telefone", "Telefone", false),
             ]));
 
@@ -141,7 +140,6 @@ public static class SeedFormulariosPadrao
             camposSoltos: [
                 ("Nome", "Nome", true), ("E-mail", "Email", false),
                 ("Telefone", "Telefone", false), ("Cargo", "Cargo", false),
-                ("Departamento", "Departamento", false),
             ]));
 
         lista.Add(CriarFormulario(empresaId, EntidadeAlvo.PessoaContato, "Pessoas (mini)", ordem++, false,
@@ -175,7 +173,7 @@ public static class SeedFormulariosPadrao
             camposSoltos: [
                 ("Nome", "Nome", true), ("Código", "Codigo", false),
                 ("Descrição", "Descricao", false), ("Preço", "Preco", false),
-                ("Custo", "Custo", false), ("Unidade", "Unidade", false),
+                ("Custo", "PrecoCusto", false), ("Unidade", "Unidade", false),
             ]));
 
         lista.Add(CriarFormulario(empresaId, EntidadeAlvo.Produto, "Produtos (mini)", ordem++, false,
@@ -214,7 +212,7 @@ public static class SeedFormulariosPadrao
             camposSoltos: [
                 ("Nome", "Nome", true), ("CNPJ", "Cnpj", false),
                 ("E-mail", "Email", false), ("Telefone", "Telefone", false),
-                ("Endereço", "Endereco", false), ("Site", "Site", false),
+                ("Endereço", "Endereco", false),
             ]));
 
         // === USUÁRIO ===
@@ -234,8 +232,8 @@ public static class SeedFormulariosPadrao
             [],
             camposSoltos: [
                 ("Título", "Titulo", true), ("Descrição", "Descricao", false),
-                ("Tipo", "Tipo", false), ("Status", "Status", false),
-                ("Data de início", "DataInicio", false), ("Data de fim", "DataFim", false),
+                ("Tipo", "Tipo", false),
+                ("Data de vencimento", "DataVencimento", false), ("Concluída em", "ConcluidaEm", false),
             ]));
 
         return lista;

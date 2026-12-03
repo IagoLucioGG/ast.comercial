@@ -8,7 +8,12 @@ namespace AST.Comercial.Domain.Entidades;
 public class VisualizacaoSalva : EntidadeBase
 {
     public string Nome { get; set; } = string.Empty;
-    public EntidadeAlvo EntidadeAlvo { get; set; }
+
+    /// <summary>
+    /// Tela/entidade a que a aba pertence (ex.: "Cliente", "Pedido", "Campo"). Texto livre: toda grade pode ter abas,
+    /// inclusive as que não são uma entidade de campos personalizados.
+    /// </summary>
+    public string EntidadeAlvo { get; set; } = string.Empty;
 
     /// <summary>
     /// Expressão OData $filter salva (ex: "Perfil eq 'Administrador' and Ativo eq true")

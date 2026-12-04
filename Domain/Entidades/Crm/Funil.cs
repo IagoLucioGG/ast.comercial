@@ -22,6 +22,9 @@ public class Funil : EntidadeBase
     /// <summary>Exige CNPJ/CPF válido e endereço completo no cliente.</summary>
     public bool ExigirDadosClienteAoGanhar { get; set; }
 
+    /// <summary>Exige informar o motivo ao perder um negócio deste funil.</summary>
+    public bool ExigirMotivoAoPerder { get; set; }
+
     public ICollection<EtapaFunil> Etapas { get; set; } = [];
     public ICollection<Negocio> Negocios { get; set; } = [];
     public ICollection<ValorCampo> OutrasPropriedades { get; set; } = [];

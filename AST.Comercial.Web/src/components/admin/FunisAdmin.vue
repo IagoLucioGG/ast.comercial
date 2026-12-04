@@ -16,7 +16,7 @@ const campoNovo = ref<HTMLInputElement | null>(null)
 
 const selecionado = computed(() => funis.value.find((f) => f.id === selecionadoId.value) ?? null)
 
-const SELECT_FUNIL = 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas,ExigirContatoAoGanhar,ExigirItensAoGanhar,ExigirDadosClienteAoGanhar'
+const SELECT_FUNIL = 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas,ExigirContatoAoGanhar,ExigirItensAoGanhar,ExigirDadosClienteAoGanhar,ExigirMotivoAoPerder'
 
 function paraFunil(r: Registro): FunilReg {
   return {
@@ -28,6 +28,7 @@ function paraFunil(r: Registro): FunilReg {
     exigirContato: !!campo(r, 'ExigirContatoAoGanhar'),
     exigirItens: !!campo(r, 'ExigirItensAoGanhar'),
     exigirDadosCliente: !!campo(r, 'ExigirDadosClienteAoGanhar'),
+    exigirMotivoPerda: !!campo(r, 'ExigirMotivoAoPerder'),
   }
 }
 

@@ -1732,6 +1732,11 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<bool>("ExigirMotivoAoPerder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("ExigirTodasEtapas")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")

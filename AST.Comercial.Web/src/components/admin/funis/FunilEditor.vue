@@ -7,7 +7,7 @@ import ChecklistEtapaEditor from '@/components/admin/funis/ChecklistEtapaEditor.
 
 export interface FunilReg {
   id: number; nome: string; descricao: string; proibirRetorno: boolean; exigirTodas: boolean
-  exigirContato: boolean; exigirItens: boolean; exigirDadosCliente: boolean
+  exigirContato: boolean; exigirItens: boolean; exigirDadosCliente: boolean; exigirMotivoPerda: boolean
 }
 
 const props = defineProps<{ funil: FunilReg }>()
@@ -23,6 +23,7 @@ const exigirTodas = ref(false)
 const exigirContato = ref(false)
 const exigirItens = ref(false)
 const exigirDadosCliente = ref(false)
+const exigirMotivoPerda = ref(false)
 const salvandoFunil = ref(false)
 
 const etapas = ref<Etapa[]>([])
@@ -36,7 +37,7 @@ const sujo = computed(() =>
   nome.value.trim() !== props.funil.nome || descricao.value.trim() !== props.funil.descricao
   || proibirRetorno.value !== props.funil.proibirRetorno || exigirTodas.value !== props.funil.exigirTodas
   || exigirContato.value !== props.funil.exigirContato || exigirItens.value !== props.funil.exigirItens
-  || exigirDadosCliente.value !== props.funil.exigirDadosCliente)
+  || exigirDadosCliente.value !== props.funil.exigirDadosCliente || exigirMotivoPerda.value !== props.funil.exigirMotivoPerda)
 
 function preencher() {
   nome.value = props.funil.nome
@@ -46,6 +47,7 @@ function preencher() {
   exigirContato.value = props.funil.exigirContato
   exigirItens.value = props.funil.exigirItens
   exigirDadosCliente.value = props.funil.exigirDadosCliente
+  exigirMotivoPerda.value = props.funil.exigirMotivoPerda
 }
 
 async function carregarEtapas() {
@@ -72,6 +74,7 @@ async function salvarFunil() {
     await odataRequest('PATCH', `Funis(${props.funil.id})`, {
       Nome: n, Descricao: descricao.value.trim() || null, ProibirRetornoEtapa: proibirRetorno.value, ExigirTodasEtapas: exigirTodas.value,
       ExigirContatoAoGanhar: exigirContato.value, ExigirItensAoGanhar: exigirItens.value, ExigirDadosClienteAoGanhar: exigirDadosCliente.value,
+      ExigirMotivoAoPerder: exigirMotivoPerda.value,
     })
     toast.success('Funil salvo.')
     emit('alterado')
@@ -168,7 +171,7 @@ function alternarChecklist(id: number) { expandida.value = expandida.value === i
 watch(() => props.funil.id, () => { expandida.value = null; preencher(); carregarEtapas() })
 // Só reenche o formulário se os valores gravados mudarem (um refresh da lista não apaga edição em andamento)
 watch(() => [props.funil.nome, props.funil.descricao, props.funil.proibirRetorno, props.funil.exigirTodas,
-  props.funil.exigirContato, props.funil.exigirItens, props.funil.exigirDadosCliente], preencher)
+  props.funil.exigirContato, props.funil.exigirItens, props.funil.exigirDadosCliente, props.funil.exigirMotivoPerda], preencher)
 onMounted(() => { preencher(); carregarEtapas() })
 </script>
 
@@ -210,6 +213,13 @@ onMounted(() => { preencher(); carregarEtapas() })
         <label class="fe-check">
           <input v-model="exigirDadosCliente" type="checkbox" />
           <span><strong>Exigir dados completos do cliente</strong><small>CNPJ/CPF válido, endereço, cidade, estado e CEP.</small></span>
+        </label>
+      </fieldset>
+      <fieldset class="fe-regras">
+        <legend>Para perder um negócio</legend>
+        <label class="fe-check">
+          <input v-model="exigirMotivoPerda" type="checkbox" />
+          <span><strong>Exigir motivo da perda</strong><small>O negócio só é marcado como perdido com um motivo escolhido.</small></span>
         </label>
       </fieldset>
       <div class="fe-rodape">

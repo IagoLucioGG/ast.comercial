@@ -18,6 +18,7 @@ public class FunilConfiguracao : IEntityTypeConfiguration<Funil>
         builder.Property(f => f.ExigirContatoAoGanhar).HasDefaultValue(false);
         builder.Property(f => f.ExigirItensAoGanhar).HasDefaultValue(false);
         builder.Property(f => f.ExigirDadosClienteAoGanhar).HasDefaultValue(false);
+        builder.Property(f => f.ExigirMotivoAoPerder).HasDefaultValue(false);
     }
 }
 

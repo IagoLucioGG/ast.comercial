@@ -66,9 +66,30 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         var empresaId = negocio.EmpresaId;
         var responsavelAnteriorId = negocio.ResponsavelId;
         var (contatoAnteriorId, clienteAnteriorId) = (negocio.PessoaContatoId, negocio.ClienteId);
+        var (statusAnteriorId, fechadoEmAnterior, motivoAnteriorId) = (negocio.StatusId, negocio.FechadoEm, negocio.MotivoPerdaId);
+        var situacaoAnterior = RegrasFechamentoNegocio.Situacao(await ObterTipoStatusAsync(statusAnteriorId, ct), fechadoEmAnterior);
 
         delta.Patch(negocio);
         negocio.EmpresaId = empresaId; // o tenant nunca muda via PATCH
+
+        // Ganhar, perder e reabrir só pelas ações próprias (regras do funil, automações e envio ao ERP).
+        try
+        {
+            var tipoDepois = negocio.StatusId == statusAnteriorId
+                ? situacaoAnterior
+                : await ObterTipoStatusAsync(negocio.StatusId, ct);
+            var bloqueio = RegrasFechamentoNegocio.ValidarEdicao(
+                situacaoAnterior, tipoDepois,
+                fechadoEmAnterior, negocio.FechadoEm,
+                motivoAnteriorId, negocio.MotivoPerdaId,
+                negocio.EtapaId != etapaAnteriorId || negocio.FunilId != funilAnteriorId);
+            if (bloqueio is not null) throw new RegraNegocioException(bloqueio);
+
+            if (negocio.MotivoPerdaId != motivoAnteriorId && negocio.MotivoPerdaId is not null
+                && !await db.MotivosPerda.AnyAsync(m => m.Id == negocio.MotivoPerdaId, ct))
+                throw new RegraNegocioException("O motivo de perda informado não existe.");
+        }
+        catch { await db.Entry(negocio).ReloadAsync(ct); throw; }
 
         if (negocio.PessoaContatoId != contatoAnteriorId || negocio.ClienteId != clienteAnteriorId)
         {
@@ -165,13 +186,22 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         if (funil is null || cliente is null) return [];
 
         var itens = await db.ItensNegocio.CountAsync(i => i.NegocioId == id, ct);
-        return ValidadorGanharNegocio.Pendencias(funil, cliente, negocio.PessoaContatoId is not null, itens);
+        var pendencias = ValidadorGanharNegocio.Pendencias(funil, cliente, negocio.PessoaContatoId is not null, itens).ToList();
+
+        // Itens obrigatórios do checklist da etapa atual também impedem o ganho.
+        try { await checklists.ValidarObrigatoriosAsync(id, negocio.EtapaId, ct); }
+        catch (RegraNegocioException ex) { pendencias.Add(ex.Message); }
+
+        return pendencias;
     }
 
     public async Task GanharAsync(long id, CancellationToken ct = default)
     {
         var negocio = await db.Negocios.FirstOrDefaultAsync(n => n.Id == id, ct)
             ?? throw new KeyNotFoundException($"Negócio {id} não encontrado.");
+
+        var bloqueio = RegrasFechamentoNegocio.ValidarGanhar(await ObterSituacaoAsync(negocio, ct));
+        if (bloqueio is not null) throw new RegraNegocioException(bloqueio);
 
         var pendencias = await ObterPendenciasGanhoAsync(id, ct);
         if (pendencias.Count > 0)
@@ -198,6 +228,10 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
     {
         var negocio = await db.Negocios.FirstOrDefaultAsync(n => n.Id == id, ct)
             ?? throw new KeyNotFoundException($"Negócio {id} não encontrado.");
+        var exigeMotivo = await db.Funis.AsNoTracking()
+            .Where(f => f.Id == negocio.FunilId).Select(f => f.ExigirMotivoAoPerder).FirstOrDefaultAsync(ct);
+        var bloqueio = RegrasFechamentoNegocio.ValidarPerder(await ObterSituacaoAsync(negocio, ct), motivoPerdaId, exigeMotivo);
+        if (bloqueio is not null) throw new RegraNegocioException(bloqueio);
         if (motivoPerdaId is not null && !await db.MotivosPerda.AnyAsync(m => m.Id == motivoPerdaId, ct))
             throw new RegraNegocioException("O motivo de perda informado não existe.");
         negocio.FechadoEm = DateTime.UtcNow;
@@ -219,6 +253,8 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
     {
         var negocio = await db.Negocios.FirstOrDefaultAsync(n => n.Id == id, ct)
             ?? throw new KeyNotFoundException($"Negócio {id} não encontrado.");
+        var bloqueio = RegrasFechamentoNegocio.ValidarReabrir(await ObterSituacaoAsync(negocio, ct));
+        if (bloqueio is not null) throw new RegraNegocioException(bloqueio);
         negocio.FechadoEm = null;
         negocio.MotivoPerdaId = null;
         negocio.StatusId = await ObterStatusPorTipoAsync(TipoStatusNegocio.Aberto, negocio.StatusId, ct);
@@ -268,6 +304,17 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         if (!await db.Usuarios.AnyAsync(u => u.Id == responsavelId, ct))
             throw new RegraNegocioException("O responsável informado não existe.");
     }
+
+    private async Task<TipoStatusNegocio?> ObterTipoStatusAsync(long? statusId, CancellationToken ct)
+    {
+        if (statusId is null) return null;
+        return await db.StatusNegocios.AsNoTracking()
+            .Where(s => s.Id == statusId)
+            .Select(s => (TipoStatusNegocio?)s.TipoBase).FirstOrDefaultAsync(ct);
+    }
+
+    private async Task<TipoStatusNegocio> ObterSituacaoAsync(Negocio negocio, CancellationToken ct)
+        => RegrasFechamentoNegocio.Situacao(await ObterTipoStatusAsync(negocio.StatusId, ct), negocio.FechadoEm);
 
     /// <summary>Status do tipo pedido (preferindo o padrão); se não existir, mantém o atual.</summary>
     private async Task<long?> ObterStatusPorTipoAsync(TipoStatusNegocio tipo, long? atual, CancellationToken ct)

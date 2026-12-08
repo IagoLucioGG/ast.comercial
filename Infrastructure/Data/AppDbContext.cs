@@ -74,6 +74,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<FamiliaProduto> FamiliasProduto => Set<FamiliaProduto>();
     public DbSet<GrupoProduto> GruposProduto => Set<GrupoProduto>();
     public DbSet<Moeda> Moedas => Set<Moeda>();
+    public DbSet<ConfiguracaoIa> ConfiguracoesIa => Set<ConfiguracaoIa>();
     public DbSet<Etiqueta> Etiquetas => Set<Etiqueta>();
     public DbSet<EtiquetaRegistro> EtiquetasRegistro => Set<EtiquetaRegistro>();
     public DbSet<Localidade> Localidades => Set<Localidade>();
@@ -416,7 +417,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     /// </summary>
     private static bool PropriedadeSensivel(Microsoft.EntityFrameworkCore.Metadata.IProperty p)
         => p.PropertyInfo?.IsDefined(typeof(System.Runtime.Serialization.IgnoreDataMemberAttribute), true) == true
-           || p.Name is "SenhaHash" or "TokenIntegracao" or "Token" or "RefreshToken";
+           || p.Name is "SenhaHash" or "TokenIntegracao" or "Token" or "RefreshToken" or "ChaveApi";
 
     private static object? ValorParaLog(object? v) => v is Enum e ? e.ToString() : v;
 

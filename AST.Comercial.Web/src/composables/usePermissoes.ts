@@ -32,6 +32,8 @@ interface MinhasPermissoes {
   administrador: boolean
   permissoes: PermissaoEntidade[]
   modulos?: ModulosEmpresa
+  /** Usuários que dividem alguma equipe com o usuário logado (inclui ele). */
+  equipe?: number[]
 }
 
 // Estado único (módulo): todas as telas compartilham a mesma cópia das permissões do usuário logado.
@@ -138,5 +140,7 @@ export function usePermissoes() {
     return mapaPorEntidade.value.get(entidade)?.escopo ?? 'Todos'
   }
 
-  return { carregar, limpar, pode, escopo, carregado, carregando, falhou, administrador, perfil, vendasIntegradas, nomeErp }
+  const equipe = computed<number[]>(() => dados.value?.equipe ?? (dados.value?.usuarioId ? [dados.value.usuarioId] : []))
+
+  return { carregar, limpar, pode, escopo, carregado, carregando, falhou, administrador, perfil, vendasIntegradas, nomeErp, equipe }
 }

@@ -148,12 +148,15 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
         });
 
         var modulos = await modulosEmpresa.ObterAsync(db.EmpresaIdAtual, ct);
+        var equipe = await AST.Comercial.Application.Ast.ContextoAst.CompanheirosDeEquipeAsync(db, ct);
         return Ok(new
         {
             usuarioId = db.UsuarioIdAtual,
             perfil = perfil.ToString(),
             administrador = perfil == PerfilUsuario.Administrador,
             permissoes = itens,
+            // Quem divide alguma equipe com o usuário (inclui ele): base do filtro "Minha equipe".
+            equipe,
             // Módulos da empresa: com as vendas integradas ao ERP, Pedidos fica desativado para todos os perfis.
             modulos = new { pedidos = modulos.PedidosAtivos, vendasIntegradasErp = modulos.VendasIntegradasErp, nomeErp = modulos.NomeErp }
         });

@@ -302,6 +302,7 @@ public static partial class MapaPermissaoRotas
             case "publico":      // anônimo
             case "permissoes":   // o controller decide (matriz e PUT = Administrador; catálogo e "minhas" = qualquer usuário)
             case "aprovacoes":   // caixa de aprovações: o serviço confere o aprovador
+            case "ast":          // copiloto: consulta só pelo escopo do usuário; configuração = Administrador (no controller)
                 return RegraRota.Livre;
             case "importar-modelo-ploomes":
                 return new RegraRota(TipoRegra.SomenteAdministrador);

@@ -4,7 +4,7 @@ import { useToast } from '@/composables/useToast'
 import { compararMoedas, lerCampo, literalOData } from '@/composables/useFunilFormato'
 import { useFunisStore, type EtapaItem } from '@/stores/funis'
 
-export const TAMANHO_PAGINA = 15
+export const TAMANHO_PAGINA = 12
 
 /** Recorte do quadro por situação do negócio. */
 export type FiltroStatus = 'abertos' | 'ganhos' | 'perdidos' | 'todos'
@@ -67,37 +67,110 @@ function paraCard(row: unknown): CardNegocio {
   }
 }
 
+/** Filtro OData por responsáveis: null = sem filtro; lista vazia = nenhum. */
+export function filtroResponsaveis(ids: number[] | null): string {
+  if (ids === null) return ''
+  if (!ids.length) return 'ResponsavelId eq -1'
+  return `(${ids.map((id) => `ResponsavelId eq ${id}`).join(' or ')})`
+}
+
+/** Início do mês corrente (fuso local) em ISO UTC, para a coluna "Ganhos do mês". */
+export function inicioDoMesIso(agora = new Date()): string {
+  return new Date(agora.getFullYear(), agora.getMonth(), 1).toISOString()
+}
+
 /**
  * Estado do kanban de um funil: uma lista paginada de negócios por etapa (recorte por status e
- * responsável), totais por moeda, movimentação otimista com reversão.
+ * responsáveis), totais por moeda, movimentação otimista com reversão. No recorte "abertos" também
+ * mantém a coluna de ganhos do mês.
  */
 export function useFunilKanban(
   funilId: Ref<number | null>,
   etapas: Ref<EtapaItem[]>,
   busca: Ref<string>,
   status: Ref<FiltroStatus>,
-  responsavelId: Ref<number | null>,
+  responsaveis: Ref<number[] | null>,
 ) {
   const toast = useToast()
   const store = useFunisStore()
   const colunas = reactive<Record<number, EstadoColuna>>({})
+  const ganhos = reactive<EstadoColuna>(novaColuna())
   const totaisParciais = ref(false)
   const erroGeral = ref<string | null>(null)
   let geracao = 0
 
-  function filtroBase(): string {
+  function filtroComum(): string {
     let f = `Ativo eq true and FunilId eq ${funilId.value}`
-    // Aberto = sem data de fechamento; Ganho/Perdido seguem o TipoBase do status (1 e 2).
-    if (status.value === 'abertos') f += ' and FechadoEm eq null'
-    else if (status.value === 'ganhos') f += ' and Status/TipoBase eq 1'
-    else if (status.value === 'perdidos') f += ' and Status/TipoBase eq 2'
-    if (responsavelId.value !== null) f += ` and ResponsavelId eq ${responsavelId.value}`
+    const resp = filtroResponsaveis(responsaveis.value)
+    if (resp) f += ` and ${resp}`
     const termo = busca.value.trim().toLowerCase()
     if (termo) {
       const t = literalOData(termo)
       f += ` and (contains(tolower(Titulo),'${t}') or contains(tolower(Cliente/Nome),'${t}'))`
     }
     return f
+  }
+
+  function filtroBase(): string {
+    let f = filtroComum()
+    // Aberto = sem data de fechamento; Ganho/Perdido seguem o TipoBase do status (1 e 2).
+    if (status.value === 'abertos') f += ' and FechadoEm eq null'
+    else if (status.value === 'ganhos') f += ' and Status/TipoBase eq 1'
+    else if (status.value === 'perdidos') f += ' and Status/TipoBase eq 2'
+    return f
+  }
+
+  const filtroGanhosMes = () => `${filtroComum()} and Status/TipoBase eq 1 and FechadoEm ge ${inicioDoMesIso()}`
+
+  /** Coluna "Ganhos" do mês (só no recorte de abertos). */
+  async function carregarGanhos(reset: boolean) {
+    if (status.value !== 'abertos' || funilId.value === null) {
+      Object.assign(ganhos, novaColuna(), { carregando: false, fim: true })
+      return
+    }
+    if (reset) Object.assign(ganhos, novaColuna())
+    else {
+      if (ganhos.carregando || ganhos.carregandoMais || ganhos.fim) return
+      ganhos.carregandoMais = true
+    }
+    const minha = geracao
+    const skip = reset ? 0 : ganhos.cards.length
+    try {
+      const [r, t] = await Promise.all([
+        odataRequest<{ value?: unknown[]; '@odata.count'?: number }>('GET', `Negocios${montarQuery({
+          $filter: filtroGanhosMes(), $select: CAMPOS, $expand: 'Cliente($select=Nome),Responsavel($select=Id,Nome)',
+          $orderby: 'FechadoEm desc,Id desc', $top: TAMANHO_PAGINA, $skip: skip || undefined, $count: true,
+        })}`),
+        reset
+          ? odataRequest<{ value?: unknown[] }>('GET', `Negocios${montarQuery({
+              $apply: `filter(${filtroGanhosMes()})/groupby((MoedaId),aggregate(Valor with sum as Total,$count as Qtd))`,
+            })}`).catch(() => null)
+          : Promise.resolve(null),
+      ])
+      if (minha !== geracao) return
+      const novos = (r.value ?? []).map(paraCard)
+      const existentes = new Set(ganhos.cards.map((c) => c.id))
+      ganhos.cards.push(...novos.filter((n) => !existentes.has(n.id)))
+      if (typeof r['@odata.count'] === 'number') ganhos.qtd = r['@odata.count']
+      ganhos.fim = novos.length < TAMANHO_PAGINA || ganhos.cards.length >= ganhos.qtd
+      if (t) {
+        ganhos.totaisServidor = (t.value ?? []).map((l) => ({
+          moedaId: lerCampo<number | null>(l, 'MoedaId') ?? null,
+          total: Number(lerCampo(l, 'Total') ?? 0),
+          qtd: Number(lerCampo(l, 'Qtd') ?? 0),
+        }))
+      }
+    } catch (e) {
+      if (minha !== geracao) return
+      ganhos.erro = e instanceof Error ? e.message : 'Falha ao carregar os ganhos.'
+    } finally {
+      if (minha === geracao) { ganhos.carregando = false; ganhos.carregandoMais = false }
+    }
+  }
+
+  function totaisDosGanhos(): TotalMoeda[] {
+    if (ganhos.totaisServidor) return ordenar(ganhos.totaisServidor.filter((t) => t.qtd > 0))
+    return []
   }
 
   async function carregarColuna(etapaId: number, reset: boolean) {
@@ -208,7 +281,7 @@ export function useFunilKanban(
     for (const k of Object.keys(colunas)) if (!ids.has(Number(k))) delete colunas[Number(k)]
     if (funilId.value === null || !etapas.value.length) return
     for (const e of etapas.value) colunas[e.id] = novaColuna()
-    await Promise.all([...etapas.value.map((e) => carregarColuna(e.id, true)), carregarTotais()])
+    await Promise.all([...etapas.value.map((e) => carregarColuna(e.id, true)), carregarTotais(), carregarGanhos(true)])
   }
 
   const carregarMais = (etapaId: number) => carregarColuna(etapaId, false)
@@ -272,20 +345,21 @@ export function useFunilKanban(
     await carregarTotais()
   }
 
-  /** Depois de ganhar/perder/reabrir: some do recorte "Abertos"; nos demais, recarrega tudo. */
+  /** Depois de ganhar/perder/reabrir: some do recorte "Abertos" (e atualiza a coluna de ganhos); nos demais, recarrega tudo. */
   async function aposFechamento(id: number) {
-    if (status.value === 'abertos') await retirar(id)
+    if (status.value === 'abertos') await Promise.all([retirar(id), carregarGanhos(true)])
     else await carregarTudo()
   }
 
   watch(
-    [funilId, () => etapas.value.map((e) => e.id).join(','), busca, status, responsavelId],
+    [funilId, () => etapas.value.map((e) => e.id).join(','), busca, status, () => (responsaveis.value ?? ['*']).join(',')],
     () => { carregarTudo() },
     { immediate: true },
   )
 
   return {
-    colunas, totaisParciais, erroGeral, arrastando,
-    carregarTudo, carregarMais, recarregarColunas, totaisDaColuna, mover, retirar, aposFechamento,
+    colunas, ganhos, totaisParciais, erroGeral, arrastando,
+    carregarTudo, carregarMais, carregarMaisGanhos: () => carregarGanhos(false), recarregarColunas, totaisDaColuna, totaisDosGanhos,
+    mover, retirar, aposFechamento,
   }
 }

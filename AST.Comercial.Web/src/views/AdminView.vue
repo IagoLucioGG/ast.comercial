@@ -32,6 +32,7 @@ const categorias: AdminCategoria[] = [
       { icon: 'mdi-auto-fix', label: 'Automações', componente: 'Automacoes', slug: 'automacoes' },
       { icon: 'mdi-timer-sand', label: 'Fila de automações', componente: 'FilaProcessamento', slug: 'fila-automacoes' },
       { icon: 'mdi-tag-multiple-outline', label: 'Etiquetas', componente: 'Etiquetas', slug: 'etiquetas' },
+      { icon: 'mdi-creation', label: 'Ast (IA)', componente: 'Ast', slug: 'ast' },
       { icon: 'mdi-currency-usd', label: 'Moedas', componente: 'Moedas', slug: 'moedas' },
     ],
   },

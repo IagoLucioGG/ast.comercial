@@ -1,22 +1,24 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import NegocioCard, { type ProgressoChecklist } from '@/components/funil/NegocioCard.vue'
+import NegocioCard from '@/components/funil/NegocioCard.vue'
 import { useFunisStore, type EtapaItem } from '@/stores/funis'
 import { formatarValor } from '@/composables/useFunilFormato'
 import type { EstadoColuna, TotalMoeda } from '@/composables/useFunilKanban'
+import type { IndicadorNegocio } from '@/composables/useIndicadoresNegocio'
 
 const props = defineProps<{
-  etapa: EtapaItem
+  /** Etapa da coluna; null na coluna de ganhos do mês. */
+  etapa: EtapaItem | null
+  titulo: string
   etapas: EtapaItem[]
   estado: EstadoColuna
   totais: TotalMoeda[]
   parcial: boolean
   arrastandoId: number | null
   buscando: boolean
-  /** Texto do estado vazio conforme o recorte (abertos, ganhos...). */
   vazioTexto?: string
-  /** Progresso de checklist por id de negócio (uma consulta agregada por quadro). */
-  progresso?: Record<number, ProgressoChecklist>
+  indicadores?: Record<number, IndicadorNegocio>
+  ganhos?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -30,94 +32,87 @@ const emit = defineEmits<{
   reabrir: [id: number]
   iniciarArraste: [id: number, ev: DragEvent]
   fimArraste: []
-  recarregar: [etapaId: number]
+  recarregar: []
 }>()
 
 const store = useFunisStore()
 const sobre = ref(false)
 
-const linhasTotais = computed(() =>
-  props.totais.map((t) => ({
-    chave: t.moedaId ?? 0,
-    texto: formatarValor(t.total, store.moedaDe(t.moedaId)),
-  })),
-)
-
-function aoRolar(e: Event) {
-  const el = e.target as HTMLElement
-  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) emit('mais')
-}
+/** Total da coluna (por moeda) e quantidade, ex.: "R$ 85.700,00 · 5 negócios". */
+const resumo = computed(() => {
+  const valores = props.totais.map((t) => formatarValor(t.total, store.moedaDe(t.moedaId)))
+  const qtd = props.estado.qtd
+  return `${valores.length ? valores.join(' + ') : formatarValor(0, store.moedaDe(null))} · ${qtd} ${qtd === 1 ? 'negócio' : 'negócios'}`
+})
 
 function aoSoltar() {
   sobre.value = false
-  emit('soltar', props.etapa.id)
+  if (props.etapa) emit('soltar', props.etapa.id)
 }
 </script>
 
 <template>
-  <section class="kc" :class="{ 'kc-sobre': sobre }" :aria-label="`Etapa ${etapa.nome}`"
-    @dragover.prevent="sobre = true" @dragleave.self="sobre = false" @drop.prevent="aoSoltar">
+  <section class="kc" :class="{ sobre, ganhos }" :aria-label="`Etapa ${titulo}`"
+    @dragover.prevent="etapa && (sobre = true)" @dragleave.self="sobre = false" @drop.prevent="aoSoltar">
     <header class="kc-cab">
       <div class="kc-linha">
-        <h3 class="kc-nome">{{ etapa.nome }}</h3>
-        <span class="kc-qtd" :aria-label="`${estado.qtd} negócios`">{{ estado.qtd }}</span>
-        <button class="kc-add" type="button" :aria-label="`Novo negócio em ${etapa.nome}`" @click="emit('novo', etapa.id)">
+        <h3 class="kc-nome">{{ titulo }}</h3>
+        <button v-if="etapa" class="kc-add" type="button" :aria-label="`Novo negócio em ${titulo}`" @click="emit('novo', etapa.id)">
           <i class="mdi mdi-plus" aria-hidden="true"></i>
         </button>
       </div>
-      <div class="kc-totais">
-        <template v-if="estado.carregando && !totais.length"><span class="kc-sk-total"></span></template>
-        <template v-else-if="linhasTotais.length">
-          <span v-for="l in linhasTotais" :key="l.chave" class="kc-total">{{ l.texto }}</span>
-          <span v-if="parcial" class="kc-parcial" title="Soma apenas dos cartões carregados">parcial</span>
-        </template>
-        <span v-else class="kc-total kc-zero">—</span>
-      </div>
+      <p class="kc-resumo">
+        <span v-if="estado.carregando && !totais.length" class="kc-sk-total"></span>
+        <template v-else>{{ resumo }}<span v-if="parcial" class="kc-parcial" title="Soma apenas dos cartões carregados"> (parcial)</span></template>
+      </p>
     </header>
 
-    <div class="kc-corpo" @scroll.passive="aoRolar">
+    <div class="kc-corpo">
       <template v-if="estado.carregando">
         <div v-for="n in 3" :key="n" class="kc-sk" aria-hidden="true"></div>
       </template>
       <div v-else-if="estado.erro" class="kc-estado" role="alert">
-        <i class="mdi mdi-alert-circle-outline" aria-hidden="true"></i>
         <span>{{ estado.erro }}</span>
-        <button type="button" class="kc-link" @click="emit('recarregar', etapa.id)">Tentar de novo</button>
+        <button type="button" class="kc-link" @click="emit('recarregar')">Tentar de novo</button>
       </div>
       <template v-else>
         <NegocioCard
-          v-for="c in estado.cards" :key="c.id" :card="c" :etapas="etapas" :arrastando="arrastandoId === c.id" :checklist="progresso?.[c.id]"
+          v-for="c in estado.cards" :key="c.id" :card="c" :etapas="etapas" :arrastando="arrastandoId === c.id"
+          :indicador="indicadores?.[c.id]" :ganho="ganhos"
           @abrir="emit('abrir', $event)" @mover="(id, e) => emit('mover', id, e)" @ganhar="emit('ganhar', $event)"
           @perder="emit('perder', $event)" @reabrir="emit('reabrir', $event)"
           @dragstart="(id, ev) => emit('iniciarArraste', id, ev)" @dragend="emit('fimArraste')"
         />
         <p v-if="!estado.cards.length" class="kc-vazio">{{ buscando ? 'Nenhum resultado.' : (vazioTexto ?? 'Nenhum negócio nesta etapa.') }}</p>
-        <div v-if="estado.carregandoMais" class="kc-sk" aria-hidden="true"></div>
+        <button v-if="!estado.fim && estado.cards.length" type="button" class="kc-mais" :disabled="estado.carregandoMais" @click="emit('mais')">
+          {{ estado.carregandoMais ? 'Carregando…' : `Ver mais (${estado.qtd - estado.cards.length})` }}
+        </button>
       </template>
     </div>
   </section>
 </template>
 
 <style scoped>
-.kc { flex: 0 0 300px; width: 300px; display: flex; flex-direction: column; min-height: 0; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 12px; transition: border-color .15s, background .15s; }
-.kc-sobre { border-color: var(--accent); background: var(--bg-elevated); }
-.kc-cab { padding: 12px 12px 10px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
-.kc-linha { display: flex; align-items: center; gap: 8px; }
-.kc-nome { flex: 1; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kc-qtd { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-secondary); }
-.kc-add { width: 24px; height: 24px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-surface); color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; }
-.kc-add:hover, .kc-add:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; }
-.kc-totais { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; min-height: 18px; }
-.kc-total { font-size: 12px; font-weight: 600; color: var(--accent); }
-.kc-zero { color: var(--text-muted); }
-.kc-parcial { font-size: 10px; color: var(--text-muted); border: 1px dashed var(--border); border-radius: 4px; padding: 0 5px; }
-.kc-corpo { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 80px; }
-.kc-vazio { text-align: center; font-size: 12px; color: var(--text-muted); padding: 24px 8px; }
-.kc-estado { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px 8px; font-size: 12px; color: var(--danger); text-align: center; }
+.kc { min-width: 0; display: flex; flex-direction: column; background: var(--coluna-bg); border: 1px solid var(--border); border-radius: var(--raio); transition: border-color .12s, background .12s; }
+.kc.ganhos { background: var(--coluna-ganho); }
+.kc.sobre { border-color: var(--accent); background: var(--accent-soft); }
+.kc-cab { padding: 9px 10px 8px; border-bottom: 2px solid var(--accent); margin: 0 2px; }
+.kc.ganhos .kc-cab { border-bottom-color: var(--ok); }
+.kc-linha { display: flex; align-items: center; gap: 6px; }
+.kc-nome { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kc-add { width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.kc-add:hover, .kc-add:focus-visible { color: var(--accent); background: var(--bg-surface); outline: none; }
+.kc-resumo { margin-top: 1px; font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kc-parcial { color: var(--text-muted); }
+.kc-corpo { padding: 8px; display: flex; flex-direction: column; gap: 6px; min-height: 70px; }
+.kc-vazio { text-align: center; font-size: 12px; color: var(--text-muted); padding: 18px 6px; }
+.kc-estado { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 6px; font-size: 12px; color: var(--danger); text-align: center; }
 .kc-link { background: none; border: 0; color: var(--accent); font-size: 12px; cursor: pointer; text-decoration: underline; }
-.kc-sk, .kc-sk-total { background: linear-gradient(90deg, var(--bg-surface) 25%, var(--bg-elevated) 50%, var(--bg-surface) 75%); background-size: 200% 100%; animation: kc-brilho 1.2s infinite linear; border-radius: 10px; }
-.kc-sk { height: 74px; flex-shrink: 0; }
-.kc-sk-total { display: inline-block; width: 90px; height: 14px; border-radius: 4px; }
+.kc-mais { margin-top: 2px; padding: 6px; border: 1px dashed var(--border-forte); border-radius: 8px; background: transparent; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
+.kc-mais:hover { color: var(--accent); border-color: var(--accent); }
+.kc-sk, .kc-sk-total { background: linear-gradient(90deg, var(--bg-surface) 25%, var(--bg-elevated) 50%, var(--bg-surface) 75%); background-size: 200% 100%; animation: kc-brilho 1.2s infinite linear; border-radius: 8px; }
+.kc-sk { height: 76px; }
+.kc-sk-total { display: inline-block; width: 120px; height: 12px; border-radius: 4px; }
 @keyframes kc-brilho { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .kc-sk, .kc-sk-total { animation: none; } }
 </style>

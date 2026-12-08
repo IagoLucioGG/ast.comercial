@@ -9,6 +9,7 @@ import ValoresMoeda from '@/components/dashboard/ValoresMoeda.vue'
 import FunilResumo from '@/components/dashboard/FunilResumo.vue'
 import MinhasAtividades from '@/components/dashboard/MinhasAtividades.vue'
 import NegociosRecentes from '@/components/dashboard/NegociosRecentes.vue'
+import BriefingDia from '@/components/ast/BriefingDia.vue'
 import {
   PERIODOS, carregarApoio, carregarBloco, concluirAtividade, criarBloco, intervaloDoPeriodo,
   atividadesPendentes, contagemAtividades, negociosAbertos, negociosGanhos, negociosPerdidos, negociosRecentes,
@@ -105,8 +106,9 @@ onMounted(iniciar)
 
 <template>
   <div class="resumo">
+    <BriefingDia />
     <header class="topo">
-      <h1>Resumo</h1>
+      <h1>Indicadores</h1>
       <label class="periodo">
         <span>Período</span>
         <select v-model="periodo" aria-label="Período dos indicadores">

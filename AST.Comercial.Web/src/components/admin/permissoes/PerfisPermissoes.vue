@@ -451,9 +451,14 @@ onMounted(carregar)
 .perm-col { width: 64px; text-align: center; }
 .perm-escopo-col { width: 128px; }
 .perm-grupo th { background: var(--bg-secondary); color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; text-align: left; padding: 8px 14px; }
-.perm-nome { text-align: left; font-weight: 500; }
+.perm-tabela tbody th[scope='row'] {
+  background: var(--bg-surface); color: var(--text-primary); text-transform: none; letter-spacing: 0;
+  font-size: 13px; font-weight: 500; padding: 10px 14px;
+}
+.perm-tabela thead th.perm-col { text-align: center; }
+.perm-nome { text-align: left; }
 .perm-sub td, .perm-sub th { padding-top: 4px; padding-bottom: 8px; border-top: 0; }
-.perm-sub-nome { font-weight: 400; font-size: 12px; color: var(--text-muted); padding-left: 28px; }
+.perm-tabela tbody th.perm-sub-nome { font-weight: 400; font-size: 12px; color: var(--text-muted); padding-left: 28px; }
 .perm-toggle { display: inline-flex; align-items: center; gap: 6px; margin-right: 18px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
 .perm-marca { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 8px; vertical-align: middle; }
 tr.alterada td, tr.alterada th.perm-nome { background: var(--accent-soft); }
@@ -462,7 +467,12 @@ input[type='checkbox']:disabled { cursor: not-allowed; }
 input[type='checkbox']:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .perm-escopo { padding: 4px 6px; font-size: 12px; width: 100%; }
 .perm-sem-escopo { color: var(--text-muted); }
-.perm-rodape { display: flex; align-items: center; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+/* Fixo no rodapé: o botão Salvar fica visível enquanto se rola a matriz. */
+.perm-rodape {
+  position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 10px; justify-content: flex-end; flex-wrap: wrap;
+  padding: 10px 14px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 -4px 12px rgba(16, 24, 40, .06);
+}
 .perm-contagem { margin-right: auto; font-size: 12px; color: var(--text-muted); }
 .txt { font-size: 14px; color: var(--text-secondary); line-height: 1.5; margin: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

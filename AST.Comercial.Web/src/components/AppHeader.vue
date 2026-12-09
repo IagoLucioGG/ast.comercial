@@ -36,7 +36,7 @@ const criacao = computed(() => CRIACAO.filter((c) => pode(c.entidade, 'criar')))
 
 const atrasadas = computed(() => ast.briefing.value?.contagens.atividadesAtrasadas ?? 0)
 // Nome do perfil de acesso; sem ele (permissões ainda carregando), o rótulo do tipo base.
-const perfilTexto = computed(() => perfilNome.value && perfilNome.value !== perfil.value
+const perfilTexto = computed(() => perfilNome.value
   ? perfilNome.value
   : ({ Administrador: 'Administrador', Gerente: 'Gestor comercial', Vendedor: 'Comercial', Visualizador: 'Visualizador' } as Record<string, string>)[perfil.value] ?? 'Comercial')
 

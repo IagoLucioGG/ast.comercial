@@ -165,7 +165,7 @@ Fonte: `templates/app/Modules/Administration/General/systemSettings.component.ht
 | 9.1 | Modelos de documento com seções | ✅ | | |
 | 9.2 | Modelos separados por tipo (proposta, venda, documento) e formulário por modelo | 🟡 | P2 | M |
 | 9.3 | Assinatura eletrônica (Clicksign, DocuSign, D4Sign) | ❌ | P3 | G |
-| 9.4 | **Meta do mês marcando R$ 0 realizado** com negócios ganhos (bug) | 🟡 | P1 | P |
+| 9.4 | **Meta do mês marcando R$ 0 realizado** com negócios ganhos (bug) | ✅ (negócio sem moeda conta na moeda padrão) | P1 | P |
 | 9.5 | Metas flexíveis: qualquer campo, agregação, filtro, cor (hoje 5 métricas fixas) | 🟡 | P2 | M |
 
 ## 10. Abas, visualizações e cards

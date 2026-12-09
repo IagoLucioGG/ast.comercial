@@ -90,8 +90,10 @@ public class IndicadoresNegocioServico(AppDbContext db) : IIndicadoresNegocioSer
 
     public async Task<IReadOnlyList<EtiquetaResumoDto>> DefinirEtiquetasAsync(long negocioId, IReadOnlyCollection<long> etiquetaIds, CancellationToken ct = default)
     {
-        if (!await db.Negocios.AnyAsync(n => n.Id == negocioId, ct))
-            throw new KeyNotFoundException($"Negócio {negocioId} não encontrado.");
+        var negocio = await db.Negocios.FirstOrDefaultAsync(n => n.Id == negocioId, ct)
+            ?? throw new KeyNotFoundException($"Negócio {negocioId} não encontrado.");
+        // Marca o negócio como editado: o escopo de edição do perfil vale também para as etiquetas (validado no SaveChanges).
+        negocio.AtualizadoEm = DateTime.UtcNow;
 
         var desejadas = etiquetaIds.Distinct().ToList();
         if (desejadas.Count > 20) throw new RegraNegocioException("Um negócio pode ter no máximo 20 etiquetas.");

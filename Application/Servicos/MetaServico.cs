@@ -184,6 +184,22 @@ public class MetaServico(AppDbContext db) : IMetaServico
         return resultado;
     }
 
+    private long? moedaPadraoId;
+    private bool moedaPadraoCarregada;
+
+    /// <summary>Moeda padrão da empresa (marcada como Padrao) ou, sem ela, BRL. Catálogo global tem EmpresaId = 0.</summary>
+    private async Task<long?> MoedaPadraoIdAsync(CancellationToken ct)
+    {
+        if (moedaPadraoCarregada) return moedaPadraoId;
+        var moedas = await db.Moedas.IgnoreQueryFilters().AsNoTracking()
+            .Where(x => x.Ativo && (x.EmpresaId == 0 || x.EmpresaId == db.EmpresaIdAtual))
+            .Select(x => new { x.Id, x.Codigo, x.Padrao, x.EmpresaId }).ToListAsync(ct);
+        moedaPadraoId = (moedas.Where(x => x.Padrao).OrderByDescending(x => x.EmpresaId).FirstOrDefault()
+                         ?? moedas.FirstOrDefault(x => x.Codigo == "BRL"))?.Id;
+        moedaPadraoCarregada = true;
+        return moedaPadraoId;
+    }
+
     /// <summary>Eventos (responsável, data, valor) que compõem o realizado da meta.</summary>
     private async Task<List<Linha>> ObterLinhasAsync(Meta m, List<long>? responsaveis, CancellationToken ct)
     {
@@ -202,7 +218,9 @@ public class MetaServico(AppDbContext db) : IMetaServico
                 if (m.Metrica == MetricaMeta.ValorGanho)
                 {
                     var moedaId = m.MoedaId;
-                    var l = await n.Where(x => x.MoedaId == moedaId)
+                    // Negócio sem moeda está na moeda padrão (mesma regra da tela): conta para a meta nessa moeda.
+                    var incluiSemMoeda = moedaId is not null && moedaId == await MoedaPadraoIdAsync(ct);
+                    var l = await n.Where(x => x.MoedaId == moedaId || (incluiSemMoeda && x.MoedaId == null))
                         .Select(x => new { x.ResponsavelId, Data = x.FechadoEm!.Value, x.Valor }).ToListAsync(ct);
                     return l.Select(x => new Linha(x.ResponsavelId, x.Data, x.Valor ?? 0m)).ToList();
                 }

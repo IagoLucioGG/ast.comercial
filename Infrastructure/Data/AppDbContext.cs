@@ -1,5 +1,6 @@
 ﻿using AST.Comercial.Domain.Entidades;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using System.Text.Json;
 
 namespace AST.Comercial.Infrastructure.Data;
@@ -463,6 +464,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         NormalizarDatasParaUtc();
 
+        // Registros que podem ter campos calculados por fórmula (o Id dos novos só existe depois do INSERT).
+        var paraRecalcular = recalculandoFormulas ? [] : ColetarParaRecalcular();
+
         var linhas = await base.SaveChangesAsync(cancellationToken);
 
         if (criadosSemId.Count > 0)
@@ -475,7 +479,69 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             await base.SaveChangesAsync(cancellationToken);
         }
 
+        if (paraRecalcular.Count > 0) await RecalcularFormulasAsync(paraRecalcular, cancellationToken);
+
         return linhas;
+    }
+
+    private bool recalculandoFormulas;
+
+    /// <summary>Registros salvos (ou com valores de campos salvos) das entidades que aceitam campos personalizados.</summary>
+    private List<(EntidadeAlvo Alvo, Func<long> Id, Func<long> Empresa)> ColetarParaRecalcular()
+    {
+        var lista = new List<(EntidadeAlvo, Func<long>, Func<long>)>();
+        foreach (var entry in ChangeTracker.Entries<EntidadeBase>())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified)) continue;
+            var e = entry.Entity;
+            if (e is ValorCampo vc)
+            {
+                if (Formulas.RecalculadorFormulas.Entidades.Contains(vc.EntidadeAlvo))
+                    lista.Add((vc.EntidadeAlvo, () => vc.RegistroId, () => vc.EmpresaId));
+                continue;
+            }
+            EntidadeAlvo? alvo = e switch
+            {
+                Cliente => Domain.Entidades.EntidadeAlvo.Cliente,
+                Negocio => Domain.Entidades.EntidadeAlvo.Negocio,
+                PessoaContato => Domain.Entidades.EntidadeAlvo.PessoaContato,
+                Produto => Domain.Entidades.EntidadeAlvo.Produto,
+                Proposta => Domain.Entidades.EntidadeAlvo.Proposta,
+                Atividade => Domain.Entidades.EntidadeAlvo.Atividade,
+                _ => null,
+            };
+            if (alvo is not null && e.Ativo) lista.Add((alvo.Value, () => e.Id, () => e.EmpresaId));
+        }
+        return lista;
+    }
+
+    /// <summary>
+    /// Recalcula as fórmulas dos registros recém-salvos. A gravação do usuário já foi concluída: uma falha aqui
+    /// não desfaz o que ele salvou (só deixa os campos calculados como estavam).
+    /// </summary>
+    private async Task RecalcularFormulasAsync(List<(EntidadeAlvo Alvo, Func<long> Id, Func<long> Empresa)> itens, CancellationToken ct)
+    {
+        recalculandoFormulas = true;
+        try
+        {
+            foreach (var grupo in itens.Select(i => (i.Alvo, Id: i.Id(), Empresa: i.Empresa()))
+                         .Where(i => i.Id > 0 && i.Empresa > 0)
+                         .GroupBy(i => (i.Alvo, i.Empresa)))
+            {
+                await new Formulas.RecalculadorFormulas(this)
+                    .RecalcularAsync(grupo.Key.Alvo, grupo.Key.Empresa, grupo.Select(g => g.Id).ToList(), ct);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(this)
+                ?.CreateLogger("AST.Comercial.Formulas")
+                .LogWarning(ex, "Falha ao recalcular fórmulas");
+        }
+        finally
+        {
+            recalculandoFormulas = false;
+        }
     }
 
     /// <summary>Cinto e suspensório: normaliza qualquer DateTime pendente de gravação para UTC.</summary>

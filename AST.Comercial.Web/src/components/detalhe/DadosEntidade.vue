@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
-import { odataRequest, montarQuery } from '@/services/api'
+import { odataRequest, odataTodos, montarQuery } from '@/services/api'
 import { lista, mensagemErro, lit, formatarData, formatarValorMoeda, type Registro, type MoedaInfo } from '@/composables/useEntidadeDetalhe'
 import { useToast } from '@/composables/useToast'
 import DetalheEstado from './DetalheEstado.vue'
 import CampoMoeda from './CampoMoeda.vue'
+import CampoDoFormulario from '@/components/shared/CampoDoFormulario.vue'
+import { lerValores, salvarValores, type CampoDef as DefPersonalizado, type ValorSimples } from '@/composables/useValoresCampo'
 
 /**
  * Aba "Dados": mostra e edita os campos do registro.
@@ -135,6 +137,65 @@ function todosCampos(): CampoDef[] {
   return secoes.value.flatMap((s) => s.campos)
 }
 
+// ---- campos personalizados (valores em api/valores-campo; calculados por fórmula ficam só leitura)
+interface Personalizado extends DefPersonalizado { Descricao?: string | null; SomenteLeitura: boolean; Formula?: string | null; Visivel: boolean; Ordem: number }
+const personalizados = ref<Personalizado[]>([])
+const valoresPersonalizados = ref<Record<string, ValorSimples>>({})
+const edicaoPersonalizados = ref<Record<string, ValorSimples>>({})
+const calculado = (c: Personalizado) => !!c.Formula?.trim()
+
+async function carregarPersonalizados() {
+  const q = montarQuery({
+    $filter: `EntidadeAlvo eq '${lit(props.entidade)}' and Nativo eq false and Visivel eq true`,
+    $select: 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,Descricao,SomenteLeitura,Formula,Visivel,Ordem',
+    $expand: 'Opcoes($select=Id,Rotulo,Ordem;$orderby=Ordem)',
+    $orderby: 'Ordem asc,Id asc',
+  })
+  personalizados.value = await odataTodos<Personalizado>(`Campos${q}`).catch(() => [])
+  await carregarValoresPersonalizados()
+}
+
+async function carregarValoresPersonalizados() {
+  if (!personalizados.value.length || !props.registro.Id) { valoresPersonalizados.value = {}; return }
+  valoresPersonalizados.value = await lerValores(props.entidade, Number(props.registro.Id)).catch(() => ({}))
+  edicaoPersonalizados.value = { ...valoresPersonalizados.value }
+}
+
+function exibirPersonalizado(c: Personalizado): string {
+  const v = valoresPersonalizados.value[String(c.Id)]
+  if (c.Tipo === 'Booleano') return v === true ? 'Sim' : v === false ? 'Não' : '-'
+  if (v === null || v === undefined || v === '') return '-'
+  switch (c.Tipo) {
+    case 'Moeda': return formatarValorMoeda(Number(v), moedaAtual.value?.simbolo, moedaAtual.value?.codigo)
+    case 'Percentagem': return `${Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%`
+    case 'Numero': case 'Decimal': return Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 6 })
+    case 'Data': return formatarData(String(v))
+    case 'DataHora': return new Date(String(v)).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+    case 'Lista': return c.Opcoes?.find((o) => o.Id === Number(v))?.Rotulo ?? '-'
+    default: return String(v)
+  }
+}
+
+/** Valor do campo no formato do input (data yyyy-MM-dd, data e hora yyyy-MM-ddTHH:mm). */
+function entradaPersonalizado(c: Personalizado): ValorSimples {
+  const v = edicaoPersonalizados.value[String(c.Id)]
+  if (c.Tipo === 'DataHora' && typeof v === 'string') return v.slice(0, 16)
+  if (c.Tipo === 'Data' && typeof v === 'string') return v.slice(0, 10)
+  return v ?? null
+}
+
+const personalizadosAlterados = computed(() => {
+  const dif: Record<string, ValorSimples> = {}
+  for (const c of personalizados.value) {
+    if (c.SomenteLeitura || calculado(c)) continue
+    const k = String(c.Id)
+    const novo = edicaoPersonalizados.value[k] ?? null
+    const antigo = valoresPersonalizados.value[k] ?? null
+    if (String(novo ?? '') !== String(antigo ?? '')) dif[k] = novo === '' ? null : novo
+  }
+  return dif
+})
+
 function reiniciarValores() {
   const v: Record<string, any> = {}
   for (const c of todosCampos()) v[c.nome] = paraEntrada(c, props.registro[c.nome])
@@ -171,8 +232,8 @@ function toggleSecao(id: number) {
   colapsadas.value = new Set(colapsadas.value)
 }
 
-function iniciarEdicao() { reiniciarValores(); editando.value = true }
-function cancelar() { reiniciarValores(); editando.value = false }
+function iniciarEdicao() { reiniciarValores(); edicaoPersonalizados.value = { ...valoresPersonalizados.value }; editando.value = true }
+function cancelar() { reiniciarValores(); edicaoPersonalizados.value = { ...valoresPersonalizados.value }; editando.value = false }
 
 const alterados = computed(() => {
   const dif: Record<string, any> = {}
@@ -197,11 +258,22 @@ async function salvar() {
       return
     }
   }
+  for (const c of personalizados.value) {
+    const v = edicaoPersonalizados.value[String(c.Id)]
+    if (c.Obrigatorio && !c.SomenteLeitura && !calculado(c) && (v === '' || v === null || v === undefined)) {
+      toast.error(`Preencha o campo "${c.Nome}".`)
+      return
+    }
+  }
   const payload = alterados.value
-  if (!Object.keys(payload).length) { editando.value = false; return }
+  const extras = personalizadosAlterados.value
+  if (!Object.keys(payload).length && !Object.keys(extras).length) { editando.value = false; return }
   salvando.value = true
   try {
-    await odataRequest('PATCH', `${props.endpoint}(${props.registro.Id})`, payload)
+    if (Object.keys(payload).length) await odataRequest('PATCH', `${props.endpoint}(${props.registro.Id})`, payload)
+    if (Object.keys(extras).length) await salvarValores(props.entidade, Number(props.registro.Id), extras)
+    // Recarrega também os campos calculados (o servidor recalcula as fórmulas ao salvar).
+    await carregarValoresPersonalizados()
     toast.success('Dados salvos.')
     editando.value = false
     emit('salvo')
@@ -212,8 +284,10 @@ async function salvar() {
   }
 }
 
-watch(() => props.registro, () => { if (!editando.value && secoes.value.length) reiniciarValores() })
-onMounted(carregarLayout)
+watch(() => props.registro, () => {
+  if (!editando.value && secoes.value.length) { reiniciarValores(); void carregarValoresPersonalizados() }
+})
+onMounted(() => { void carregarLayout(); void carregarPersonalizados() })
 </script>
 
 <template>
@@ -260,6 +334,28 @@ onMounted(carregarLayout)
         </div>
       </div>
     </section>
+
+    <section v-if="personalizados.length" class="dd-secao">
+      <h4 class="dd-secao-titulo">Campos personalizados</h4>
+      <div class="dd-grade" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
+        <div v-for="c in personalizados" :key="c.Id" class="dd-campo" :class="{ largo: c.Tipo === 'TextoLongo' || c.Tipo === 'Html' }">
+          <template v-if="editando && !c.SomenteLeitura && !calculado(c)">
+            <CampoDoFormulario
+              :campo="{ Id: c.Id, NomeCampoFixo: null, CampoId: c.Id, Rotulo: c.Nome, Placeholder: null, Dica: c.Descricao ?? null, Obrigatorio: c.Obrigatorio, SomenteLeitura: false }"
+              :def="c" :model-value="entradaPersonalizado(c)"
+              @update:model-value="edicaoPersonalizados[String(c.Id)] = $event as ValorSimples"
+            />
+          </template>
+          <template v-else>
+            <label>
+              {{ c.Nome }}
+              <span v-if="calculado(c)" class="dd-calc" title="Calculado automaticamente pela fórmula do campo"><i class="mdi mdi-function-variant" aria-hidden="true"></i> calculado</span>
+            </label>
+            <div class="dd-valor">{{ exibirPersonalizado(c) }}</div>
+          </template>
+        </div>
+      </div>
+    </section>
   </DetalheEstado>
 </template>
 
@@ -283,4 +379,5 @@ onMounted(carregarLayout)
 .dd-campo input:focus, .dd-campo select:focus, .dd-campo textarea:focus { border-color: var(--accent); }
 .dd-check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-primary); text-transform: none; letter-spacing: 0; }
 .dd-campo small { font-size: 11px; color: var(--text-muted); }
+.dd-calc { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; }
 </style>

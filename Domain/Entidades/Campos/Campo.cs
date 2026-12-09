@@ -19,6 +19,29 @@ public class Campo : EntidadeBase
     {
         Chave = $"{EntidadeAlvo}_{Guid.NewGuid():N}";
     }
+
+    /// <summary>
+    /// Chave legível a partir do nome ("Comissão de venda" → Negocio_ComissaoDeVenda), única entre as já usadas.
+    /// Fica fixa depois de criada: renomear o campo não muda a chave nem quebra fórmulas.
+    /// </summary>
+    public void GerarChaveLegivel(IReadOnlySet<string> chavesExistentes)
+    {
+        var semAcento = new string(Nome.Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+            .ToArray());
+        var partes = System.Text.RegularExpressions.Regex.Split(semAcento, "[^A-Za-z0-9]+").Where(p => p.Length > 0);
+        var base_ = string.Concat(partes.Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
+        if (base_.Length == 0) { GerarChave(); return; }
+        if (char.IsDigit(base_[0])) base_ = "Campo" + base_;
+        if (base_.Length > 60) base_ = base_[..60];
+
+        var candidata = $"{EntidadeAlvo}_{base_}";
+        for (var n = 2; chavesExistentes.Contains(candidata); n++) candidata = $"{EntidadeAlvo}_{base_}{n}";
+        Chave = candidata;
+    }
+
+    /// <summary>Nome do campo personalizado nas fórmulas: <c>$campos.Apelido</c> (a chave sem o prefixo da entidade).</summary>
+    public string ObterApelido() => ContextoFormula.Apelido(Chave, EntidadeAlvo);
     public string? Descricao { get; set; }
     public TipoCampo Tipo { get; set; }
     public EntidadeAlvo EntidadeAlvo { get; set; }

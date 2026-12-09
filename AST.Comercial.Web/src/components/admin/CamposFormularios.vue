@@ -4,6 +4,7 @@ import { odataGet, odataPost, odataPatch, odataDelete, odataGetOne } from '@/ser
 import TabelaEntidade, { type ColunaConfig, type CampoEstaticoConfig } from '@/components/shared/TabelaEntidade.vue'
 import EditorFormula from '@/components/shared/EditorFormula.vue'
 import FormulariosAdmin from '@/components/admin/FormulariosAdmin.vue'
+import { useToast } from '@/composables/useToast'
 
 const abaAtiva = ref<'campos' | 'formularios'>('campos')
 
@@ -61,10 +62,24 @@ const modalAberto = ref(false)
 const modoEdicao = ref(false)
 const campoEditando = ref<Campo | null>(null)
 const ehNativo = computed(() => campoEditando.value?.Nativo ?? false)
-const form = ref({ Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, PermiteMultiplosValores: false, TamanhoMinimo: null as number | null, TamanhoMaximo: null as number | null, ValorMinimo: null as number | null, ValorMaximo: null as number | null, Mascara: '', Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaCalculo: '', FormulaValorPadrao: '', FormulaSomenteLeitura: '' })
+const form = ref({ Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, PermiteMultiplosValores: false, TamanhoMinimo: null as number | null, TamanhoMaximo: null as number | null, ValorMinimo: null as number | null, ValorMaximo: null as number | null, Mascara: '', Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '' })
 const secoes = ref<Record<string, boolean>>({ basicas: true, avancadas: false, obrigatoriedade: false, edicao: false, visualizacao: false })
 
 const formulaEditando = ref<string | null>(null)
+const toast = useToast()
+const salvandoCampo = ref(false)
+const erroCampo = ref('')
+/** Cálculo automático: só campos personalizados e tipos que a fórmula consegue preencher. */
+const aceitaCalculo = computed(() => !ehNativo.value && !['Lista', 'Imagem'].includes(form.value.TipoCampo))
+const calculado = computed(() => aceitaCalculo.value && !!form.value.Formula?.trim())
+const TITULOS_FORMULA: Record<string, string> = {
+  Formula: 'Cálculo automático', FormulaObrigatoriedade: 'Quando este campo é obrigatório?',
+  FormulaSomenteLeitura: 'Quando bloquear a edição?', FormulaVisibilidade: 'Quando ocultar este campo?',
+}
+const tituloFormula = computed(() => {
+  const base = TITULOS_FORMULA[formulaEditando.value ?? ''] ?? 'Fórmula'
+  return form.value.Nome.trim() ? `${base} · ${form.value.Nome.trim()}` : base
+})
 
 function abrirEditorFormula(campo: string) { formulaEditando.value = campo }
 function fecharEditorFormula() { formulaEditando.value = null }
@@ -111,15 +126,19 @@ function selecionarEntidade(e: string) {
 
 function abrirNovo() {
   modoEdicao.value = false; campoEditando.value = null
-  form.value = { Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, PermiteMultiplosValores: false, TamanhoMinimo: null, TamanhoMaximo: null, ValorMinimo: null, ValorMaximo: null, Mascara: '', Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaCalculo: '', FormulaValorPadrao: '', FormulaSomenteLeitura: '' }
+  form.value = { Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, PermiteMultiplosValores: false, TamanhoMinimo: null, TamanhoMaximo: null, ValorMinimo: null, ValorMaximo: null, Mascara: '', Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '' }
   secoes.value = { basicas: true, avancadas: false, obrigatoriedade: false, edicao: false, visualizacao: false }
+  erroCampo.value = ''
   modalAberto.value = true
 }
 
 function abrirEditar(campo: Campo) {
   modoEdicao.value = true; campoEditando.value = campo
-  form.value = { Nome: campo.Nome, Descricao: campo.Descricao ?? '', TipoCampo: campo.Tipo, Obrigatorio: campo.Obrigatorio, Visivel: campo.Visivel, SomenteLeitura: campo.SomenteLeitura, PermiteMultiplosValores: campo.PermiteMultiplosValores ?? false, TamanhoMinimo: campo.TamanhoMinimo, TamanhoMaximo: campo.TamanhoMaximo, ValorMinimo: campo.ValorMinimo, ValorMaximo: campo.ValorMaximo, Mascara: (campo as any).Mascara ?? '', Formula: (campo as any).Formula ?? '', FormulaVisibilidade: (campo as any).FormulaVisibilidade ?? '', FormulaObrigatoriedade: (campo as any).FormulaObrigatoriedade ?? '', FormulaCalculo: (campo as any).FormulaCalculo ?? '', FormulaValorPadrao: (campo as any).FormulaValorPadrao ?? '', FormulaSomenteLeitura: (campo as any).FormulaSomenteLeitura ?? '' }
-  secoes.value = { basicas: true, avancadas: false, obrigatoriedade: false, edicao: false, visualizacao: false }
+  form.value = { Nome: campo.Nome, Descricao: campo.Descricao ?? '', TipoCampo: campo.Tipo, Obrigatorio: campo.Obrigatorio, Visivel: campo.Visivel, SomenteLeitura: campo.SomenteLeitura, PermiteMultiplosValores: campo.PermiteMultiplosValores ?? false, TamanhoMinimo: campo.TamanhoMinimo, TamanhoMaximo: campo.TamanhoMaximo, ValorMinimo: campo.ValorMinimo, ValorMaximo: campo.ValorMaximo, Mascara: (campo as any).Mascara ?? '', Formula: (campo as any).Formula ?? '', FormulaVisibilidade: (campo as any).FormulaVisibilidade ?? '', FormulaObrigatoriedade: (campo as any).FormulaObrigatoriedade ?? '', FormulaSomenteLeitura: (campo as any).FormulaSomenteLeitura ?? '' }
+  // Abre já as seções que têm fórmula, para a regra configurada ficar à vista.
+  const f = form.value
+  secoes.value = { basicas: true, avancadas: !!f.Formula, obrigatoriedade: !!f.FormulaObrigatoriedade, edicao: !!f.FormulaSomenteLeitura, visualizacao: !!f.FormulaVisibilidade }
+  erroCampo.value = ''
   modalAberto.value = true
 }
 
@@ -140,15 +159,23 @@ async function salvar() {
   if (form.value.ValorMinimo != null) payload.ValorMinimo = form.value.ValorMinimo
   if (form.value.ValorMaximo != null) payload.ValorMaximo = form.value.ValorMaximo
   if (form.value.Mascara) payload.Mascara = form.value.Mascara
-  if (form.value.Formula) payload.Formula = form.value.Formula
-  if (form.value.FormulaVisibilidade) payload.FormulaVisibilidade = form.value.FormulaVisibilidade
-  if (form.value.FormulaObrigatoriedade) payload.FormulaObrigatoriedade = form.value.FormulaObrigatoriedade
-  if (form.value.FormulaCalculo) payload.FormulaCalculo = form.value.FormulaCalculo
-  if (form.value.FormulaValorPadrao) payload.FormulaValorPadrao = form.value.FormulaValorPadrao
-  if (form.value.FormulaSomenteLeitura) payload.FormulaSomenteLeitura = form.value.FormulaSomenteLeitura
-  if (modoEdicao.value && campoEditando.value) await odataPatch('Campos', campoEditando.value.Id, payload)
-  else await odataPost('Campos', payload)
-  modalAberto.value = false; tabelaCamposRef.value?.carregar()
+  // Fórmulas vão sempre (null remove): antes, apagar a fórmula na tela não chegava ao servidor.
+  payload.Formula = aceitaCalculo.value ? form.value.Formula || null : null
+  payload.FormulaVisibilidade = form.value.FormulaVisibilidade || null
+  payload.FormulaObrigatoriedade = form.value.FormulaObrigatoriedade || null
+  payload.FormulaSomenteLeitura = form.value.FormulaSomenteLeitura || null
+  salvandoCampo.value = true
+  erroCampo.value = ''
+  try {
+    if (modoEdicao.value && campoEditando.value) await odataPatch('Campos', campoEditando.value.Id, payload)
+    else await odataPost('Campos', payload)
+    toast.success(payload.Formula ? 'Campo salvo. Os valores calculados dos registros foram atualizados.' : 'Campo salvo.')
+    modalAberto.value = false; tabelaCamposRef.value?.carregar()
+  } catch (e) {
+    erroCampo.value = e instanceof Error ? e.message : 'Não foi possível salvar o campo.'
+  } finally {
+    salvandoCampo.value = false
+  }
 }
 
 async function excluirCampo() {
@@ -232,12 +259,24 @@ onMounted(carregarContagens)
               <div v-if="['Texto', 'TextoLongo'].includes(form.TipoCampo)" class="cf-row2"><div class="cf-field"><label>Tam. mínimo</label><input v-model.number="form.TamanhoMinimo" type="number" min="0" placeholder="Sem limite" /></div><div class="cf-field"><label>Tam. máximo</label><input v-model.number="form.TamanhoMaximo" type="number" min="0" placeholder="Sem limite" /></div></div>
               <div v-if="['Numero', 'Decimal', 'Moeda', 'Percentagem', 'Data', 'DataHora'].includes(form.TipoCampo)" class="cf-row2"><div class="cf-field"><label>Valor mínimo</label><input v-model.number="form.ValorMinimo" type="number" placeholder="Sem limite" /></div><div class="cf-field"><label>Valor máximo</label><input v-model.number="form.ValorMaximo" type="number" placeholder="Sem limite" /></div></div>
               <div v-if="form.TipoCampo === 'Texto'" class="cf-field"><label>Máscara de entrada</label><input v-model="form.Mascara" placeholder="Ex: AAA-#### (placa), XX-###-YY" /></div>
-              <div v-if="form.TipoCampo !== 'Lista'" class="cf-field"><label>Fórmula de cálculo</label><small class="cf-field-desc">Deve retornar o valor do campo (texto, número, data, etc). Ex: <code>$registro.Quantidade * $registro.PrecoUnitario</code></small><button class="cf-btn-formula" @click="abrirEditorFormula('Formula')"><i class="mdi mdi-function-variant"></i> {{ form.Formula ? 'Editar fórmula' : 'Configurar fórmula' }}</button></div>
+              <div v-if="aceitaCalculo" class="cf-field">
+                <label>Cálculo automático (fórmula)</label>
+                <small class="cf-field-desc">O sistema calcula o valor sozinho ao salvar o registro, a partir de outros campos. Ex.: comissão = <code>$registro.Valor * 0.05</code></small>
+                <div v-if="form.Formula" class="cf-formula">
+                  <pre class="cf-formula-codigo">{{ form.Formula }}</pre>
+                  <div class="cf-formula-acoes">
+                    <button type="button" class="cf-btn-formula" @click="abrirEditorFormula('Formula')"><i class="mdi mdi-pencil-outline"></i> Editar fórmula</button>
+                    <button type="button" class="cf-btn-link" @click="form.Formula = ''">Remover</button>
+                  </div>
+                </div>
+                <button v-else type="button" class="cf-btn-formula" @click="abrirEditorFormula('Formula')"><i class="mdi mdi-function-variant"></i> Configurar fórmula</button>
+              </div>
+              <p v-else-if="ehNativo" class="cf-field-desc">Campos nativos não têm cálculo automático. Crie um campo personalizado para calcular um valor.</p>
             </div>
             <button v-if="form.TipoCampo !== 'Booleano'" class="cf-sec-head cf-sec-orange" @click="secoes.obrigatoriedade = !secoes.obrigatoriedade"><span>Configurações de obrigatoriedade</span><i class="mdi" :class="secoes.obrigatoriedade ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
-            <div v-if="secoes.obrigatoriedade && form.TipoCampo !== 'Booleano'" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Obrigatório</span><span class="cf-td">O campo deve ser preenchido para salvar</span></div><label class="cf-sw"><input type="checkbox" v-model="form.Obrigatorio" /><span></span></label></div><div class="cf-field"><label>Fórmula de obrigatoriedade condicional</label><small class="cf-field-desc">Deve retornar <code>true</code> (obrigatório) ou <code>false</code> (opcional). Ex: <code>$registro.Valor &gt; 1000</code></small><button class="cf-btn-formula" @click="abrirEditorFormula('FormulaObrigatoriedade')"><i class="mdi mdi-function-variant"></i> {{ form.FormulaObrigatoriedade ? 'Editar fórmula' : 'Configurar fórmula' }}</button></div></div>
+            <div v-if="secoes.obrigatoriedade && form.TipoCampo !== 'Booleano'" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Obrigatório</span><span class="cf-td">{{ calculado ? 'Campo calculado: o valor vem da fórmula, não é exigido do usuário' : 'O campo deve ser preenchido para salvar' }}</span></div><label class="cf-sw"><input type="checkbox" :checked="form.Obrigatorio && !calculado" :disabled="calculado" @change="form.Obrigatorio = ($event.target as HTMLInputElement).checked" /><span></span></label></div><div class="cf-field"><label>Fórmula de obrigatoriedade condicional</label><small class="cf-field-desc">Deve retornar <code>true</code> (obrigatório) ou <code>false</code> (opcional). Ex: <code>$registro.Valor &gt; 1000</code></small><button class="cf-btn-formula" @click="abrirEditorFormula('FormulaObrigatoriedade')"><i class="mdi mdi-function-variant"></i> {{ form.FormulaObrigatoriedade ? 'Editar fórmula' : 'Configurar fórmula' }}</button></div></div>
             <button class="cf-sec-head cf-sec-orange" @click="secoes.edicao = !secoes.edicao"><span>Configurações de edição e bloqueio</span><i class="mdi" :class="secoes.edicao ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
-            <div v-if="secoes.edicao" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Somente leitura</span><span class="cf-td">O campo não pode ser editado</span></div><label class="cf-sw"><input type="checkbox" v-model="form.SomenteLeitura" /><span></span></label></div><div class="cf-field"><label>Fórmula de bloqueio condicional</label><small class="cf-field-desc">Deve retornar <code>true</code> (bloqueado) ou <code>false</code> (editável). Ex: <code>$registro.Status === 'Fechado'</code></small><button class="cf-btn-formula" @click="abrirEditorFormula('FormulaSomenteLeitura')"><i class="mdi mdi-function-variant"></i> {{ form.FormulaSomenteLeitura ? 'Editar fórmula' : 'Configurar fórmula' }}</button></div></div>
+            <div v-if="secoes.edicao" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Somente leitura</span><span class="cf-td">{{ calculado ? 'Campo calculado: sempre somente leitura' : 'O campo não pode ser editado' }}</span></div><label class="cf-sw"><input type="checkbox" :checked="form.SomenteLeitura || calculado" :disabled="calculado" @change="form.SomenteLeitura = ($event.target as HTMLInputElement).checked" /><span></span></label></div><div class="cf-field"><label>Fórmula de bloqueio condicional</label><small class="cf-field-desc">Deve retornar <code>true</code> (bloqueado) ou <code>false</code> (editável). Ex: <code>$registro.Status === 'Fechado'</code></small><button class="cf-btn-formula" @click="abrirEditorFormula('FormulaSomenteLeitura')"><i class="mdi mdi-function-variant"></i> {{ form.FormulaSomenteLeitura ? 'Editar fórmula' : 'Configurar fórmula' }}</button></div></div>
             <button class="cf-sec-head cf-sec-orange" @click="secoes.visualizacao = !secoes.visualizacao"><span>Configurações de visualização</span><i class="mdi" :class="secoes.visualizacao ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
             <div v-if="secoes.visualizacao" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Visível</span><span class="cf-td">O campo aparece nos formulários</span></div><label class="cf-sw"><input type="checkbox" v-model="form.Visivel" /><span></span></label></div><div class="cf-field"><label>Fórmula de visibilidade condicional</label><small class="cf-field-desc">Deve retornar <code>true</code> (ocultar campo) ou <code>false</code> (manter visível). Ex: <code>$registro.Tipo === 'Empresa'</code></small><button class="cf-btn-formula" @click="abrirEditorFormula('FormulaVisibilidade')"><i class="mdi mdi-function-variant"></i> {{ form.FormulaVisibilidade ? 'Editar fórmula' : 'Configurar fórmula' }}</button></div></div>
           </div>
@@ -245,7 +284,8 @@ onMounted(carregarContagens)
         <div class="cf-modal-foot">
           <button v-if="modoEdicao" class="cf-btn-del" @click="excluirCampo"><i class="mdi mdi-delete-outline"></i></button>
           <div style="flex:1"></div>
-          <button class="cf-btn-save" :disabled="!form.Nome.trim()" @click="salvar">Salvar</button>
+          <span v-if="erroCampo" class="cf-erro" role="alert">{{ erroCampo }}</span>
+          <button class="cf-btn-save" :disabled="!form.Nome.trim() || salvandoCampo" @click="salvar">{{ salvandoCampo ? 'Salvando…' : 'Salvar' }}</button>
         </div>
       </div>
     </div>
@@ -254,8 +294,10 @@ onMounted(carregarContagens)
       v-if="formulaEditando"
       :model-value="(form as any)[formulaEditando] || ''"
       :entidade="entidadeSelecionada || 'Cliente'"
-      :titulo="{ Formula: 'Cálculo automático', FormulaObrigatoriedade: 'Quando este campo é obrigatório?', FormulaSomenteLeitura: 'Quando bloquear edição?', FormulaVisibilidade: 'Quando ocultar este campo?' }[formulaEditando!] || 'Configurar fórmula'"
+      :titulo="tituloFormula"
       :tipo-retorno="formulaEditando === 'Formula' ? 'valor' : 'booleano'"
+      :tipo-campo="form.TipoCampo"
+      :campo-id="campoEditando?.Id ?? null"
       @salvar="(v: string) => salvarFormula(formulaEditando!, v)"
       @fechar="fecharEditorFormula"
     />
@@ -326,5 +368,12 @@ onMounted(carregarContagens)
 .cf-btn-formula{display:flex;align-items:center;gap:8px;padding:10px 16px;border:1px solid var(--border);border-radius:8px;background:var(--bg-surface);color:var(--text-secondary);font-size:13px;cursor:pointer;width:100%}
 .cf-btn-formula:hover{background:var(--bg-elevated);color:var(--accent);border-color:var(--accent)}
 .cf-btn-formula .mdi{color:var(--accent)}
+.cf-formula{display:flex;flex-direction:column;gap:8px}
+.cf-formula-codigo{margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-secondary);color:var(--text-primary);font-family:Consolas,'Courier New',monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:140px;overflow:auto}
+.cf-formula-acoes{display:flex;align-items:center;gap:10px}
+.cf-formula-acoes .cf-btn-formula{width:auto}
+.cf-btn-link{border:0;background:none;color:var(--danger,#dc2626);font-size:12px;cursor:pointer;padding:0}
+.cf-btn-link:hover{text-decoration:underline}
+.cf-erro{margin-right:12px;font-size:12px;color:var(--danger,#dc2626);max-width:60%}
 .cf-field-desc{font-size:11px;color:var(--text-muted);margin-top:-2px;margin-bottom:4px;display:block}
 </style>

@@ -38,6 +38,9 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
                 throw new RegraNegocioException($"O campo \"{campo.Nome}\" não pertence a esta entidade.");
             if (campo.Nativo)
                 throw new RegraNegocioException($"O campo \"{campo.Nome}\" é nativo e é gravado junto com o cadastro.");
+            // Campo calculado: o valor vem da fórmula (recalculada ao salvar); o que veio da tela é ignorado.
+            if (!string.IsNullOrWhiteSpace(campo.Formula) && Infrastructure.Formulas.RecalculadorFormulas.TipoAceitaFormula(campo.Tipo))
+                continue;
 
             existentes.TryGetValue(campoId, out var vc);
             if (ConversorValorCampo.EhVazio(valor))

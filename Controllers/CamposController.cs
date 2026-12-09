@@ -159,30 +159,43 @@ public class CamposController(ICampoServico servico) : ODataController
             return Ok(new Dictionary<string, object>());
 
         var esquema = ContextoFormula.ObterEsquema(alvo);
-
-        // Adicionar campos personalizados ao $registro
-        var camposPersonalizados = await servico.ObterTodos()
-            .Where(c => c.EntidadeAlvo == alvo)
-            .Select(c => new { c.Nome, c.Chave, c.Tipo })
+        var campos = await servico.ObterTodos()
+            .Select(c => new { c.Nome, c.Chave, c.Tipo, c.EntidadeAlvo, c.Nativo, c.Formula, c.Id })
             .ToListAsync();
 
-        if (esquema.TryGetValue("$registro", out var registro) && registro.Propriedades is not null)
+        // Rótulos amigáveis: o nome do campo nativo da mesma entidade (Chave = Entidade_Propriedade).
+        var rotulos = campos.Where(c => c.Nativo).GroupBy(c => c.Chave).ToDictionary(g => g.Key, g => g.First().Nome);
+        foreach (var (_, raiz) in esquema) AplicarRotulos(raiz, rotulos);
+
+        // Campos personalizados: $campos.<Apelido> (a chave sem o prefixo da entidade).
+        esquema["$campos"] = new EsquemaNavegacao
         {
-            foreach (var campo in camposPersonalizados)
-            {
-                var nomeProp = campo.Nome;
-                if (!registro.Propriedades.ContainsKey(nomeProp))
+            Tipo = "object",
+            Descricao = "Campos personalizados",
+            Propriedades = campos.Where(c => c.EntidadeAlvo == alvo && !c.Nativo)
+                .GroupBy(c => ContextoFormula.Apelido(c.Chave, alvo))
+                .ToDictionary(g => g.Key, g => new EsquemaNavegacao
                 {
-                    registro.Propriedades[nomeProp] = new EsquemaNavegacao
-                    {
-                        Tipo = campo.Tipo.ToString(),
-                        Chave = campo.Chave,
-                        Descricao = $"Campo personalizado"
-                    };
-                }
-            }
-        }
+                    Tipo = g.First().Tipo.ToString(),
+                    Chave = g.First().Chave,
+                    Descricao = g.First().Nome + (g.First().Formula is null ? "" : " (calculado)"),
+                    CampoId = g.First().Id,
+                }),
+        };
 
         return Ok(esquema);
+    }
+
+    /// <summary>Preenche a descrição das propriedades com o nome do campo nativo (ex.: PrevisaoFechamento → "Previsão de fechamento").</summary>
+    private static void AplicarRotulos(EsquemaNavegacao no, Dictionary<string, string> rotulos)
+    {
+        if (no.Propriedades is null || !Enum.TryParse<EntidadeAlvo>(no.Tipo, out var entidade)) return;
+        foreach (var (nome, filho) in no.Propriedades)
+        {
+            // Navegação usa o rótulo do campo da chave estrangeira (Negocio_ClienteId → "Cliente").
+            if (filho.Descricao is null && (rotulos.TryGetValue($"{entidade}_{nome}", out var rotulo) || rotulos.TryGetValue($"{entidade}_{nome}Id", out rotulo)))
+                filho.Descricao = rotulo;
+            AplicarRotulos(filho, rotulos);
+        }
     }
 }

@@ -24,7 +24,7 @@ import {
   MotivosPerdaAdmin, StatusNegocioAdmin, FamiliasProdutoAdmin, GruposProdutoAdmin,
 } from './comum/cadastrosAux'
 
-const props = defineProps<{ titulo: string; componente: string }>()
+const props = defineProps<{ titulo: string; componente: string; categoria?: string }>()
 defineEmits<{ fechar: [] }>()
 
 const componentes: Record<string, any> = {
@@ -62,10 +62,16 @@ const componentes: Record<string, any> = {
 <template>
   <div class="admin-painel">
     <div class="painel-header">
-      <button class="btn-voltar" @click="$emit('fechar')">
-        <i class="mdi mdi-arrow-left"></i>
+      <button class="btn-voltar" type="button" aria-label="Voltar para Configurações" title="Voltar para Configurações" @click="$emit('fechar')">
+        <i class="mdi mdi-arrow-left" aria-hidden="true"></i>
       </button>
-      <h2 class="painel-titulo">{{ titulo }}</h2>
+      <div>
+        <nav class="painel-trilha" aria-label="Navegação">
+          <button type="button" @click="$emit('fechar')">Configurações</button>
+          <template v-if="categoria"><i class="mdi mdi-chevron-right" aria-hidden="true"></i><span>{{ categoria }}</span></template>
+        </nav>
+        <h2 class="painel-titulo">{{ titulo }}</h2>
+      </div>
     </div>
     <div class="painel-content">
       <component v-if="componentes[props.componente]" :is="componentes[props.componente]" />
@@ -76,10 +82,10 @@ const componentes: Record<string, any> = {
 
 <style scoped>
 .admin-painel {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  height: 100%;
+  min-height: 0;
   background: var(--bg-primary);
-  z-index: 10;
   display: flex;
   flex-direction: column;
   animation: slideIn 0.2s ease;
@@ -119,7 +125,13 @@ const componentes: Record<string, any> = {
 
 .btn-voltar .mdi { font-size: 18px; }
 
+.painel-trilha { display: flex; align-items: center; gap: 2px; font-size: 12px; color: var(--text-muted); }
+.painel-trilha button { border: 0; background: none; padding: 0; color: var(--text-muted); font: inherit; cursor: pointer; }
+.painel-trilha button:hover { color: var(--accent); text-decoration: underline; }
+.painel-trilha .mdi { font-size: 14px; }
+
 .painel-titulo {
+  margin: 0;
   font-size: 18px;
   font-weight: 600;
   color: var(--text-primary);

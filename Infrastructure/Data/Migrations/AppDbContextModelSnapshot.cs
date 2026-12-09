@@ -373,7 +373,7 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.HasIndex("EtapaFunilId");
 
-                    b.HasIndex("EntidadeAlvo", "Chave")
+                    b.HasIndex("EmpresaId", "EntidadeAlvo", "Chave")
                         .IsUnique();
 
                     b.ToTable("Campo");

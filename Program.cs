@@ -283,3 +283,6 @@ if (app.Environment.IsDevelopment())
 }
 
 app.Run();
+
+/// <summary>Público para os testes de integração (WebApplicationFactory&lt;Program&gt;).</summary>
+public partial class Program;

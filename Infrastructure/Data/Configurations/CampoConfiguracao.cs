@@ -28,7 +28,8 @@ public class CampoConfiguracao : IEntityTypeConfiguration<Campo>
             .HasForeignKey(c => c.EtapaFunilId)
             .OnDelete(DeleteBehavior.SetNull);
 
-        builder.HasIndex(c => new { c.EntidadeAlvo, c.Chave }).IsUnique();
+        // Chave única por empresa: cada tenant tem os próprios campos nativos (Negocio_Valor etc.).
+        builder.HasIndex(c => new { c.EmpresaId, c.EntidadeAlvo, c.Chave }).IsUnique();
         builder.HasIndex(c => c.EntidadeAlvo);
     }
 }

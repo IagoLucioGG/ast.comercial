@@ -183,3 +183,15 @@ GET /odata/Propostas?$expand=Itens,Parcelas&$top=10
    ```
 
 A API estará disponível em `https://localhost:5001/odata/`.
+
+## Testes
+
+```bash
+dotnet test tests/AST.Comercial.Tests
+```
+
+- **Unitários** (sem banco): regras de fechamento, fórmulas, mapa de permissões, seeds etc.
+- **Integração** (`tests/AST.Comercial.Tests/Integracao`): sobem a API inteira (middlewares, OData, EF) com `WebApplicationFactory` contra um PostgreSQL real. Cobrem login, isolamento entre empresas, escopos de ver/editar/excluir, colaboradores, ganhar/perder/reabrir, fórmulas, regras condicionais, metas e etiquetas.
+  - Precisam de um PostgreSQL acessível. Por padrão usam o servidor do `appsettings.Development.json` com o banco `ast_comercial_testes`, que é **apagado e recriado a cada execução**. Para outro servidor (CI, por exemplo), defina `AST_TESTES_CONEXAO` com uma connection string cujo banco termine em `_testes`.
+  - Os dados de teste ficam em `Integracao/Cenario.cs` (usuários, perfis, equipe, campos e uma segunda empresa).
+  - Pare a API local antes de rodar (`dotnet run` trava os binários do build).

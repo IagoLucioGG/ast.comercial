@@ -334,6 +334,49 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     }
 
     /// <summary>
+    /// Chaves estrangeiras gravadas (novas ou alteradas) precisam apontar para registros da empresa atual
+    /// ou do catálogo global (EmpresaId 0, ex.: moedas). Os filtros globais isolam as leituras, mas sozinhos
+    /// não impedem gravar, por exemplo, um negócio com o ClienteId de outra empresa.
+    /// </summary>
+    private async Task ValidarReferenciasDaEmpresaAsync(CancellationToken ct)
+    {
+        if (EmpresaIdAtual == 0) return;
+
+        var pendentes = new Dictionary<Type, (HashSet<long> Ids, string Campo)>();
+        foreach (var entry in ChangeTracker.Entries<EntidadeBase>())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified)) continue;
+            foreach (var fk in entry.Metadata.GetForeignKeys())
+            {
+                var principal = fk.PrincipalEntityType.ClrType;
+                if (principal == typeof(Empresa) || !typeof(EntidadeBase).IsAssignableFrom(principal)) continue;
+                if (fk.Properties.Count != 1 || fk.PrincipalKey.Properties[0].Name != nameof(EntidadeBase.Id)) continue;
+
+                var propriedade = entry.Property(fk.Properties[0].Name);
+                if (entry.State == EntityState.Modified && !propriedade.IsModified) continue;
+                // Id temporário (principal criado nesta mesma gravação) é negativo: não há o que conferir.
+                if (propriedade.CurrentValue is not long id || id <= 0) continue;
+
+                if (!pendentes.TryGetValue(principal, out var p))
+                    pendentes[principal] = p = (new HashSet<long>(), fk.Properties[0].Name);
+                p.Ids.Add(id);
+            }
+        }
+
+        foreach (var (tipo, (ids, campo)) in pendentes)
+        {
+            var metodo = typeof(AppDbContext).GetMethod(nameof(ContarDaEmpresaAsync), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                .MakeGenericMethod(tipo);
+            var encontrados = await (Task<int>)metodo.Invoke(this, [ids, ct])!;
+            if (encontrados != ids.Count)
+                throw new Application.RegraNegocioException($"O registro informado em \"{campo}\" não existe.");
+        }
+    }
+
+    private Task<int> ContarDaEmpresaAsync<T>(HashSet<long> ids, CancellationToken ct) where T : EntidadeBase
+        => Set<T>().IgnoreQueryFilters().CountAsync(e => ids.Contains(e.Id) && (e.EmpresaId == EmpresaIdAtual || e.EmpresaId == 0), ct);
+
+    /// <summary>
     /// Negócio, cliente ou contato (pelo cliente) em que algum colaborador está no alcance do escopo.
     /// Vale a colaboração já gravada, não a que está sendo alterada nesta mesma gravação.
     /// </summary>
@@ -426,6 +469,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     {
         await ValidarEscoposEscritaAsync(cancellationToken);
         await ValidarRegrasCamposNativosAsync(cancellationToken);
+        await ValidarReferenciasDaEmpresaAsync(cancellationToken);
 
         // Atualizar timestamps
         foreach (var entry in ChangeTracker.Entries<EntidadeBase>())

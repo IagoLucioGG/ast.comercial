@@ -41,6 +41,8 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
         };
         if (usuario.DescricaoIntegracao is { Length: > 300 })
             throw new RegraNegocioException("A descrição da integração deve ter no máximo 300 caracteres.");
+        usuario.PerfilAcessoId = request.PerfilAcessoId;
+        await AplicarPerfilAsync(usuario, perfilAcessoMudou: request.PerfilAcessoId is not null, ct);
         await ValidarAsync(usuario, ct);
 
         if (usuario.Tipo == TipoUsuario.Normal)
@@ -66,8 +68,11 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
         var eraAdminAtivo = usuario.Ativo && usuario.Perfil == PerfilUsuario.Administrador && usuario.Tipo == TipoUsuario.Normal;
         var (empresaId, criadoEm, tipo, ultimoAcesso, chave) =
             (usuario.EmpresaId, usuario.CriadoEm, usuario.Tipo, usuario.UltimoAcesso, usuario.ChaveExterna);
+        var (perfilAntes, perfilAcessoAntes) = (usuario.Perfil, usuario.PerfilAcessoId);
 
         delta.Patch(usuario);
+        if (usuario.PerfilAcessoId != perfilAcessoAntes) await AplicarPerfilAsync(usuario, perfilAcessoMudou: true, ct);
+        else if (usuario.Perfil != perfilAntes) await AplicarPerfilAsync(usuario, perfilAcessoMudou: false, ct);
 
         // Campos que o cliente não pode alterar por PATCH.
         usuario.Id = id;
@@ -146,6 +151,28 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /// <summary>
+    /// Mantém perfil de acesso e tipo base coerentes. Com o perfil de acesso informado, o tipo base vem dele;
+    /// sem ele (cliente antigo que manda só "Perfil"), usa o perfil padrão do tipo.
+    /// </summary>
+    private async Task AplicarPerfilAsync(Usuario usuario, bool perfilAcessoMudou, CancellationToken ct)
+    {
+        // Usuário de integração entra como Administrador da empresa (TenantMiddleware); o perfil não se aplica.
+        if (usuario.Tipo == TipoUsuario.Integracao) return;
+
+        PerfilAcesso? perfil;
+        if (perfilAcessoMudou && usuario.PerfilAcessoId is { } id)
+            perfil = await db.PerfisAcesso.FirstOrDefaultAsync(p => p.Id == id, ct)
+                ?? throw new RegraNegocioException("Perfil de acesso não encontrado.");
+        else
+            perfil = await db.PerfisAcesso.FirstOrDefaultAsync(p => p.Padrao && p.Base == usuario.Perfil, ct);
+
+        if (perfil is null) return; // empresa ainda sem perfis cadastrados (o seed vincula depois)
+        usuario.PerfilAcessoId = perfil.Id;
+        usuario.Perfil = perfil.Administrador ? PerfilUsuario.Administrador
+            : perfil.Base == PerfilUsuario.Administrador ? PerfilUsuario.Gerente : perfil.Base;
+    }
 
     private async Task RevogarTokensAsync(long usuarioId, CancellationToken ct)
     {

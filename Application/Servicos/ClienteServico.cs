@@ -23,6 +23,9 @@ public class ClienteServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         var cliente = new Cliente { EmpresaId = db.EmpresaIdAtual };
         delta.Patch(cliente);
         cliente.EmpresaId = db.EmpresaIdAtual;
+        cliente.ResponsavelId ??= db.UsuarioIdAtual;
+        if (cliente.ResponsavelId is { } resp && !await db.Usuarios.AnyAsync(u => u.Id == resp, ct))
+            throw new RegraNegocioException("O responsável informado não existe.");
         await ValidarDuplicidadeAsync(cliente, null, duplicidade, ct);
 
         db.Clientes.Add(cliente);

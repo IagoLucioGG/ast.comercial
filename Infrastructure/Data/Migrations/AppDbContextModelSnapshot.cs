@@ -652,6 +652,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<long?>("ResponsavelId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Site")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
@@ -676,6 +679,8 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.HasIndex("PorteEmpresaId");
 
                     b.HasIndex("RamoAtividadeId");
+
+                    b.HasIndex("ResponsavelId");
 
                     b.HasIndex("StatusClienteId");
 
@@ -3283,6 +3288,58 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.ToTable("Pedido");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.PerfilAcesso", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Administrador")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Base")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Descricao")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Padrao")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Nome");
+
+                    b.ToTable("PerfilAcesso");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.PermissaoPerfil", b =>
                 {
                     b.Property<long>("Id")
@@ -3315,9 +3372,24 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("EscopoEditar")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Todos");
+
+                    b.Property<string>("EscopoExcluir")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Todos");
+
                     b.Property<string>("Perfil")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<long?>("PerfilAcessoId")
+                        .HasColumnType("bigint");
 
                     b.Property<bool>("PodeCriar")
                         .HasColumnType("boolean");
@@ -3328,12 +3400,24 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<bool>("PodeExcluir")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("PodeGanharPerder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("PodeReabrir")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<bool>("PodeVer")
                         .HasColumnType("boolean");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmpresaId", "Perfil", "Entidade")
+                    b.HasIndex("PerfilAcessoId");
+
+                    b.HasIndex("EmpresaId", "PerfilAcessoId", "Entidade")
                         .IsUnique();
 
                     b.ToTable("PermissaoPerfil");
@@ -4334,6 +4418,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<long?>("PerfilAcessoId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("SenhaHash")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -4359,6 +4446,8 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("EmpresaId");
+
+                    b.HasIndex("PerfilAcessoId");
 
                     b.HasIndex("TokenIntegracao")
                         .IsUnique();
@@ -4758,6 +4847,10 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasForeignKey("RamoAtividadeId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("AST.Comercial.Domain.Entidades.Usuario", "Responsavel")
+                        .WithMany()
+                        .HasForeignKey("ResponsavelId");
+
                     b.HasOne("AST.Comercial.Domain.Entidades.StatusCliente", "StatusCliente")
                         .WithMany()
                         .HasForeignKey("StatusClienteId")
@@ -4768,6 +4861,8 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Navigation("PorteEmpresa");
 
                     b.Navigation("RamoAtividade");
+
+                    b.Navigation("Responsavel");
 
                     b.Navigation("StatusCliente");
                 });
@@ -5259,6 +5354,16 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Navigation("Proposta");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.PermissaoPerfil", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.PerfilAcesso", "PerfilAcesso")
+                        .WithMany()
+                        .HasForeignKey("PerfilAcessoId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("PerfilAcesso");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.PessoaContato", b =>
                 {
                     b.HasOne("AST.Comercial.Domain.Entidades.Cliente", "Cliente")
@@ -5432,11 +5537,17 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("AST.Comercial.Domain.Entidades.PerfilAcesso", "PerfilAcesso")
+                        .WithMany()
+                        .HasForeignKey("PerfilAcessoId");
+
                     b.Navigation("Cargo");
 
                     b.Navigation("Departamento");
 
                     b.Navigation("Empresa");
+
+                    b.Navigation("PerfilAcesso");
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.ValorCampo", b =>

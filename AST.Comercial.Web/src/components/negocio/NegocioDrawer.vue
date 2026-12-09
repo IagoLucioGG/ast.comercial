@@ -190,7 +190,7 @@ function abrirCompleto() {
 
     <template #rodape>
       <button type="button" class="nd-btn" @click="abrirCompleto">Abrir completo</button>
-      <template v-if="negocio && !fechado && pode('Negocio', 'editar')">
+      <template v-if="negocio && !fechado && pode('Negocio', 'ganharPerder')">
         <button type="button" class="nd-btn nd-perder" @click="negocioId !== null && emit('perder', negocioId)">Perder</button>
         <button type="button" class="nd-btn nd-ganhar" @click="negocioId !== null && emit('ganhar', negocioId)">Ganhar</button>
       </template>

@@ -56,7 +56,9 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
             return;
         }
 
-        var matriz = await permissoes.ObterMatrizAsync(db.EmpresaIdAtual, db.PerfilAtual.Value, context.RequestAborted);
+        IReadOnlyDictionary<string, PermissaoEfetiva> matriz = db.PerfilAcessoIdAtual is { } perfilId
+            ? await permissoes.ObterMatrizAsync(db.EmpresaIdAtual, perfilId, context.RequestAborted)
+            : new Dictionary<string, PermissaoEfetiva>();
 
         if (Permitido(regra, matriz, out var entidadeNegada, out var acaoNegada))
         {
@@ -121,6 +123,8 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
             AcaoPermissao.Criar => p.Criar && p.Ver,
             AcaoPermissao.Editar => p.Editar && p.Ver,
             AcaoPermissao.Excluir => p.Excluir && p.Ver,
+            AcaoPermissao.GanharPerder => p.GanharPerder && p.Ver,
+            AcaoPermissao.Reabrir => p.Reabrir && p.Ver,
             _ => false
         };
     }
@@ -131,6 +135,8 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
         AcaoPermissao.Criar => "criar",
         AcaoPermissao.Editar => "editar",
         AcaoPermissao.Excluir => "excluir",
+        AcaoPermissao.GanharPerder => "ganhar ou perder",
+        AcaoPermissao.Reabrir => "reabrir",
         _ => "acessar"
     };
 }

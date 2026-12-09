@@ -16,7 +16,13 @@ public class Usuario : EntidadeBase
     [System.Text.Json.Serialization.JsonIgnore]
     public string? SenhaHash { get; set; }
     public TipoUsuario Tipo { get; set; } = TipoUsuario.Normal;
+    /// <summary>Tipo base do perfil (espelha <see cref="PerfilAcesso.Base"/>; quem decide as permissões é o PerfilAcesso).</summary>
     public PerfilUsuario Perfil { get; set; } = PerfilUsuario.Vendedor;
+
+    /// <summary>Perfil de acesso (cadastro). Nulo só em dados antigos: vale o perfil padrão do tipo base.</summary>
+    public long? PerfilAcessoId { get; set; }
+    public PerfilAcesso? PerfilAcesso { get; set; }
+
     public bool EmailConfirmado { get; set; }
     public DateTime? UltimoAcesso { get; set; }
 

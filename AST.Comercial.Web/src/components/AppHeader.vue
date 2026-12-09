@@ -16,7 +16,7 @@ const router = useRouter()
 const auth = useAuthStore()
 const tema = useTemaStore()
 const ast = useAst()
-const { pode, perfil } = usePermissoes()
+const { pode, perfil, perfilNome } = usePermissoes()
 const menuAberto = ref(false)
 const criarAberto = ref(false)
 const ajudaAberta = ref(false)
@@ -35,7 +35,10 @@ const CRIACAO = [
 const criacao = computed(() => CRIACAO.filter((c) => pode(c.entidade, 'criar')))
 
 const atrasadas = computed(() => ast.briefing.value?.contagens.atividadesAtrasadas ?? 0)
-const perfilTexto = computed(() => ({ Administrador: 'Administrador', Gerente: 'Gestor comercial', Vendedor: 'Comercial', Visualizador: 'Visualizador' } as Record<string, string>)[perfil.value] ?? 'Comercial')
+// Nome do perfil de acesso; sem ele (permissões ainda carregando), o rótulo do tipo base.
+const perfilTexto = computed(() => perfilNome.value && perfilNome.value !== perfil.value
+  ? perfilNome.value
+  : ({ Administrador: 'Administrador', Gerente: 'Gestor comercial', Vendedor: 'Comercial', Visualizador: 'Visualizador' } as Record<string, string>)[perfil.value] ?? 'Comercial')
 
 function criar(rota: string) {
   criarAberto.value = false

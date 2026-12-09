@@ -5,6 +5,7 @@ import { formatarValor, iniciais } from '@/composables/useFunilFormato'
 import type { CardNegocio } from '@/composables/useFunilKanban'
 import type { IndicadorNegocio } from '@/composables/useIndicadoresNegocio'
 import { corEtiqueta } from '@/composables/useIndicadoresNegocio'
+import { usePermissoes } from '@/composables/usePermissoes'
 
 /** Progresso do checklist da etapa atual do negócio (mantido para compatibilidade). */
 export interface ProgressoChecklist { total: number; concluidos: number; obrigatoriosPendentes: number }
@@ -21,6 +22,9 @@ const emit = defineEmits<{
 }>()
 
 const store = useFunisStore()
+const { pode } = usePermissoes()
+const podeGanharPerder = computed(() => pode('Negocio', 'ganharPerder'))
+const podeReabrir = computed(() => pode('Negocio', 'reabrir'))
 const valorTxt = computed(() => formatarValor(props.card.valor, store.moedaDe(props.card.moedaId)))
 const outrasEtapas = computed(() => props.etapas.filter((e) => e.id !== props.card.etapaId))
 /** Negócio fechado (ganho/perdido): cartão somente leitura, sem arrastar nem mover. */
@@ -139,17 +143,20 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', foraDoMenu))
             <i class="mdi mdi-arrow-right-thin" aria-hidden="true"></i> {{ e.nome }}
           </button>
           <p v-if="!outrasEtapas.length" class="nc-menu-vazio">Sem outras etapas</p>
-          <hr />
-          <button class="nc-item nc-ganhar" type="button" role="menuitem" @click="escolher(() => emit('ganhar', card.id))">
-            <i class="mdi mdi-trophy-outline" aria-hidden="true"></i> Ganhar
-          </button>
-          <button class="nc-item nc-perder" type="button" role="menuitem" @click="escolher(() => emit('perder', card.id))">
-            <i class="mdi mdi-close-circle-outline" aria-hidden="true"></i> Perder
-          </button>
+          <template v-if="podeGanharPerder">
+            <hr />
+            <button class="nc-item nc-ganhar" type="button" role="menuitem" @click="escolher(() => emit('ganhar', card.id))">
+              <i class="mdi mdi-trophy-outline" aria-hidden="true"></i> Ganhar
+            </button>
+            <button class="nc-item nc-perder" type="button" role="menuitem" @click="escolher(() => emit('perder', card.id))">
+              <i class="mdi mdi-close-circle-outline" aria-hidden="true"></i> Perder
+            </button>
+          </template>
         </template>
-        <button v-else class="nc-item" type="button" role="menuitem" @click="escolher(() => emit('reabrir', card.id))">
+        <button v-else-if="podeReabrir" class="nc-item" type="button" role="menuitem" @click="escolher(() => emit('reabrir', card.id))">
           <i class="mdi mdi-restore" aria-hidden="true"></i> Reabrir
         </button>
+        <p v-else class="nc-menu-vazio">Seu perfil não pode reabrir negócios.</p>
       </div>
     </Teleport>
   </article>

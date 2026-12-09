@@ -6,11 +6,12 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 import { odataQuery, odataRequest, odataAction, montarQuery } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { inicialDe } from '@/composables/useEntidadeDetalhe'
-import { msgErro, nomePerfil, ehIntegracao, dataHoraBr, PERFIS } from './comum/adminApi'
+import { msgErro, nomePerfil, ehIntegracao, dataHoraBr } from './comum/adminApi'
+import { listarPerfis, type PerfilAcesso } from './permissoes/permissoesApi'
 import './comum/admin-comum.css'
 
 interface Usuario {
-  Id: number; Nome: string; Email: string; Tipo: number | string; Perfil: number | string
+  Id: number; Nome: string; Email: string; Tipo: number | string; Perfil: number | string; PerfilAcessoId: number | null
   FotoUrl: string | null; CargoId: number | null; DepartamentoId: number | null
   UltimoAcesso: string | null; Ativo: boolean
 }
@@ -32,7 +33,7 @@ async function carregar() {
   try {
     const q = montarQuery({
       $orderby: 'Nome asc', $top: 100,
-      $select: 'Id,Nome,Email,Tipo,Perfil,FotoUrl,CargoId,DepartamentoId,UltimoAcesso,Ativo',
+      $select: 'Id,Nome,Email,Tipo,Perfil,PerfilAcessoId,FotoUrl,CargoId,DepartamentoId,UltimoAcesso,Ativo',
     })
     // @Todos devolve também os inativos (a lista padrão da API os esconde).
     const lista = await odataRequest<Usuario[]>('GET', `Usuarios@Todos${q}`)
@@ -48,18 +49,26 @@ async function carregar() {
 
 async function carregarApoio() {
   try {
-    const [c, d] = await Promise.all([
+    const [c, d, p] = await Promise.all([
       odataQuery<Opcao>(`Cargos${montarQuery({ $select: 'Id,Nome', $orderby: 'Nome asc', $top: 100 })}`),
       odataQuery<Opcao>(`Departamentos${montarQuery({ $select: 'Id,Nome', $orderby: 'Nome asc', $top: 100 })}`),
+      listarPerfis(),
     ])
     cargos.value = c.value
     departamentos.value = d.value
+    perfis.value = p
   } catch (e) {
-    toast.error(msgErro(e, 'Não foi possível carregar cargos e departamentos.'))
+    toast.error(msgErro(e, 'Não foi possível carregar cargos, departamentos e perfis.'))
   }
 }
 
 onMounted(() => { void carregar(); void carregarApoio() })
+
+const perfis = ref<PerfilAcesso[]>([])
+const perfilDe = (u: Usuario) => perfis.value.find((p) => p.id === u.PerfilAcessoId)
+const nomePerfilUsuario = (u: Usuario) => perfilDe(u)?.nome ?? nomePerfil(u.Perfil)
+/** Perfil padrão do tipo (Vendedor) para usuários novos. */
+const perfilInicial = () => perfis.value.find((p) => p.padrao && p.base === 'Vendedor')?.id ?? perfis.value.find((p) => !p.administrador)?.id ?? ''
 
 const nomeCargo = (id: number | null) => cargos.value.find((c) => c.Id === id)?.Nome ?? '-'
 const nomeDepartamento = (id: number | null) => departamentos.value.find((d) => d.Id === id)?.Nome ?? '-'
@@ -73,29 +82,30 @@ const filtrados = computed(() => {
   })
 })
 
-const tomPerfil = (p: unknown) => {
-  const n = nomePerfil(p)
+// A cor segue o tipo base do perfil (o nome é livre).
+const tomPerfil = (u: Usuario) => {
+  const n = nomePerfil(u.Perfil)
   return n === 'Administrador' ? 'destaque' : n === 'Gerente' ? 'info' : n === 'Visualizador' ? 'neutro' : 'sucesso'
 }
 
 // ---- criar / editar
 const modalAberto = ref(false)
 const editando = ref<Usuario | null>(null)
-const form = ref({ Nome: '', Email: '', Perfil: 'Vendedor', CargoId: '' as number | '', DepartamentoId: '' as number | '', FotoUrl: '', Senha: '' })
+const form = ref({ Nome: '', Email: '', PerfilAcessoId: '' as number | '', CargoId: '' as number | '', DepartamentoId: '' as number | '', FotoUrl: '', Senha: '' })
 const erros = ref<Record<string, string>>({})
 const salvando = ref(false)
 const mostrarSenha = ref(false)
 
 function abrirNovo() {
   editando.value = null
-  form.value = { Nome: '', Email: '', Perfil: 'Vendedor', CargoId: '', DepartamentoId: '', FotoUrl: '', Senha: '' }
+  form.value = { Nome: '', Email: '', PerfilAcessoId: perfilInicial(), CargoId: '', DepartamentoId: '', FotoUrl: '', Senha: '' }
   erros.value = {}
   mostrarSenha.value = false
   modalAberto.value = true
 }
 function abrirEdicao(u: Usuario) {
   editando.value = u
-  form.value = { Nome: u.Nome, Email: u.Email, Perfil: nomePerfil(u.Perfil), CargoId: u.CargoId ?? '', DepartamentoId: u.DepartamentoId ?? '', FotoUrl: u.FotoUrl ?? '', Senha: '' }
+  form.value = { Nome: u.Nome, Email: u.Email, PerfilAcessoId: u.PerfilAcessoId ?? '', CargoId: u.CargoId ?? '', DepartamentoId: u.DepartamentoId ?? '', FotoUrl: u.FotoUrl ?? '', Senha: '' }
   erros.value = {}
   modalAberto.value = true
 }
@@ -111,6 +121,7 @@ function validar(criando: boolean): boolean {
   const f = form.value
   if (!f.Nome.trim()) e.Nome = 'O nome é obrigatório.'
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.Email.trim())) e.Email = 'Informe um e-mail válido.'
+  if (f.PerfilAcessoId === '') e.PerfilAcessoId = 'Escolha o perfil.'
   if (criando && f.Senha.length < 8) e.Senha = 'A senha inicial deve ter ao menos 8 caracteres.'
   if (f.FotoUrl.trim() && !/^(https?:\/\/|\/)/.test(f.FotoUrl.trim())) e.FotoUrl = 'Use uma URL começando com http://, https:// ou /.'
   erros.value = e
@@ -124,7 +135,7 @@ async function salvar() {
   try {
     const f = form.value
     const base = {
-      Nome: f.Nome.trim(), Email: f.Email.trim(), Perfil: f.Perfil,
+      Nome: f.Nome.trim(), Email: f.Email.trim(), PerfilAcessoId: Number(f.PerfilAcessoId),
       CargoId: f.CargoId === '' ? null : Number(f.CargoId),
       DepartamentoId: f.DepartamentoId === '' ? null : Number(f.DepartamentoId),
       FotoUrl: f.FotoUrl.trim() || null,
@@ -230,7 +241,7 @@ async function copiarSenha() {
                   <div><div class="adm-principal">{{ u.Nome }}</div><div class="adm-sub">{{ u.Email }}</div></div>
                 </div>
               </td>
-              <td><UiBadge :tom="tomPerfil(u.Perfil)">{{ nomePerfil(u.Perfil) }}</UiBadge></td>
+              <td><UiBadge :tom="tomPerfil(u)">{{ nomePerfilUsuario(u) }}</UiBadge></td>
               <td>{{ nomeCargo(u.CargoId) }}</td>
               <td>{{ nomeDepartamento(u.DepartamentoId) }}</td>
               <td>{{ dataHoraBr(u.UltimoAcesso) }}</td>
@@ -260,7 +271,11 @@ async function copiarSenha() {
         </div>
         <div class="adm-campo">
           <label for="us-perfil">Perfil</label>
-          <select id="us-perfil" v-model="form.Perfil" class="adm-select"><option v-for="p in PERFIS" :key="p" :value="p">{{ p }}</option></select>
+          <select id="us-perfil" v-model="form.PerfilAcessoId" class="adm-select">
+            <option value="" disabled>(escolha)</option>
+            <option v-for="p in perfis" :key="p.id" :value="p.id">{{ p.nome }}</option>
+          </select>
+          <span v-if="erros.PerfilAcessoId" class="adm-invalido" role="alert">{{ erros.PerfilAcessoId }}</span>
         </div>
         <div class="adm-campo">
           <label for="us-cargo">Cargo</label>

@@ -19,6 +19,7 @@ import TimelineEntidade from '@/components/detalhe/TimelineEntidade.vue'
 import DetalheEstado from '@/components/detalhe/DetalheEstado.vue'
 import ProdutosNegocio from '@/components/negocio/ProdutosNegocio.vue'
 import ChecklistNegocio from '@/components/negocio/ChecklistNegocio.vue'
+import { usePermissoes } from '@/composables/usePermissoes'
 
 const route = useRoute()
 const toast = useToast()
@@ -45,6 +46,7 @@ async function carregar(idNegocio: number, silencioso = false) {
   }
 }
 const { reabrir, processando } = useAcoesNegocio()
+const { pode } = usePermissoes()
 
 interface EtapaItem { id: number; nome: string; ordem: number }
 const etapas = ref<EtapaItem[]>([])
@@ -222,11 +224,11 @@ onMounted(iniciar)
               <UiBadge :tom="tomStatus">{{ rotuloStatus }}</UiBadge>
             </div>
             <div class="nd-acoes">
-              <template v-if="!fechado">
+              <template v-if="!fechado && pode('Negocio', 'ganharPerder')">
                 <button class="nd-btn nd-ganhar" :disabled="processando" @click="ganharAberto = true"><i class="mdi mdi-trophy-outline"></i> Ganhar</button>
                 <button class="nd-btn nd-perder" :disabled="processando" @click="perderAberto = true"><i class="mdi mdi-close-circle-outline"></i> Perder</button>
               </template>
-              <button v-else class="nd-btn" :disabled="processando" @click="aoReabrir"><i class="mdi mdi-restore"></i> Reabrir</button>
+              <button v-else-if="fechado && pode('Negocio', 'reabrir')" class="nd-btn" :disabled="processando" @click="aoReabrir"><i class="mdi mdi-restore"></i> Reabrir</button>
             </div>
           </div>
 

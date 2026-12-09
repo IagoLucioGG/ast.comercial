@@ -32,6 +32,7 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
         entidade.RespondidaPorNome = null;
         entidade.RespondidaPorEmail = null;
         entidade.MotivoRecusa = null;
+        if (!entidade.IsTemplate) entidade.ResponsavelId ??= db.UsuarioIdAtual;
         db.Propostas.Add(entidade);
         await db.SaveChangesAsync(ct);
 

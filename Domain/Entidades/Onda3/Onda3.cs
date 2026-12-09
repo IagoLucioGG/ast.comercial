@@ -9,16 +9,32 @@ public enum EscopoVisibilidade
     Proprios = 2
 }
 
-/// <summary>Permissão de um perfil sobre uma entidade do sistema (ver CatalogoEntidades).</summary>
+/// <summary>Permissão de um perfil de acesso sobre uma entidade do sistema (ver CatalogoEntidades).</summary>
 public class PermissaoPerfil : EntidadeBase
 {
+    /// <summary>Tipo base do perfil (legado: a matriz é por <see cref="PerfilAcessoId"/>).</summary>
     public PerfilUsuario Perfil { get; set; }
+
+    public long? PerfilAcessoId { get; set; }
+    public PerfilAcesso? PerfilAcesso { get; set; }
+
     public string Entidade { get; set; } = string.Empty;
     public bool PodeVer { get; set; }
     public bool PodeCriar { get; set; }
     public bool PodeEditar { get; set; }
     public bool PodeExcluir { get; set; }
+
+    /// <summary>Quais registros o perfil enxerga.</summary>
     public EscopoVisibilidade Escopo { get; set; } = EscopoVisibilidade.Todos;
+    /// <summary>Quais registros o perfil pode editar (dentro dos que enxerga).</summary>
+    public EscopoVisibilidade EscopoEditar { get; set; } = EscopoVisibilidade.Todos;
+    /// <summary>Quais registros o perfil pode excluir (dentro dos que enxerga).</summary>
+    public EscopoVisibilidade EscopoExcluir { get; set; } = EscopoVisibilidade.Todos;
+
+    /// <summary>Negócios: pode ganhar e perder.</summary>
+    public bool PodeGanharPerder { get; set; } = true;
+    /// <summary>Negócios: pode reabrir ganhos e perdidos.</summary>
+    public bool PodeReabrir { get; set; } = true;
 }
 
 // ===== Itens do negócio =====

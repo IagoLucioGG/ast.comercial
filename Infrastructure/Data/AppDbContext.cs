@@ -28,11 +28,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     /// <summary>Perfil do usuário da requisição. Nulo = sem usuário (anônimo/serviço de fundo).</summary>
     public PerfilUsuario? PerfilAtual { get; set; }
 
+    /// <summary>Perfil de acesso do usuário da requisição (define a matriz de permissões).</summary>
+    public long? PerfilAcessoIdAtual { get; set; }
+
     /// <summary>Escopo de visibilidade do usuário sobre Negócios (ResponsavelId).</summary>
     public EscopoVisibilidade EscopoNegocio { get; set; } = EscopoVisibilidade.Todos;
 
     /// <summary>Escopo de visibilidade do usuário sobre Atividades (ResponsavelId).</summary>
     public EscopoVisibilidade EscopoAtividade { get; set; } = EscopoVisibilidade.Todos;
+
+    /// <summary>Escopo de visibilidade sobre Clientes (ResponsavelId; sem responsável = visível).</summary>
+    public EscopoVisibilidade EscopoCliente { get; set; } = EscopoVisibilidade.Todos;
+
+    /// <summary>Escopo de visibilidade sobre Contatos (pelo responsável do cliente; sem responsável = visível).</summary>
+    public EscopoVisibilidade EscopoContato { get; set; } = EscopoVisibilidade.Todos;
+
+    /// <summary>Escopo de visibilidade sobre Propostas (ResponsavelId; sem responsável = visível).</summary>
+    public EscopoVisibilidade EscopoProposta { get; set; } = EscopoVisibilidade.Todos;
+
+    /// <summary>Escopos de edição e exclusão por chave do catálogo (aplicados ao salvar). Vazio = sem restrição.</summary>
+    public Dictionary<string, (EscopoVisibilidade Editar, EscopoVisibilidade Excluir)> EscoposEscrita { get; set; } = [];
 
     /// <summary>Usuários que compartilham equipe com o usuário atual (para o escopo Equipe).</summary>
     public long[] UsuariosDaEquipeAtual { get; set; } = [];
@@ -40,10 +55,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     // Propriedades lidas pelos filtros globais (o EF as avalia por consulta, como EmpresaIdAtual).
     public bool RestringirNegocios => EscopoNegocio != EscopoVisibilidade.Todos;
     public bool RestringirAtividades => EscopoAtividade != EscopoVisibilidade.Todos;
+    public bool RestringirClientes => EscopoCliente != EscopoVisibilidade.Todos;
+    public bool RestringirContatos => EscopoContato != EscopoVisibilidade.Todos;
+    public bool RestringirPropostas => EscopoProposta != EscopoVisibilidade.Todos;
     public long?[] ResponsaveisVisiveisNegocios => ResponsaveisPara(EscopoNegocio);
     public long?[] ResponsaveisVisiveisAtividades => ResponsaveisPara(EscopoAtividade);
+    public long?[] ResponsaveisVisiveisClientes => ResponsaveisPara(EscopoCliente);
+    public long?[] ResponsaveisVisiveisContatos => ResponsaveisPara(EscopoContato);
+    public long?[] ResponsaveisVisiveisPropostas => ResponsaveisPara(EscopoProposta);
 
-    private long?[] ResponsaveisPara(EscopoVisibilidade escopo)
+    /// <summary>Responsáveis que um escopo alcança (vazio quando o escopo é Todos).</summary>
+    public long?[] ResponsaveisPara(EscopoVisibilidade escopo)
     {
         if (UsuarioIdAtual is not { } eu) return [];
         return escopo switch
@@ -75,6 +97,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<GrupoProduto> GruposProduto => Set<GrupoProduto>();
     public DbSet<Moeda> Moedas => Set<Moeda>();
     public DbSet<ConfiguracaoIa> ConfiguracoesIa => Set<ConfiguracaoIa>();
+    public DbSet<PerfilAcesso> PerfisAcesso => Set<PerfilAcesso>();
     public DbSet<Etiqueta> Etiquetas => Set<Etiqueta>();
     public DbSet<EtiquetaRegistro> EtiquetasRegistro => Set<EtiquetaRegistro>();
     public DbSet<Localidade> Localidades => Set<Localidade>();
@@ -194,6 +217,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                     filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirNegocios), nameof(ResponsaveisVisiveisNegocios));
                 else if (entityType.ClrType == typeof(Atividade))
                     filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirAtividades), nameof(ResponsaveisVisiveisAtividades));
+                else if (entityType.ClrType == typeof(Cliente))
+                    filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirClientes), nameof(ResponsaveisVisiveisClientes),
+                        semDonoVisivel: true);
+                else if (entityType.ClrType == typeof(Proposta))
+                    filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirPropostas), nameof(ResponsaveisVisiveisPropostas),
+                        semDonoVisivel: true);
+                else if (entityType.ClrType == typeof(PessoaContato))
+                    filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirContatos), nameof(ResponsaveisVisiveisContatos),
+                        semDonoVisivel: true, caminhoDono: [nameof(PessoaContato.Cliente), nameof(Cliente.ResponsavelId)]);
 
                 var lambda = System.Linq.Expressions.Expression.Lambda(filtroCompleto, parameter);
                 entityType.SetQueryFilter(lambda);
@@ -201,23 +233,83 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         }
     }
 
-    /// <summary>filtro AND (!restringir OR responsaveisVisiveis.Contains(e.ResponsavelId)).</summary>
+    /// <summary>
+    /// filtro AND (!restringir OR [dono == null OR] responsaveisVisiveis.Contains(dono)).
+    /// O dono é e.ResponsavelId, ou o caminho informado (ex.: e.Cliente.ResponsavelId).
+    /// </summary>
     private System.Linq.Expressions.BinaryExpression AdicionarVisibilidade(
         System.Linq.Expressions.Expression filtroBase, System.Linq.Expressions.ParameterExpression e,
-        string propRestringir, string propLista)
+        string propRestringir, string propLista, bool semDonoVisivel = false, string[]? caminhoDono = null)
     {
         var ctx = System.Linq.Expressions.Expression.Constant(this);
         var restringir = System.Linq.Expressions.Expression.Property(ctx, propRestringir);
         var lista = System.Linq.Expressions.Expression.Property(ctx, propLista);
-        var responsavel = System.Linq.Expressions.Expression.Property(e, "ResponsavelId");
-        var contem = System.Linq.Expressions.Expression.Call(
+        System.Linq.Expressions.Expression responsavel = e;
+        foreach (var parte in caminhoDono ?? ["ResponsavelId"])
+            responsavel = System.Linq.Expressions.Expression.Property(responsavel, parte);
+        System.Linq.Expressions.Expression alcancado = System.Linq.Expressions.Expression.Call(
             typeof(Enumerable), nameof(Enumerable.Contains), [typeof(long?)], lista, responsavel);
-        var visivel = System.Linq.Expressions.Expression.OrElse(System.Linq.Expressions.Expression.Not(restringir), contem);
+        if (semDonoVisivel)
+            alcancado = System.Linq.Expressions.Expression.OrElse(
+                System.Linq.Expressions.Expression.Equal(responsavel, System.Linq.Expressions.Expression.Constant(null, typeof(long?))),
+                alcancado);
+        var visivel = System.Linq.Expressions.Expression.OrElse(System.Linq.Expressions.Expression.Not(restringir), alcancado);
         return System.Linq.Expressions.Expression.AndAlso(filtroBase, visivel);
+    }
+
+    /// <summary>
+    /// Escopos de edição e exclusão: o usuário só altera ou exclui (inclusive inativando) registros cujo dono
+    /// está no escopo da ação. Sem usuário (serviço de fundo) ou Administrador: sem restrição.
+    /// </summary>
+    private async Task ValidarEscoposEscritaAsync(CancellationToken ct)
+    {
+        if (PerfilAtual is null || PerfilAtual == PerfilUsuario.Administrador || EscoposEscrita.Count == 0) return;
+
+        foreach (var entry in ChangeTracker.Entries<EntidadeBase>().ToList())
+        {
+            if (entry.State is not (EntityState.Modified or EntityState.Deleted)) continue;
+            var chave = entry.Entity switch
+            {
+                Negocio => Domain.Autorizacao.CatalogoEntidades.Negocio,
+                Atividade => Domain.Autorizacao.CatalogoEntidades.Atividade,
+                Cliente => Domain.Autorizacao.CatalogoEntidades.Cliente,
+                PessoaContato => Domain.Autorizacao.CatalogoEntidades.PessoaContato,
+                Proposta => Domain.Autorizacao.CatalogoEntidades.Proposta,
+                _ => null,
+            };
+            if (chave is null || !EscoposEscrita.TryGetValue(chave, out var escopos)) continue;
+
+            var exclusao = entry.State == EntityState.Deleted
+                || (entry.Property(nameof(EntidadeBase.Ativo)).OriginalValue is true && !entry.Entity.Ativo);
+            var escopo = exclusao ? escopos.Excluir : escopos.Editar;
+            if (escopo == EscopoVisibilidade.Todos) continue;
+
+            long? dono;
+            var semDonoLiberado = true;
+            if (entry.Entity is PessoaContato)
+            {
+                var clienteId = (long)entry.Property(nameof(PessoaContato.ClienteId)).OriginalValue!;
+                dono = await Clientes.IgnoreQueryFilters().Where(c => c.Id == clienteId).Select(c => c.ResponsavelId).FirstOrDefaultAsync(ct);
+            }
+            else
+            {
+                dono = (long?)entry.Property("ResponsavelId").OriginalValue;
+                semDonoLiberado = entry.Entity is Cliente or Proposta;
+            }
+
+            if (dono is null ? semDonoLiberado : ResponsaveisPara(escopo).Contains(dono)) continue;
+
+            var rotulo = Domain.Autorizacao.CatalogoEntidades.Todas.FirstOrDefault(x => x.Chave == chave)?.Rotulo.ToLowerInvariant() ?? "registros";
+            var alcance = escopo == EscopoVisibilidade.Equipe ? "seus ou da sua equipe" : "sob sua responsabilidade";
+            throw new Application.AcessoNegadoException(
+                $"Seu perfil só pode {(exclusao ? "excluir" : "editar")} {rotulo} {alcance}.");
+        }
     }
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        await ValidarEscoposEscritaAsync(cancellationToken);
+
         // Atualizar timestamps
         foreach (var entry in ChangeTracker.Entries<EntidadeBase>())
         {

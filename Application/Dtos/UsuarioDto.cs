@@ -10,6 +10,8 @@ public class NovoUsuarioRequest
     public string? Email { get; set; }
     public string? Senha { get; set; }
     public string? Perfil { get; set; }
+    /// <summary>Perfil de acesso (cadastro). Tem prioridade sobre <see cref="Perfil"/>.</summary>
+    public long? PerfilAcessoId { get; set; }
     public string? Tipo { get; set; }
     public long? CargoId { get; set; }
     public long? DepartamentoId { get; set; }

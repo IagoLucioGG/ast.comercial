@@ -10,7 +10,23 @@ public class PermissaoPerfilConfiguracao : IEntityTypeConfiguration<PermissaoPer
     {
         builder.HasKey(p => p.Id);
         builder.Property(p => p.Entidade).IsRequired().HasMaxLength(60);
-        builder.HasIndex(p => new { p.EmpresaId, p.Perfil, p.Entidade }).IsUnique();
+        builder.HasIndex(p => new { p.EmpresaId, p.PerfilAcessoId, p.Entidade }).IsUnique();
+        builder.Property(p => p.EscopoEditar).HasDefaultValue(EscopoVisibilidade.Todos);
+        builder.Property(p => p.EscopoExcluir).HasDefaultValue(EscopoVisibilidade.Todos);
+        builder.Property(p => p.PodeGanharPerder).HasDefaultValue(true);
+        builder.Property(p => p.PodeReabrir).HasDefaultValue(true);
+        builder.HasOne(p => p.PerfilAcesso).WithMany().HasForeignKey(p => p.PerfilAcessoId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class PerfilAcessoConfiguracao : IEntityTypeConfiguration<PerfilAcesso>
+{
+    public void Configure(EntityTypeBuilder<PerfilAcesso> builder)
+    {
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Nome).IsRequired().HasMaxLength(80);
+        builder.Property(p => p.Descricao).HasMaxLength(300);
+        builder.HasIndex(p => new { p.EmpresaId, p.Nome });
     }
 }
 

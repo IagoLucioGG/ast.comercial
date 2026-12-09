@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 
-export type AcaoPermissao = 'ver' | 'criar' | 'editar' | 'excluir'
+/** ganharPerder e reabrir valem só para Negócio. */
+export type AcaoPermissao = 'ver' | 'criar' | 'editar' | 'excluir' | 'ganharPerder' | 'reabrir'
 export type EscopoVisibilidade = 'Todos' | 'Equipe' | 'Proprios'
 
 /** Chaves do catálogo de entidades do servidor (Domain/Autorizacao/CatalogoEntidades.cs). */
@@ -17,6 +18,10 @@ export interface PermissaoEntidade {
   podeEditar: boolean
   podeExcluir: boolean
   escopo: EscopoVisibilidade
+  escopoEditar?: EscopoVisibilidade
+  escopoExcluir?: EscopoVisibilidade
+  podeGanharPerder?: boolean
+  podeReabrir?: boolean
 }
 
 /** Módulos da empresa. Com as vendas integradas ao ERP, Pedidos fica desativado para todos os perfis. */
@@ -28,7 +33,11 @@ interface ModulosEmpresa {
 
 interface MinhasPermissoes {
   usuarioId: number | null
+  /** Tipo base (Administrador/Gerente/Vendedor/Visualizador). */
   perfil: string
+  perfilId?: number | null
+  /** Nome do perfil de acesso do usuário. */
+  perfilNome?: string
   administrador: boolean
   permissoes: PermissaoEntidade[]
   modulos?: ModulosEmpresa
@@ -132,15 +141,27 @@ export function usePermissoes() {
       case 'criar': return p.podeCriar
       case 'editar': return p.podeEditar
       case 'excluir': return p.podeExcluir
+      case 'ganharPerder': return p.podeGanharPerder ?? p.podeEditar
+      case 'reabrir': return p.podeReabrir ?? p.podeEditar
     }
   }
 
-  function escopo(entidade: EntidadeChave | string): EscopoVisibilidade {
+  /**
+   * Quais registros o perfil alcança na ação. O servidor confere o registro (403);
+   * aqui serve para esconder botões quando dá para saber de antemão.
+   */
+  function escopo(entidade: EntidadeChave | string, acao: 'ver' | 'editar' | 'excluir' = 'ver'): EscopoVisibilidade {
     if (!dados.value || dados.value.administrador) return 'Todos'
-    return mapaPorEntidade.value.get(entidade)?.escopo ?? 'Todos'
+    const p = mapaPorEntidade.value.get(entidade)
+    if (!p) return 'Todos'
+    if (acao === 'editar') return p.escopoEditar ?? p.escopo
+    if (acao === 'excluir') return p.escopoExcluir ?? p.escopo
+    return p.escopo
   }
+
+  const perfilNome = computed(() => dados.value?.perfilNome ?? dados.value?.perfil ?? '')
 
   const equipe = computed<number[]>(() => dados.value?.equipe ?? (dados.value?.usuarioId ? [dados.value.usuarioId] : []))
 
-  return { carregar, limpar, pode, escopo, carregado, carregando, falhou, administrador, perfil, vendasIntegradas, nomeErp, equipe }
+  return { carregar, limpar, pode, escopo, carregado, carregando, falhou, administrador, perfil, perfilNome, vendasIntegradas, nomeErp, equipe }
 }

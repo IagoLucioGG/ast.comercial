@@ -4,7 +4,8 @@ using Microsoft.AspNetCore.Http;
 
 namespace AST.Comercial.Infrastructure.Autorizacao;
 
-public enum AcaoPermissao { Ver, Criar, Editar, Excluir }
+/// <summary>GanharPerder e Reabrir valem só para Negócios (ações próprias, separadas de Editar).</summary>
+public enum AcaoPermissao { Ver, Criar, Editar, Excluir, GanharPerder, Reabrir }
 
 public enum TipoRegra
 {
@@ -212,6 +213,15 @@ public static partial class MapaPermissaoRotas
         var ehPostDeAcao = acao == AcaoPermissao.Criar && extras.Length > 0;
         if (ehPostDeAcao)
             acao = extras[0].StartsWith("Renderizar", StringComparison.OrdinalIgnoreCase) ? AcaoPermissao.Ver : AcaoPermissao.Editar;
+
+        // Ganhar/Perder e Reabrir negócio têm permissão própria.
+        if (ehPostDeAcao && sub is null && conjuntoNome.Equals("Negocios", StringComparison.OrdinalIgnoreCase))
+        {
+            if (extras[0].Equals("Ganhar", StringComparison.OrdinalIgnoreCase) || extras[0].Equals("Perder", StringComparison.OrdinalIgnoreCase))
+                return new RegraRota(TipoRegra.Entidade, AcaoPermissao.GanharPerder, CatalogoEntidades.Negocio);
+            if (extras[0].Equals("Reabrir", StringComparison.OrdinalIgnoreCase))
+                return new RegraRota(TipoRegra.Entidade, AcaoPermissao.Reabrir, CatalogoEntidades.Negocio);
+        }
 
         // Visualizações salvas: preferências do próprio usuário.
         if (conjuntoNome.Equals("Visualizacoes", StringComparison.OrdinalIgnoreCase)) return RegraRota.Livre;

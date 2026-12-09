@@ -87,12 +87,12 @@ Fonte: `templates-ptbr/app/Modules/Administration/Users/Profiles/*` (perfil com 
 | # | Item | Situação | Prio | Tam |
 |---|---|---|---|---|
 | 3.1 | Usuários, equipes (líder e membro), cargos, departamentos | ✅ | | |
-| 3.2 | **Perfis personalizados**: criar, renomear, excluir transferindo os usuários | ❌ (4 perfis fixos) | P1 | M |
-| 3.3 | **Escopo por ação**: o que pode ver, editar e excluir, cada um com Todos / responsável+equipe / responsável / Nenhum | 🟡 (um escopo por entidade) | P1 | M |
-| 3.4 | **Escopo aplicado em todas as entidades** (clientes, contatos, propostas, pedidos) | 🟡 (só negócios e atividades) | P1 | M |
+| 3.2 | **Perfis personalizados**: criar, renomear, excluir transferindo os usuários | ✅ (criar do zero ou duplicando, renomear, excluir com transferência) | P1 | M |
+| 3.3 | **Escopo por ação**: o que pode ver, editar e excluir, cada um com Todos / responsável+equipe / responsável / Nenhum | ✅ (editar/excluir limitados ao escopo de ver; "Nenhum" = ação desmarcada) | P1 | M |
+| 3.4 | **Escopo aplicado em todas as entidades** (clientes, contatos, propostas, pedidos) | 🟡 (negócios, atividades, clientes, contatos e propostas; falta pedidos) | P1 | M |
 | 3.5 | **Colaboradores** no negócio e no cliente ("sob sua responsabilidade ou colaboração") | ❌ | P1 | M |
 | 3.6 | Incluir clientes e contatos quando estão em negócios de membros da equipe | ❌ | P2 | P |
-| 3.7 | Permissões de ação: pode ganhar/perder, pode reabrir, pode mesclar, pode criar | 🟡 (ganhar/perder/reabrir dependem de "Editar") | P1 | P |
+| 3.7 | Permissões de ação: pode ganhar/perder, pode reabrir, pode mesclar, pode criar | 🟡 (ganhar/perder e reabrir próprios; falta mesclar, que ainda não existe no sistema) | P1 | P |
 | 3.8 | Permissões gerais: criar abas e alterar colunas, configurar marcadores, exportar (Excel/Power BI), importar planilha, ver atividades de todos | ❌ | P2 | P |
 | 3.9 | Acesso por módulo (tarefas, e-mails, chat, relatórios...) | 🟡 (via "Ver" da entidade) | P2 | P |
 | 3.10 | Usuário: foto, inativar e reativar, lista de inativos, transferir carteira ao inativar | 🟡 (confirmar inativação; falta transferir carteira) | P2 | M |

@@ -25,10 +25,22 @@ public class MapaPermissaoRotasTests
         Assert.Equal(esperada, regra.Acao);
     }
 
-    [Fact]
-    public void Post_de_acao_no_registro_conta_como_edicao()
+    [Theory]
+    [InlineData("/odata/Negocios(1)/Ganhar", AcaoPermissao.GanharPerder)]
+    [InlineData("/odata/Negocios(1)/Perder", AcaoPermissao.GanharPerder)]
+    [InlineData("/odata/Negocios(1)/Reabrir", AcaoPermissao.Reabrir)]
+    public void Ganhar_perder_e_reabrir_tem_permissao_propria(string caminho, AcaoPermissao esperada)
     {
-        var regra = Resolver("POST", "/odata/Negocios(1)/Ganhar");
+        var regra = Resolver("POST", caminho);
+
+        Assert.Equal(esperada, regra.Acao);
+        Assert.Equal(CatalogoEntidades.Negocio, regra.Entidade);
+    }
+
+    [Fact]
+    public void Outro_post_de_acao_no_registro_conta_como_edicao()
+    {
+        var regra = Resolver("POST", "/odata/Negocios(1)/Duplicar");
 
         Assert.Equal(AcaoPermissao.Editar, regra.Acao);
         Assert.Equal(CatalogoEntidades.Negocio, regra.Entidade);

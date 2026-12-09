@@ -82,6 +82,7 @@ public class TenantMiddleware(RequestDelegate next)
                     }
 
                     db.PerfilAtual = contexto.Perfil;
+                    db.PerfilAcessoIdAtual = contexto.PerfilAcessoId;
                     await PreencherEscopoAsync(db, permissoes, contexto);
                 }
             }
@@ -90,14 +91,28 @@ public class TenantMiddleware(RequestDelegate next)
         await next(context);
     }
 
-    /// <summary>Define, no contexto da requisição, o escopo de Negócios e Atividades do perfil (Administrador = Todos).</summary>
+    /// <summary>Entidades com dono (ResponsavelId) cujos escopos de ver, editar e excluir o servidor aplica.</summary>
+    public static readonly string[] EntidadesComEscopo =
+    [
+        CatalogoEntidades.Negocio, CatalogoEntidades.Atividade, CatalogoEntidades.Cliente,
+        CatalogoEntidades.PessoaContato, CatalogoEntidades.Proposta,
+    ];
+
+    /// <summary>Define, no contexto da requisição, os escopos do perfil (Administrador = Todos).</summary>
     private static async Task PreencherEscopoAsync(AppDbContext db, IPermissaoServico permissoes, ContextoUsuario contexto)
     {
-        if (contexto.Perfil == PerfilUsuario.Administrador) return;
+        if (contexto.Perfil == PerfilUsuario.Administrador || contexto.PerfilAcessoId is not { } perfilId) return;
 
-        var matriz = await permissoes.ObterMatrizAsync(contexto.EmpresaId, contexto.Perfil);
+        var matriz = await permissoes.ObterMatrizAsync(contexto.EmpresaId, perfilId);
         db.UsuariosDaEquipeAtual = contexto.CompanheirosDeEquipe;
-        db.EscopoNegocio = matriz.TryGetValue(CatalogoEntidades.Negocio, out var n) ? n.Escopo : EscopoVisibilidade.Todos;
-        db.EscopoAtividade = matriz.TryGetValue(CatalogoEntidades.Atividade, out var a) ? a.Escopo : EscopoVisibilidade.Todos;
+        EscopoVisibilidade Ver(string chave) => matriz.TryGetValue(chave, out var p) ? p.Escopo : EscopoVisibilidade.Todos;
+        db.EscopoNegocio = Ver(CatalogoEntidades.Negocio);
+        db.EscopoAtividade = Ver(CatalogoEntidades.Atividade);
+        db.EscopoCliente = Ver(CatalogoEntidades.Cliente);
+        db.EscopoContato = Ver(CatalogoEntidades.PessoaContato);
+        db.EscopoProposta = Ver(CatalogoEntidades.Proposta);
+        db.EscoposEscrita = EntidadesComEscopo
+            .Where(matriz.ContainsKey)
+            .ToDictionary(c => c, c => (matriz[c].EscopoEditar, matriz[c].EscopoExcluir));
     }
 }

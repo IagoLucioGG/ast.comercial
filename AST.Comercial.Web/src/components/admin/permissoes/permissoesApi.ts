@@ -1,6 +1,5 @@
 import { ApiError } from '@/services/api'
 
-export type PerfilChave = 'Administrador' | 'Gerente' | 'Vendedor' | 'Visualizador'
 export type EscopoChave = 'Todos' | 'Equipe' | 'Proprios'
 
 export interface EntidadeCatalogo {
@@ -9,32 +8,45 @@ export interface EntidadeCatalogo {
   grupo: string
   /** Escopo (próprios/equipe/todos) aplicado pelo servidor nesta entidade. */
   suportaEscopo: boolean
+  /** Negócio: tem as ações próprias Ganhar/Perder e Reabrir. */
+  acoesNegocio: boolean
+}
+
+export interface PerfilAcesso {
+  id: number
+  nome: string
+  descricao: string | null
+  administrador: boolean
+  padrao: boolean
+  base: string
+  ordem: number
+  usuarios: number
 }
 
 export interface LinhaPermissao {
-  perfil: PerfilChave
+  perfilId: number
   entidade: string
   podeVer: boolean
   podeCriar: boolean
   podeEditar: boolean
   podeExcluir: boolean
   escopo: EscopoChave
+  escopoEditar: EscopoChave
+  escopoExcluir: EscopoChave
+  podeGanharPerder: boolean
+  podeReabrir: boolean
 }
 
-export const PERFIS: { chave: PerfilChave; rotulo: string; descricao: string; icone: string }[] = [
-  { chave: 'Administrador', rotulo: 'Administrador', icone: 'mdi-shield-crown-outline', descricao: 'Acesso total, sempre. Não pode ser restringido.' },
-  { chave: 'Gerente', rotulo: 'Gerente', icone: 'mdi-account-tie-outline', descricao: 'Coordena a operação comercial e consulta a administração.' },
-  { chave: 'Vendedor', rotulo: 'Vendedor', icone: 'mdi-account-cash-outline', descricao: 'Trabalha os próprios negócios e atividades.' },
-  { chave: 'Visualizador', rotulo: 'Visualizador', icone: 'mdi-eye-outline', descricao: 'Somente consulta.' },
-]
-
 export const ESCOPOS: { chave: EscopoChave; rotulo: string }[] = [
-  { chave: 'Todos', rotulo: 'Todos os registros' },
-  { chave: 'Equipe', rotulo: 'Registros da equipe' },
-  { chave: 'Proprios', rotulo: 'Somente os próprios' },
+  { chave: 'Todos', rotulo: 'Todos' },
+  { chave: 'Equipe', rotulo: 'Da equipe' },
+  { chave: 'Proprios', rotulo: 'Próprios' },
 ]
 
-async function chamar<T>(metodo: 'GET' | 'PUT', url: string, corpo?: unknown): Promise<T> {
+/** Todos > Equipe > Próprios (mesma regra do servidor). */
+export const amplitude = (e: EscopoChave) => (e === 'Todos' ? 3 : e === 'Equipe' ? 2 : 1)
+
+async function chamar<T>(metodo: 'GET' | 'PUT' | 'POST' | 'DELETE', url: string, corpo?: unknown): Promise<T> {
   const token = localStorage.getItem('token')
   const res = await fetch(url, {
     method: metodo,
@@ -58,8 +70,19 @@ async function chamar<T>(metodo: 'GET' | 'PUT', url: string, corpo?: unknown): P
 
 export const carregarCatalogo = () => chamar<EntidadeCatalogo[]>('GET', '/api/permissoes/catalogo')
 
-export async function carregarMatriz(): Promise<LinhaPermissao[]> {
-  const r = await chamar<{ permissoes: LinhaPermissao[] }>('GET', '/api/permissoes')
+export const listarPerfis = () => chamar<PerfilAcesso[]>('GET', '/api/permissoes/perfis')
+
+export const criarPerfil = (nome: string, descricao: string | null, copiarDeId: number | null) =>
+  chamar<PerfilAcesso>('POST', '/api/permissoes/perfis', { nome, descricao, copiarDeId })
+
+export const atualizarPerfil = (id: number, nome: string, descricao: string | null) =>
+  chamar<PerfilAcesso>('PUT', `/api/permissoes/perfis/${id}`, { nome, descricao })
+
+export const excluirPerfil = (id: number, transferirPara: number | null) =>
+  chamar<void>('DELETE', `/api/permissoes/perfis/${id}${transferirPara ? `?transferirPara=${transferirPara}` : ''}`)
+
+export async function carregarMatriz(perfilId: number): Promise<LinhaPermissao[]> {
+  const r = await chamar<{ permissoes: LinhaPermissao[] }>('GET', `/api/permissoes?perfilId=${perfilId}`)
   return r.permissoes
 }
 

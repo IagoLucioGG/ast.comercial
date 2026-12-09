@@ -33,6 +33,10 @@ public class Cliente : EntidadeBase
     public long? PorteEmpresaId { get; set; }
     public PorteEmpresa? PorteEmpresa { get; set; }
 
+    /// <summary>Dono do cliente (carteira). Sem responsável, o cliente é visível a quem pode ver clientes.</summary>
+    public long? ResponsavelId { get; set; }
+    public Usuario? Responsavel { get; set; }
+
     public ICollection<PessoaContato> Contatos { get; set; } = [];
     public ICollection<Negocio> Negocios { get; set; } = [];
     public ICollection<Atividade> Atividades { get; set; } = [];

@@ -23,7 +23,13 @@ interface CampoFormulario {
   SecaoFormularioId: number | null; FormularioId: number
 }
 
-const entidades = ['Cliente', 'Produto', 'Empresa', 'Usuario', 'Atividade']
+const entidades = ['Negocio', 'Cliente', 'Atividade', 'Produto', 'Proposta', 'Empresa', 'Usuario']
+/** Entidades que podem receber um formulário novo (valor = EntidadeAlvo). */
+const ENTIDADES_FORM: { valor: string; rotulo: string }[] = [
+  { valor: 'Negocio', rotulo: 'Negócio' }, { valor: 'Cliente', rotulo: 'Cliente' }, { valor: 'PessoaContato', rotulo: 'Contato' },
+  { valor: 'Atividade', rotulo: 'Atividade' }, { valor: 'Produto', rotulo: 'Produto' }, { valor: 'Proposta', rotulo: 'Proposta' },
+  { valor: 'Empresa', rotulo: 'Sua empresa' }, { valor: 'Usuario', rotulo: 'Usuário' }, { valor: 'Equipe', rotulo: 'Equipe' },
+]
 const formularios = ref<Formulario[]>([])
 const carregando = ref(false)
 const gruposAbertos = ref<Record<string, boolean>>({})
@@ -91,8 +97,10 @@ const formulariosPorEntidade = computed(() => {
   const mapa: Record<string, Formulario[]> = {}
   // Grupos visuais que agrupam várias entidades
   const grupoEntidades: Record<string, string[]> = {
+    Negocio: ['Negocio'],
     Cliente: ['Cliente', 'PessoaContato'],
     Produto: ['Produto'],
+    Proposta: ['Proposta'],
     Empresa: ['Empresa'],
     Usuario: ['Usuario', 'Equipe'],
     Atividade: ['Atividade']
@@ -111,8 +119,8 @@ const formulariosPorEntidade = computed(() => {
 
 function labelEntidade(e: string): string {
   const map: Record<string, string> = {
-    Cliente: 'Cliente', Produto: 'Produto', Empresa: 'Sua Empresa',
-    Usuario: 'Usuário', Atividade: 'Registro de Interação'
+    Negocio: 'Negócio', Cliente: 'Cliente e contato', Produto: 'Produto', Proposta: 'Proposta', Empresa: 'Sua empresa',
+    Usuario: 'Usuário e equipe', Atividade: 'Atividade'
   }
   return map[e] || e
 }
@@ -164,6 +172,24 @@ function nomeCampo(c: CampoFormulario): string {
 }
 
 // CRUD Formulário
+const rotuloEntidadeForm = (e: string) => ENTIDADES_FORM.find((x) => x.valor === e)?.rotulo ?? e
+
+// Formulário padrão = o que as telas usam (um por entidade).
+const definindoPadrao = ref(false)
+async function usarNasTelas(f: Formulario) {
+  if (definindoPadrao.value) return
+  definindoPadrao.value = true
+  try {
+    for (const outro of formularios.value.filter((x) => x.EntidadeAlvo === f.EntidadeAlvo && x.Padrao && x.Id !== f.Id))
+      await odataPatch('Formularios', outro.Id, { Padrao: false } as any)
+    await odataPatch('Formularios', f.Id, { Padrao: true } as any)
+    for (const x of formularios.value) if (x.EntidadeAlvo === f.EntidadeAlvo) x.Padrao = x.Id === f.Id
+    if (formularioSelecionado.value?.Id === f.Id) formularioSelecionado.value = { ...formularioSelecionado.value, Padrao: true }
+  } finally {
+    definindoPadrao.value = false
+  }
+}
+
 function abrirNovoFormulario() { novoForm.value = { Nome: '', EntidadeAlvo: 'Cliente' }; modalNovoAberto.value = true }
 async function salvarFormulario() {
   if (!novoForm.value.Nome.trim()) return
@@ -246,7 +272,9 @@ onMounted(carregarFormularios)
               <i class="mdi" :class="gruposAbertos[ent] ? 'mdi-chevron-down' : 'mdi-chevron-right'"></i>
             </button>
             <div v-if="gruposAbertos[ent]" class="fa-grupo-itens">
-              <button v-for="f in formulariosPorEntidade[ent]" :key="f.Id" class="fa-item" :class="{ ativo: formularioSelecionado?.Id === f.Id }" @click="selecionarFormulario(f)">{{ f.Nome }}</button>
+              <button v-for="f in formulariosPorEntidade[ent]" :key="f.Id" class="fa-item" :class="{ ativo: formularioSelecionado?.Id === f.Id }" @click="selecionarFormulario(f)">
+                {{ f.Nome }}<span v-if="f.Padrao" class="fa-em-uso" title="Formulário usado nas telas desta entidade">em uso</span>
+              </button>
               <span v-if="!formulariosPorEntidade[ent]?.length" class="fa-vazio">Nenhum formulário</span>
             </div>
           </div>
@@ -258,8 +286,13 @@ onMounted(carregarFormularios)
         <div v-if="!formularioSelecionado" class="fa-placeholder"><i class="mdi mdi-form-select"></i><p>Selecione um formulário para editar</p></div>
         <div v-else class="fa-editor-content">
           <div class="fa-editor-head">
-            <h3>{{ formularioSelecionado.Nome }}</h3>
+            <div class="fa-titulo">
+              <h3>{{ formularioSelecionado.Nome }}</h3>
+              <span v-if="formularioSelecionado.Padrao" class="fa-uso">Usado nas telas de {{ rotuloEntidadeForm(formularioSelecionado.EntidadeAlvo).toLowerCase() }}</span>
+              <span v-else class="fa-uso fa-uso-nao">Não usado nas telas</span>
+            </div>
             <div class="fa-editor-actions">
+              <button v-if="!formularioSelecionado.Padrao" class="fa-btn-sec" :disabled="definindoPadrao" title="Passa a ser o formulário da tela de cadastro e de detalhes desta entidade" @click="usarNasTelas(formularioSelecionado)"><i class="mdi mdi-check-decagram-outline"></i> Usar nas telas</button>
               <button class="fa-btn-sec" @click="abrirNovaSecao"><i class="mdi mdi-card-plus-outline"></i> Nova seção</button>
               <button class="fa-btn-sec" @click="abrirNovoCampo(null)"><i class="mdi mdi-form-textbox"></i> Adicionar campo</button>
               <button class="fa-btn-del" @click="excluirFormulario(formularioSelecionado)"><i class="mdi mdi-delete-outline"></i></button>
@@ -311,7 +344,7 @@ onMounted(carregarFormularios)
         <div class="fa-modal-head"><h3>Novo Formulário</h3><button @click="modalNovoAberto = false"><i class="mdi mdi-close"></i></button></div>
         <div class="fa-modal-body">
           <div class="fa-field"><label>Nome</label><input v-model="novoForm.Nome" placeholder="Ex: Empresas, Empresas (mini), Pessoas..." /></div>
-          <div class="fa-field"><label>Entidade</label><select v-model="novoForm.EntidadeAlvo"><option value="Cliente">Cliente</option><option value="PessoaContato">Pessoa de Contato</option><option value="Produto">Produto</option><option value="Empresa">Empresa</option><option value="Usuario">Usuário</option><option value="Equipe">Equipe</option><option value="Atividade">Registro de Interação</option></select></div>
+          <div class="fa-field"><label>Entidade</label><select v-model="novoForm.EntidadeAlvo"><option v-for="e in ENTIDADES_FORM" :key="e.valor" :value="e.valor">{{ e.rotulo }}</option></select></div>
         </div>
         <div class="fa-modal-foot"><button class="fa-btn-save" :disabled="!novoForm.Nome.trim()" @click="salvarFormulario">Criar</button></div>
       </div>
@@ -388,7 +421,12 @@ onMounted(carregarFormularios)
 .fa-grupo-itens{padding:0 8px 8px}
 .fa-item{display:block;width:100%;text-align:left;padding:7px 16px;border:none;background:transparent;color:var(--text-secondary);font-size:13px;cursor:pointer;border-radius:6px;transition:all .1s}
 .fa-item:hover{background:var(--bg-elevated);color:var(--text-primary)}
-.fa-item.ativo{background:var(--accent);color:#000;font-weight:600}
+.fa-item.ativo{background:var(--accent);color:#fff;font-weight:600}
+.fa-em-uso{margin-left:6px;padding:1px 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:10px;font-weight:600}
+.fa-item.ativo .fa-em-uso{background:rgba(255,255,255,.25);color:#fff}
+.fa-titulo{display:flex;flex-direction:column;gap:2px}
+.fa-uso{font-size:12px;color:#157347}
+.fa-uso-nao{color:var(--text-muted)}
 .fa-vazio{display:block;padding:4px 16px;font-size:11px;color:var(--text-muted);font-style:italic}
 .fa-editor{flex:1;display:flex;flex-direction:column;overflow:hidden}
 .fa-placeholder{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--text-muted)}

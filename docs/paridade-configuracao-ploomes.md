@@ -55,9 +55,9 @@ Fonte: `templates-ptbr/app/Modules/FormConfig/FieldConfig/fieldConfig.directive.
 | # | Item | Situação | Prio | Tam |
 |---|---|---|---|---|
 | 2.1 | Criar campo por entidade, com tipo, título, valor padrão, ordem | ✅ | | |
-| 2.2 | Opções de lista; mínimo/máximo; tamanho | ✅ | | |
-| 2.3 | **Campo obrigatório aplicado ao salvar** (hoje só bloqueia limpar um valor) | 🟡 | P1 | M |
-| 2.4 | **Fórmulas executadas**: preenchimento, obrigatoriedade, edição (bloqueio) e visualização por fórmula | 🟡 (gravadas, nunca avaliadas) | P1 | G |
+| 2.2 | Opções de lista; mínimo/máximo; tamanho | ✅ (opções editáveis no cadastro do campo, com ordem) | | |
+| 2.3 | **Campo obrigatório aplicado ao salvar** (hoje só bloqueia limpar um valor) | 🟡 (personalizados exigidos na aba Dados e no servidor; nativos só na tela) | P1 | M |
+| 2.4 | **Fórmulas executadas**: preenchimento, obrigatoriedade, edição (bloqueio) e visualização por fórmula | ✅ (JavaScript isolado no servidor; cálculo gravado ao salvar; condicionais na aba Dados e na gravação dos personalizados) | P1 | G |
 | 2.5 | **Regras de campo** (`RegraCampo`: mostrar, esconder, obrigar, bloquear, definir valor) executadas | 🟡 (gravadas, nunca avaliadas) | P1 | M |
 | 2.6 | **Permissão por campo**: quem é afetado pela obrigatoriedade, quem pode editar, quem pode ver (usuários, equipes, perfis) | ❌ | P1 | M |
 | 2.7 | **Formulários renderizados nas telas** (seções, ordem, largura) para cliente, contato, negócio, produto | 🟡 (o editor existe; confirmar que as telas usam) | P1 | M |

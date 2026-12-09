@@ -41,6 +41,15 @@ public class CampoServico(AppDbContext db) : ICampoServico
         delta.Patch(entidade);
         // A chave identifica o campo nas fórmulas e nos valores gravados: não muda por PATCH.
         (entidade.Chave, entidade.EntidadeAlvo, entidade.Nativo) = (chave, entidadeAlvo, nativo);
+        entidade.Nome = (entidade.Nome ?? "").Trim();
+        if (entidade.Nome.Length == 0) throw new RegraNegocioException("Informe o nome do campo.");
+        if (entidade.Tipo != tipoAntes)
+        {
+            if (nativo) throw new RegraNegocioException("O tipo de um campo do sistema não pode ser alterado.");
+            // Os valores ficam na coluna do tipo antigo: trocar o tipo apagaria o que já foi preenchido.
+            if (await db.ValoresCampo.AnyAsync(v => v.CampoId == id && v.Ativo, ct) && string.IsNullOrWhiteSpace(entidade.Formula))
+                throw new RegraNegocioException("Este campo já tem valores preenchidos e não pode mudar de tipo. Crie um campo novo com o tipo desejado.");
+        }
         NormalizarFormulas(entidade);
         await db.SaveChangesAsync(ct);
         if (entidade.Formula != formulaAntes || (entidade.Formula is not null && entidade.Tipo != tipoAntes))
@@ -101,6 +110,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
     {
         var entidade = await db.Campos.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (entidade is null) return false;
+        if (entidade.Nativo) throw new RegraNegocioException("Campos do sistema não podem ser excluídos. Para escondê-lo, desligue \"Visível\".");
         entidade.Ativo = false;
         await db.SaveChangesAsync(ct);
         return true;
@@ -113,6 +123,11 @@ public class CampoServico(AppDbContext db) : ICampoServico
     {
         var entidade = new OpcaoCampo { EmpresaId = db.EmpresaIdAtual };
         delta.Patch(entidade);
+        entidade.Rotulo = (entidade.Rotulo ?? "").Trim();
+        if (entidade.Rotulo.Length == 0) throw new RegraNegocioException("Informe o nome da opção.");
+        if (string.IsNullOrWhiteSpace(entidade.Valor)) entidade.Valor = entidade.Rotulo;
+        if (!await db.Campos.AnyAsync(c => c.Id == entidade.CampoId && (c.Tipo == TipoCampo.Lista || c.Tipo == TipoCampo.MultiLista), ct))
+            throw new RegraNegocioException("Opções só existem em campos do tipo lista.");
         db.OpcoesCampo.Add(entidade);
         await db.SaveChangesAsync(ct);
         return entidade;
@@ -122,8 +137,15 @@ public class CampoServico(AppDbContext db) : ICampoServico
     {
         var entidade = await db.OpcoesCampo.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (entidade is null) return null;
+        var (rotuloAntes, campoId) = (entidade.Rotulo, entidade.CampoId);
         delta.Patch(entidade);
+        entidade.CampoId = campoId;
+        entidade.Rotulo = (entidade.Rotulo ?? "").Trim();
+        if (entidade.Rotulo.Length == 0) throw new RegraNegocioException("Informe o nome da opção.");
         await db.SaveChangesAsync(ct);
+        // Os valores guardam o nome da opção (usado em fórmulas e exportações): acompanha a renomeação.
+        if (entidade.Rotulo != rotuloAntes)
+            await db.ValoresCampo.Where(v => v.OpcaoValorId == id).ExecuteUpdateAsync(s => s.SetProperty(v => v.OpcaoValorNome, entidade.Rotulo), ct);
         return entidade;
     }
 

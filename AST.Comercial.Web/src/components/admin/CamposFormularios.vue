@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
-import { odataGet, odataPost, odataPatch, odataDelete, odataGetOne } from '@/services/api'
+import { odataGet, odataPost, odataPatch, odataDelete, odataGetOne, odataRequest } from '@/services/api'
 import TabelaEntidade, { type ColunaConfig, type CampoEstaticoConfig } from '@/components/shared/TabelaEntidade.vue'
 import EditorFormula from '@/components/shared/EditorFormula.vue'
 import BlocoFormula from '@/components/admin/BlocoFormula.vue'
@@ -37,18 +37,22 @@ const tiposCampo = [
   { valor: 'Html', label: 'HTML / Editor rico', icone: 'mdi-code-tags' },
 ]
 
-const entidades = ['Cliente', 'Negocio', 'Atividade', 'Produto', 'Proposta', 'PessoaContato', 'Usuario', 'Equipe', 'Empresa', 'Departamento', 'Cargo']
+// Só as entidades em que um campo personalizado aparece e é preenchido nas telas (ValorCampoRegistroServico).
+const entidades = ['Negocio', 'Cliente', 'PessoaContato', 'Atividade', 'Produto', 'Proposta']
+const NOMES_ENTIDADE: Record<string, string> = {
+  Negocio: 'Negócios', Cliente: 'Clientes', PessoaContato: 'Contatos', Atividade: 'Atividades', Produto: 'Produtos', Proposta: 'Propostas',
+}
+const nomeEntidade = (e: string | null) => (e ? NOMES_ENTIDADE[e] ?? e : '')
 
 const entidadeSelecionada = ref<string | null>(null)
 const contagens = ref<Record<string, number>>({})
 
 const colunasTabela: ColunaConfig[] = [
   { campo: 'Nome', label: 'Nome' },
-  { campo: 'Chave', label: 'Chave' },
-  { campo: 'Tipo', label: 'Tipo', tipo: 'badge' },
-  { campo: 'Obrigatorio', label: 'Obrig.' },
-  { campo: 'Ativo', label: 'Status', tipo: 'status' },
-  { campo: 'CriadoEm', label: 'Criado em', tipo: 'data' },
+  { campo: 'Tipo', label: 'Tipo', tipo: 'enum', mapa: Object.fromEntries(tiposCampo.map((t) => [t.valor, { rotulo: t.label, tom: 'neutro' as const }])) },
+  { campo: 'Nativo', label: 'Origem', tipo: 'enum', mapa: { true: { rotulo: 'Sistema', tom: 'neutro' }, false: { rotulo: 'Personalizado', tom: 'info' } } },
+  { campo: 'Obrigatorio', label: 'Obrigatório', tipo: 'enum', mapa: { true: { rotulo: 'Sim', tom: 'aviso' }, false: { rotulo: 'Não', tom: 'neutro' } } },
+  { campo: 'Visivel', label: 'Visível', tipo: 'enum', mapa: { true: { rotulo: 'Sim', tom: 'sucesso' }, false: { rotulo: 'Oculto', tom: 'neutro' } } },
 ]
 
 const camposEstaticosTabela: CampoEstaticoConfig[] = [
@@ -70,6 +74,50 @@ const formulaEditando = ref<string | null>(null)
 const toast = useToast()
 const salvandoCampo = ref(false)
 const erroCampo = ref('')
+
+// ---- opções do campo Lista (gravadas junto com o campo; no campo novo, depois de criado)
+interface OpcaoEdicao { Id?: number; Rotulo: string; original?: string; ordemOriginal?: number; removida?: boolean }
+const opcoes = ref<OpcaoEdicao[]>([])
+const novaOpcao = ref('')
+const opcoesVisiveis = computed(() => opcoes.value.filter((o) => !o.removida))
+async function carregarOpcoes(campoId: number) {
+  try {
+    // Pelo próprio campo ($expand): a rota Campos@Opcoes não é entity set e o $filter do OData falha nela.
+    // Coleção filtrada (o GET de um registro só não aplica $expand).
+    const r = await odataRequest<{ value: { Opcoes?: { Id: number; Rotulo: string; Ordem: number }[] }[] }>('GET',
+      `Campos?$filter=Id eq ${campoId}&$select=Id&$expand=Opcoes($select=Id,Rotulo,Ordem;$orderby=Ordem,Id)`)
+    opcoes.value = (r.value[0]?.Opcoes ?? []).map((o, i) => ({ Id: o.Id, Rotulo: o.Rotulo, original: o.Rotulo, ordemOriginal: o.Ordem ?? i }))
+  } catch { opcoes.value = [] }
+}
+function adicionarOpcao() {
+  const rotulo = novaOpcao.value.trim()
+  if (!rotulo) return
+  if (opcoesVisiveis.value.some((o) => o.Rotulo.trim().toLowerCase() === rotulo.toLowerCase())) { toast.warning('Essa opção já existe.'); return }
+  opcoes.value.push({ Rotulo: rotulo })
+  novaOpcao.value = ''
+}
+function moverOpcao(o: OpcaoEdicao, delta: number) {
+  const lista = opcoesVisiveis.value
+  const i = lista.indexOf(o), j = i + delta
+  if (j < 0 || j >= lista.length) return
+  const a = opcoes.value.indexOf(lista[i]!), b = opcoes.value.indexOf(lista[j]!)
+  ;[opcoes.value[a], opcoes.value[b]] = [opcoes.value[b]!, opcoes.value[a]!]
+}
+function removerOpcao(o: OpcaoEdicao) {
+  if (o.Id) o.removida = true
+  else opcoes.value.splice(opcoes.value.indexOf(o), 1)
+}
+async function sincronizarOpcoes(campoId: number) {
+  let ordem = 0
+  for (const o of opcoes.value) {
+    if (o.removida) { if (o.Id) await odataDelete('Campos@Opcoes', o.Id); continue }
+    const rotulo = o.Rotulo.trim()
+    if (!rotulo) continue
+    if (!o.Id) await odataPost('Campos@Opcoes', { CampoId: campoId, Rotulo: rotulo, Valor: rotulo, Ordem: ordem } as any)
+    else if (rotulo !== o.original || ordem !== o.ordemOriginal) await odataPatch('Campos@Opcoes', o.Id, { Rotulo: rotulo, Ordem: ordem } as any)
+    ordem++
+  }
+}
 /** Cálculo automático: só campos personalizados e tipos que a fórmula consegue preencher. */
 const aceitaCalculo = computed(() => !ehNativo.value && !['Lista', 'Imagem'].includes(form.value.TipoCampo))
 const calculado = computed(() => aceitaCalculo.value && !!form.value.Formula?.trim())
@@ -130,6 +178,8 @@ function abrirNovo() {
   form.value = { Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, PermiteMultiplosValores: false, TamanhoMinimo: null, TamanhoMaximo: null, ValorMinimo: null, ValorMaximo: null, Mascara: '', Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '' }
   secoes.value = { basicas: true, avancadas: false, obrigatoriedade: false, edicao: false, visualizacao: false }
   erroCampo.value = ''
+  opcoes.value = []
+  novaOpcao.value = ''
   modalAberto.value = true
 }
 
@@ -140,6 +190,9 @@ function abrirEditar(campo: Campo) {
   const f = form.value
   secoes.value = { basicas: true, avancadas: !!f.Formula, obrigatoriedade: !!f.FormulaObrigatoriedade, edicao: !!f.FormulaSomenteLeitura, visualizacao: !!f.FormulaVisibilidade }
   erroCampo.value = ''
+  opcoes.value = []
+  novaOpcao.value = ''
+  if (campo.Tipo === 'Lista') void carregarOpcoes(campo.Id)
   modalAberto.value = true
 }
 
@@ -165,11 +218,25 @@ async function salvar() {
   payload.FormulaVisibilidade = form.value.FormulaVisibilidade || null
   payload.FormulaObrigatoriedade = form.value.FormulaObrigatoriedade || null
   payload.FormulaSomenteLeitura = form.value.FormulaSomenteLeitura || null
+  if (form.value.TipoCampo === 'Lista' && !opcoesVisiveis.value.some((o) => o.Rotulo.trim())) {
+    erroCampo.value = 'Cadastre ao menos uma opção para a lista.'
+    secoes.value.basicas = true
+    return
+  }
+  if (modoEdicao.value && campoEditando.value && campoEditando.value.Tipo !== form.value.TipoCampo
+      && !confirm('Mudar o tipo do campo? Se ele já tiver valores preenchidos, o sistema vai recusar a mudança.')) return
   salvandoCampo.value = true
   erroCampo.value = ''
   try {
-    if (modoEdicao.value && campoEditando.value) await odataPatch('Campos', campoEditando.value.Id, payload)
-    else await odataPost('Campos', payload)
+    let campoId: number
+    if (modoEdicao.value && campoEditando.value) { await odataPatch('Campos', campoEditando.value.Id, payload); campoId = campoEditando.value.Id }
+    else {
+      const criado = await odataPost<Campo>('Campos', payload)
+      campoId = criado.Id
+      // Se algo falhar depois (opções), o próximo "Salvar" edita este campo em vez de criar outro.
+      modoEdicao.value = true; campoEditando.value = criado
+    }
+    if (form.value.TipoCampo === 'Lista') await sincronizarOpcoes(campoId)
     toast.success(payload.Formula ? 'Campo salvo. Os valores calculados dos registros foram atualizados.' : 'Campo salvo.')
     modalAberto.value = false; tabelaCamposRef.value?.carregar()
   } catch (e) {
@@ -180,9 +247,14 @@ async function salvar() {
 }
 
 async function excluirCampo() {
-  if (!campoEditando.value || !confirm('Deseja realmente excluir este campo?')) return
-  await odataDelete('Campos', campoEditando.value.Id)
-  modalAberto.value = false; tabelaCamposRef.value?.carregar()
+  if (!campoEditando.value || !confirm(`Excluir o campo "${campoEditando.value.Nome}"? Ele some das telas; os valores já preenchidos deixam de aparecer.`)) return
+  try {
+    await odataDelete('Campos', campoEditando.value.Id)
+    toast.success('Campo excluído.')
+    modalAberto.value = false; tabelaCamposRef.value?.carregar(); void carregarContagens()
+  } catch (e) {
+    erroCampo.value = e instanceof Error ? e.message : 'Não foi possível excluir o campo.'
+  }
 }
 
 onMounted(carregarContagens)
@@ -206,7 +278,7 @@ onMounted(carregarContagens)
       <div class="cf-cards-grid">
         <button v-for="e in entidades" :key="e" class="cf-card" @click="selecionarEntidade(e)">
           <i class="mdi" :class="iconeEntidade(e)"></i>
-          <span class="cf-card-nome">{{ e }}</span>
+          <span class="cf-card-nome">{{ nomeEntidade(e) }}</span>
           <span class="cf-card-count">{{ contarCampos(e) }} campos</span>
         </button>
       </div>
@@ -218,14 +290,14 @@ onMounted(carregarContagens)
         <button class="cf-btn-voltar" @click="entidadeSelecionada = null">
           <i class="mdi mdi-arrow-left"></i>
         </button>
-        <h3>{{ entidadeSelecionada }}</h3>
+        <h3>Campos de {{ nomeEntidade(entidadeSelecionada).toLowerCase() }}</h3>
       </div>
       <TabelaEntidade
         ref="tabelaCamposRef"
         :key="entidadeSelecionada"
         entidade="Campo"
         endpoint="Campos"
-        :titulo="entidadeSelecionada || 'Campo'"
+        :titulo="nomeEntidade(entidadeSelecionada) || 'Campo'"
         :colunas="colunasTabela"
         :campos-busca="['Nome', 'Chave']"
         placeholder-busca="Buscar campo..."
@@ -246,13 +318,30 @@ onMounted(carregarContagens)
         <div class="cf-modal-body">
           <div class="cf-tipos">
             <p class="cf-tipos-title">Tipo do campo</p>
-            <button v-for="t in tiposCampo" :key="t.valor" class="cf-tipo" :class="{ active: form.TipoCampo === t.valor }" @click="form.TipoCampo = t.valor"><i class="mdi" :class="t.icone"></i><span>{{ t.label }}</span></button>
+            <p v-if="ehNativo" class="cf-nativo"><i class="mdi mdi-lock-outline"></i> Campo do sistema: o tipo não muda. Dá para renomear, ajustar as regras e ocultar.</p>
+            <button v-for="t in tiposCampo" :key="t.valor" class="cf-tipo" :class="{ active: form.TipoCampo === t.valor }" :disabled="ehNativo && form.TipoCampo !== t.valor" @click="form.TipoCampo = t.valor"><i class="mdi" :class="t.icone"></i><span>{{ t.label }}</span></button>
           </div>
           <div class="cf-config">
             <button class="cf-sec-head cf-sec-blue" @click="secoes.basicas = !secoes.basicas"><span>Configurações básicas</span><i class="mdi" :class="secoes.basicas ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
             <div v-if="secoes.basicas" class="cf-sec-body">
               <div class="cf-field"><div class="cf-field-top"><label>Título do campo</label><span>{{ tituloContador }}</span></div><input v-model="form.Nome" maxlength="80" placeholder="Nome do campo" /></div>
               <div class="cf-field"><div class="cf-field-top"><label>Texto informativo do campo</label><span>{{ descContador }}</span></div><textarea v-model="form.Descricao" maxlength="250" rows="3" placeholder="Escreva um texto informativo para os usuários..."></textarea></div>
+              <div v-if="form.TipoCampo === 'Lista'" class="cf-field">
+                <div class="cf-field-top"><label>Opções da lista</label><span>{{ opcoesVisiveis.length }}</span></div>
+                <ul v-if="opcoesVisiveis.length" class="cf-opcoes">
+                  <li v-for="(o, i) in opcoesVisiveis" :key="o.Id ?? `nova-${i}`">
+                    <input v-model="o.Rotulo" maxlength="120" :aria-label="`Opção ${i + 1}`" />
+                    <button type="button" class="cf-op-btn" title="Subir" :disabled="i === 0" @click="moverOpcao(o, -1)"><i class="mdi mdi-arrow-up"></i></button>
+                    <button type="button" class="cf-op-btn" title="Descer" :disabled="i === opcoesVisiveis.length - 1" @click="moverOpcao(o, 1)"><i class="mdi mdi-arrow-down"></i></button>
+                    <button type="button" class="cf-op-btn perigo" title="Remover opção" @click="removerOpcao(o)"><i class="mdi mdi-close"></i></button>
+                  </li>
+                </ul>
+                <div class="cf-op-nova">
+                  <input v-model="novaOpcao" maxlength="120" placeholder="Nova opção (Enter para adicionar)" @keydown.enter.prevent="adicionarOpcao" />
+                  <button type="button" class="cf-btn-formula" :disabled="!novaOpcao.trim()" @click="adicionarOpcao"><i class="mdi mdi-plus"></i> Adicionar</button>
+                </div>
+                <small class="cf-field-desc">Renomear uma opção atualiza os registros que já a usam. Remover tira a opção da lista para novos preenchimentos.</small>
+              </div>
               <div v-if="form.TipoCampo === 'Lista'" class="cf-toggle"><div><span class="cf-tl">Permite múltipla seleção</span><span class="cf-td">Permite selecionar mais de uma opção ao mesmo tempo</span></div><label class="cf-sw"><input type="checkbox" v-model="form.PermiteMultiplosValores" /><span></span></label></div>
             </div>
             <button class="cf-sec-head cf-sec-cyan" @click="secoes.avancadas = !secoes.avancadas"><span>Configurações avançadas</span><i class="mdi" :class="secoes.avancadas ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
@@ -283,7 +372,7 @@ onMounted(carregarContagens)
           </div>
         </div>
         <div class="cf-modal-foot">
-          <button v-if="modoEdicao" class="cf-btn-del" @click="excluirCampo"><i class="mdi mdi-delete-outline"></i></button>
+          <button v-if="modoEdicao && !ehNativo" class="cf-btn-del" title="Excluir campo" aria-label="Excluir campo" @click="excluirCampo"><i class="mdi mdi-delete-outline"></i></button>
           <div style="flex:1"></div>
           <span v-if="erroCampo" class="cf-erro" role="alert">{{ erroCampo }}</span>
           <button class="cf-btn-save" :disabled="!form.Nome.trim() || salvandoCampo" @click="salvar">{{ salvandoCampo ? 'Salvando…' : 'Salvar' }}</button>
@@ -370,6 +459,19 @@ onMounted(carregarContagens)
 .cf-btn-formula:hover{background:var(--bg-elevated);color:var(--accent);border-color:var(--accent)}
 .cf-btn-formula .mdi{color:var(--accent)}
 .cf-formula{display:flex;flex-direction:column;gap:8px}
+.cf-opcoes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.cf-opcoes li{display:flex;align-items:center;gap:4px}
+.cf-opcoes input,.cf-op-nova input{flex:1;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-surface);color:var(--text-primary);font-size:13px;font-family:inherit;outline:none}
+.cf-opcoes input:focus,.cf-op-nova input:focus{border-color:var(--accent)}
+.cf-op-btn{width:30px;height:30px;border:1px solid var(--border);border-radius:6px;background:var(--bg-surface);color:var(--text-muted);cursor:pointer}
+.cf-op-btn:hover:not(:disabled){color:var(--accent);border-color:var(--accent)}
+.cf-op-btn:disabled{opacity:.35;cursor:not-allowed}
+.cf-op-btn.perigo:hover{color:var(--danger,#dc2626);border-color:var(--danger,#dc2626)}
+.cf-op-nova{display:flex;gap:8px;margin-top:6px}
+.cf-op-nova .cf-btn-formula{width:auto}
+.cf-nativo{margin:0 4px 8px;padding:8px 10px;border-radius:8px;background:var(--bg-secondary);color:var(--text-secondary);font-size:12px;line-height:1.4}
+.cf-tipo:disabled{opacity:.4;cursor:not-allowed}
+.cf-tipo:disabled:hover{background:transparent;color:var(--text-secondary)}
 .cf-formula-codigo{margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-secondary);color:var(--text-primary);font-family:Consolas,'Courier New',monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:140px;overflow:auto}
 .cf-formula-acoes{display:flex;align-items:center;gap:10px}
 .cf-formula-acoes .cf-btn-formula{width:auto}

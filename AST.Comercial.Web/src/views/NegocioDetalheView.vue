@@ -20,6 +20,7 @@ import DetalheEstado from '@/components/detalhe/DetalheEstado.vue'
 import ProdutosNegocio from '@/components/negocio/ProdutosNegocio.vue'
 import ChecklistNegocio from '@/components/negocio/ChecklistNegocio.vue'
 import { usePermissoes } from '@/composables/usePermissoes'
+import ColaboradoresRegistro from '@/components/detalhe/ColaboradoresRegistro.vue'
 
 const route = useRoute()
 const toast = useToast()
@@ -260,6 +261,10 @@ onMounted(iniciar)
             <div v-if="tipoStatus === 'perdido' && campo(negocio, 'MotivoPerda')"><dt>Motivo da perda</dt><dd>{{ campo(campo(negocio, 'MotivoPerda'), 'Nome') }}</dd></div>
           </dl>
 
+          <div class="nd-colab">
+            <ColaboradoresRegistro entidade="negocios" :registro-id="id" :pode-editar="!fechado && pode('Negocio', 'editar')" :responsavel-id="responsavelId ?? null" />
+          </div>
+
           <ol v-if="etapas.length" class="nd-stepper" aria-label="Etapas do funil">
             <li v-for="(e, i) in etapas" :key="e.id" :class="estadoEtapa(i)">
               <button
@@ -306,6 +311,7 @@ onMounted(iniciar)
 
 <style scoped>
 .nd { max-width: 1100px; margin: 0 auto; }
+.nd-colab { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .nd-trilha { margin-bottom: 10px; font-size: 13px; }
 .nd-trilha a, .nd-voltar { color: var(--text-secondary); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 .nd-trilha a:hover, .nd-voltar:hover { color: var(--accent); }

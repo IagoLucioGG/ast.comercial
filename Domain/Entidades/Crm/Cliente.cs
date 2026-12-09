@@ -41,4 +41,7 @@ public class Cliente : EntidadeBase
     public ICollection<Negocio> Negocios { get; set; } = [];
     public ICollection<Atividade> Atividades { get; set; } = [];
     public ICollection<ValorCampo> OutrasPropriedades { get; set; } = [];
+
+    /// <summary>Colaboradores (fora do OData; gerenciados em api/clientes/{id}/colaboradores).</summary>
+    public ICollection<ColaboradorCliente> Colaboradores { get; set; } = [];
 }

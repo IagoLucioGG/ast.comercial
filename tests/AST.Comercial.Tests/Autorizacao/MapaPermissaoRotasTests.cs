@@ -168,4 +168,18 @@ public class MapaPermissaoRotasTests
         Assert.Equal(AcaoPermissao.Ver, Resolver("POST", "/api/relatorios/consulta").Acao);
         Assert.Equal(AcaoPermissao.Criar, Resolver("POST", "/api/importacoes/executar").Acao);
     }
+
+    [Theory]
+    [InlineData("GET", "/api/negocios/5/colaboradores", AcaoPermissao.Ver, CatalogoEntidades.Negocio)]
+    [InlineData("PUT", "/api/negocios/5/colaboradores", AcaoPermissao.Editar, CatalogoEntidades.Negocio)]
+    [InlineData("GET", "/api/clientes/5/colaboradores", AcaoPermissao.Ver, CatalogoEntidades.Cliente)]
+    [InlineData("PUT", "/api/clientes/5/colaboradores", AcaoPermissao.Editar, CatalogoEntidades.Cliente)]
+    public void Colaboradores_exigem_ver_ou_editar_o_registro(string metodo, string caminho, AcaoPermissao acao, string entidade)
+    {
+        var regra = Resolver(metodo, caminho);
+
+        Assert.Equal(TipoRegra.Entidade, regra.Tipo);
+        Assert.Equal(acao, regra.Acao);
+        Assert.Equal(entidade, regra.Entidade);
+    }
 }

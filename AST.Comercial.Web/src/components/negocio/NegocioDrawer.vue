@@ -9,6 +9,7 @@ import { corEtiqueta, type EtiquetaResumo, type IndicadorNegocio } from '@/compo
 import { useAst } from '@/composables/useAst'
 import { usePermissoes } from '@/composables/usePermissoes'
 import { useToast } from '@/composables/useToast'
+import ColaboradoresRegistro from '@/components/detalhe/ColaboradoresRegistro.vue'
 
 const props = defineProps<{ negocioId: number | null; indicador?: IndicadorNegocio | null }>()
 const emit = defineEmits<{ fechar: []; ganhar: [id: number]; perder: [id: number]; etiquetas: [id: number] }>()
@@ -172,6 +173,11 @@ function abrirCompleto() {
             <button type="button" class="nd-btn nd-pri" @click="salvarEtiquetas">Salvar</button>
           </div>
         </div>
+      </section>
+
+      <section class="nd-card">
+        <ColaboradoresRegistro entidade="negocios" :registro-id="negocioId" :pode-editar="!fechado && pode('Negocio', 'editar')"
+          :responsavel-id="(campo('ResponsavelId') as number | null) ?? null" />
       </section>
 
       <section class="nd-card">

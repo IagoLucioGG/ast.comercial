@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
-import { odataRequest, montarQuery } from '@/services/api'
+import { odataRequest, odataTodos, montarQuery } from '@/services/api'
 import { useEntidadeDetalhe, campo, lista, inicialDe, type Registro } from '@/composables/useEntidadeDetalhe'
 import UiTabs, { type AbaConfig } from '@/components/ui/UiTabs.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -12,6 +12,10 @@ import PropostasEntidade from '@/components/detalhe/PropostasEntidade.vue'
 import AtividadesEntidade from '@/components/detalhe/AtividadesEntidade.vue'
 import TimelineEntidade from '@/components/detalhe/TimelineEntidade.vue'
 import DetalheEstado from '@/components/detalhe/DetalheEstado.vue'
+import ColaboradoresRegistro from '@/components/detalhe/ColaboradoresRegistro.vue'
+import { usePermissoes } from '@/composables/usePermissoes'
+
+const { pode } = usePermissoes()
 
 const route = useRoute()
 const id = computed(() => Number(route.params.id))
@@ -45,6 +49,7 @@ const camposPadrao = computed<CampoDef[]>(() => [
   { nome: 'OrigemId', rotulo: 'Origem', tipo: 'select', opcoes: opcoes.value.origem ?? [] },
   { nome: 'RamoAtividadeId', rotulo: 'Ramo de atividade', tipo: 'select', opcoes: opcoes.value.ramo ?? [] },
   { nome: 'PorteEmpresaId', rotulo: 'Porte', tipo: 'select', opcoes: opcoes.value.porte ?? [] },
+  { nome: 'ResponsavelId', rotulo: 'Responsável', tipo: 'select', opcoes: opcoes.value.responsavel ?? [] },
   { nome: 'Cep', rotulo: 'CEP', tipo: 'texto' },
   { nome: 'Endereco', rotulo: 'Endereço', tipo: 'texto' },
   { nome: 'Cidade', rotulo: 'Cidade', tipo: 'texto' },
@@ -54,7 +59,10 @@ const camposPadrao = computed<CampoDef[]>(() => [
 
 const nomesTimeline = computed(() => {
   const mapa = (k: string) => Object.fromEntries((opcoes.value[k] ?? []).map((o) => [o.id, o.nome]))
-  return { StatusClienteId: mapa('status'), OrigemId: mapa('origem'), RamoAtividadeId: mapa('ramo'), PorteEmpresaId: mapa('porte') }
+  return {
+    StatusClienteId: mapa('status'), OrigemId: mapa('origem'), RamoAtividadeId: mapa('ramo'), PorteEmpresaId: mapa('porte'),
+    ResponsavelId: mapa('responsavel'),
+  }
 })
 
 const corStatus = computed(() => campo<string>(campo(cliente.value, 'StatusCliente'), 'Cor') ?? null)
@@ -65,7 +73,11 @@ async function carregarAuxiliares() {
     ['status', 'Clientes@StatusClientes'], ['origem', 'Clientes@Origens'],
     ['ramo', 'Clientes@RamosAtividade'], ['porte', 'Clientes@Portes'],
   ]
-  const resultados = await Promise.allSettled(rotas.map(([, rota]) => odataRequest<unknown>('GET', rota)))
+  const [resultados, usuarios] = await Promise.all([
+    Promise.allSettled(rotas.map(([, rota]) => odataRequest<unknown>('GET', rota))),
+    // Responsáveis possíveis: usuários com login (paginado; a API limita $top a 100).
+    odataTodos<Registro>(`Usuarios${montarQuery({ $select: 'Id,Nome', $filter: "Tipo eq 'Normal'", $orderby: 'Nome asc' })}`).catch(() => []),
+  ])
   const novo: Record<string, { id: number; nome: string }[]> = {}
   resultados.forEach((r, i) => {
     const chave = rotas[i]![0]
@@ -73,6 +85,7 @@ async function carregarAuxiliares() {
       ? lista<Registro>(r.value).filter((x) => campo(x, 'Ativo') !== false).map((x) => ({ id: Number(campo(x, 'Id')), nome: String(campo(x, 'Nome')) }))
       : []
   })
+  novo.responsavel = usuarios.map((u) => ({ id: Number(campo(u, 'Id')), nome: String(campo(u, 'Nome')) }))
   opcoes.value = novo
 }
 
@@ -144,6 +157,10 @@ onMounted(iniciar)
                 <i class="mdi mdi-account-outline"></i> {{ campo(p, 'Nome') }}<small v-if="campo(p, 'Cargo')"> · {{ campo(p, 'Cargo') }}</small>
               </button>
             </div>
+            <div class="cd-colab">
+              <ColaboradoresRegistro entidade="clientes" :registro-id="id" :pode-editar="!inativo && pode('Cliente', 'editar')"
+                :responsavel-id="campo<number>(cliente, 'ResponsavelId') ?? null" />
+            </div>
           </div>
         </header>
 
@@ -165,6 +182,7 @@ onMounted(iniciar)
 
 <style scoped>
 .cd { max-width: 1100px; margin: 0 auto; }
+.cd-colab { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .cd-trilha { margin-bottom: 10px; font-size: 13px; }
 .cd-trilha a, .cd-voltar { color: var(--text-secondary); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 .cd-trilha a:hover, .cd-voltar:hover { color: var(--accent); }

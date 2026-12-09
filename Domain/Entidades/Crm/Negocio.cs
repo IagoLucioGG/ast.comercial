@@ -36,4 +36,7 @@ public class Negocio : EntidadeBase
     public ICollection<ValorCampo> OutrasPropriedades { get; set; } = [];
     public ICollection<ItemNegocio> Itens { get; set; } = [];
     public ICollection<RespostaChecklistNegocio> RespostasChecklist { get; set; } = [];
+
+    /// <summary>Colaboradores (fora do OData; gerenciados em api/negocios/{id}/colaboradores).</summary>
+    public ICollection<ColaboradorNegocio> Colaboradores { get; set; } = [];
 }

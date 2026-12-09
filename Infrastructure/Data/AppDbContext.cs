@@ -77,6 +77,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     }
 
     public DbSet<Cliente> Clientes => Set<Cliente>();
+    public DbSet<ColaboradorNegocio> ColaboradoresNegocio => Set<ColaboradorNegocio>();
+    public DbSet<ColaboradorCliente> ColaboradoresCliente => Set<ColaboradorCliente>();
     public DbSet<PessoaContato> PessoasContato => Set<PessoaContato>();
     public DbSet<Negocio> Negocios => Set<Negocio>();
     public DbSet<Funil> Funis => Set<Funil>();
@@ -213,19 +215,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 var filtroCompleto = System.Linq.Expressions.Expression.AndAlso(filtroEmpresa, filtroAtivo);
 
                 // Visibilidade por dono (escopo Próprios/Equipe) para as entidades que têm ResponsavelId.
+                // Negócios, clientes e contatos (pelo cliente) também alcançam quem é colaborador.
                 if (entityType.ClrType == typeof(Negocio))
-                    filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirNegocios), nameof(ResponsaveisVisiveisNegocios));
+                    filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirNegocios), nameof(ResponsaveisVisiveisNegocios),
+                        caminhoColaboradores: [nameof(Negocio.Colaboradores)]);
                 else if (entityType.ClrType == typeof(Atividade))
                     filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirAtividades), nameof(ResponsaveisVisiveisAtividades));
                 else if (entityType.ClrType == typeof(Cliente))
                     filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirClientes), nameof(ResponsaveisVisiveisClientes),
-                        semDonoVisivel: true);
+                        semDonoVisivel: true, caminhoColaboradores: [nameof(Cliente.Colaboradores)]);
                 else if (entityType.ClrType == typeof(Proposta))
                     filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirPropostas), nameof(ResponsaveisVisiveisPropostas),
                         semDonoVisivel: true);
                 else if (entityType.ClrType == typeof(PessoaContato))
                     filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirContatos), nameof(ResponsaveisVisiveisContatos),
-                        semDonoVisivel: true, caminhoDono: [nameof(PessoaContato.Cliente), nameof(Cliente.ResponsavelId)]);
+                        semDonoVisivel: true, caminhoDono: [nameof(PessoaContato.Cliente), nameof(Cliente.ResponsavelId)],
+                        caminhoColaboradores: [nameof(PessoaContato.Cliente), nameof(Cliente.Colaboradores)]);
 
                 var lambda = System.Linq.Expressions.Expression.Lambda(filtroCompleto, parameter);
                 entityType.SetQueryFilter(lambda);
@@ -239,7 +244,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     /// </summary>
     private System.Linq.Expressions.BinaryExpression AdicionarVisibilidade(
         System.Linq.Expressions.Expression filtroBase, System.Linq.Expressions.ParameterExpression e,
-        string propRestringir, string propLista, bool semDonoVisivel = false, string[]? caminhoDono = null)
+        string propRestringir, string propLista, bool semDonoVisivel = false, string[]? caminhoDono = null,
+        string[]? caminhoColaboradores = null)
     {
         var ctx = System.Linq.Expressions.Expression.Constant(this);
         var restringir = System.Linq.Expressions.Expression.Property(ctx, propRestringir);
@@ -249,6 +255,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             responsavel = System.Linq.Expressions.Expression.Property(responsavel, parte);
         System.Linq.Expressions.Expression alcancado = System.Linq.Expressions.Expression.Call(
             typeof(Enumerable), nameof(Enumerable.Contains), [typeof(long?)], lista, responsavel);
+
+        // OR colaboradores.Any(c => lista.Contains((long?)c.UsuarioId))
+        if (caminhoColaboradores is not null)
+        {
+            System.Linq.Expressions.Expression colecao = e;
+            foreach (var parte in caminhoColaboradores)
+                colecao = System.Linq.Expressions.Expression.Property(colecao, parte);
+            var tipoItem = colecao.Type.GetGenericArguments()[0];
+            var c = System.Linq.Expressions.Expression.Parameter(tipoItem, "c");
+            var usuario = System.Linq.Expressions.Expression.Convert(System.Linq.Expressions.Expression.Property(c, "UsuarioId"), typeof(long?));
+            var contem = System.Linq.Expressions.Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [typeof(long?)], lista, usuario);
+            var algum = System.Linq.Expressions.Expression.Call(typeof(Enumerable), nameof(Enumerable.Any), [tipoItem], colecao,
+                System.Linq.Expressions.Expression.Lambda(contem, c));
+            alcancado = System.Linq.Expressions.Expression.OrElse(alcancado, algum);
+        }
+
         if (semDonoVisivel)
             alcancado = System.Linq.Expressions.Expression.OrElse(
                 System.Linq.Expressions.Expression.Equal(responsavel, System.Linq.Expressions.Expression.Constant(null, typeof(long?))),
@@ -297,13 +319,37 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 semDonoLiberado = entry.Entity is Cliente or Proposta;
             }
 
-            if (dono is null ? semDonoLiberado : ResponsaveisPara(escopo).Contains(dono)) continue;
+            var usuariosNoAlcance = ResponsaveisPara(escopo);
+            if (dono is null ? semDonoLiberado : usuariosNoAlcance.Contains(dono)) continue;
+            if (await EhColaboradorNoAlcanceAsync(entry, usuariosNoAlcance, ct)) continue;
 
             var rotulo = Domain.Autorizacao.CatalogoEntidades.Todas.FirstOrDefault(x => x.Chave == chave)?.Rotulo.ToLowerInvariant() ?? "registros";
-            var alcance = escopo == EscopoVisibilidade.Equipe ? "seus ou da sua equipe" : "sob sua responsabilidade";
+            var comColaboracao = entry.Entity is Negocio or Cliente or PessoaContato;
+            var alcance = escopo == EscopoVisibilidade.Equipe ? "seus ou da sua equipe"
+                : comColaboracao ? "sob sua responsabilidade ou colaboração" : "sob sua responsabilidade";
             throw new Application.AcessoNegadoException(
                 $"Seu perfil só pode {(exclusao ? "excluir" : "editar")} {rotulo} {alcance}.");
         }
+    }
+
+    /// <summary>
+    /// Negócio, cliente ou contato (pelo cliente) em que algum colaborador está no alcance do escopo.
+    /// Vale a colaboração já gravada, não a que está sendo alterada nesta mesma gravação.
+    /// </summary>
+    private async Task<bool> EhColaboradorNoAlcanceAsync(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<EntidadeBase> entry, long?[] alcance, CancellationToken ct)
+    {
+        var usuarios = alcance.Where(u => u.HasValue).Select(u => u!.Value).ToArray();
+        if (usuarios.Length == 0) return false;
+        return entry.Entity switch
+        {
+            Negocio n => await ColaboradoresNegocio.AnyAsync(c => c.NegocioId == n.Id && usuarios.Contains(c.UsuarioId), ct),
+            Cliente cl => await ColaboradoresCliente.AnyAsync(c => c.ClienteId == cl.Id && usuarios.Contains(c.UsuarioId), ct),
+            PessoaContato => await ColaboradorDoClienteAsync((long)entry.Property(nameof(PessoaContato.ClienteId)).OriginalValue!),
+            _ => false,
+        };
+
+        Task<bool> ColaboradorDoClienteAsync(long clienteId)
+            => ColaboradoresCliente.AnyAsync(c => c.ClienteId == clienteId && usuarios.Contains(c.UsuarioId), ct);
     }
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

@@ -87,6 +87,7 @@ builder.Services.AddScoped<AST.Comercial.Infrastructure.Integracoes.ExecutorFlux
 builder.Services.AddScoped<IEtiquetaServico, EtiquetaServico>();
 builder.Services.AddScoped<IMetaServico, MetaServico>();
 builder.Services.AddScoped<IIndicadoresNegocioServico, IndicadoresNegocioServico>();
+builder.Services.AddScoped<IColaboradorServico, ColaboradorServico>();
 // Ast (copiloto de IA): briefing por regras + assistente com modelo configurável por empresa.
 builder.Services.AddScoped<AST.Comercial.Application.Ast.IBriefingServico, AST.Comercial.Application.Ast.BriefingServico>();
 builder.Services.AddScoped<AST.Comercial.Application.Ast.IAssistenteAst, AST.Comercial.Application.Ast.AssistenteAst>();
@@ -178,6 +179,9 @@ modelBuilder.EntitySet<Importacao>("Importacoes");
 modelBuilder.EntitySet<Pedido>("Pedidos");
 modelBuilder.EntitySet<ItemPedido>("ItensPedido");
 modelBuilder.EntitySet<EtapaPedido>("EtapasPedido");
+// Colaboradores têm endpoints próprios (api/negocios|clientes/{id}/colaboradores) e chave composta: fora do EDM.
+modelBuilder.EntityType<Negocio>().Ignore(n => n.Colaboradores);
+modelBuilder.EntityType<Cliente>().Ignore(c => c.Colaboradores);
 
 // Controllers + OData (autenticação global obrigatória)
 builder.Services.AddControllers(options =>

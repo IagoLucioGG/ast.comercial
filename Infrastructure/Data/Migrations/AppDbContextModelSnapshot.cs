@@ -687,6 +687,42 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.ToTable("Cliente");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.ColaboradorCliente", b =>
+                {
+                    b.Property<long>("ClienteId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UsuarioId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ClienteId", "UsuarioId");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("ColaboradorCliente");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.ColaboradorNegocio", b =>
+                {
+                    b.Property<long>("NegocioId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UsuarioId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("NegocioId", "UsuarioId");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("ColaboradorNegocio");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.ConfiguracaoCampo", b =>
                 {
                     b.Property<long>("Id")
@@ -4867,6 +4903,44 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Navigation("StatusCliente");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.ColaboradorCliente", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.Cliente", "Cliente")
+                        .WithMany("Colaboradores")
+                        .HasForeignKey("ClienteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AST.Comercial.Domain.Entidades.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Cliente");
+
+                    b.Navigation("Usuario");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.ColaboradorNegocio", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.Negocio", "Negocio")
+                        .WithMany("Colaboradores")
+                        .HasForeignKey("NegocioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AST.Comercial.Domain.Entidades.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Negocio");
+
+                    b.Navigation("Usuario");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.ConfiguracaoCampo", b =>
                 {
                     b.HasOne("AST.Comercial.Domain.Entidades.Campo", "Campo")
@@ -5660,6 +5734,8 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                 {
                     b.Navigation("Atividades");
 
+                    b.Navigation("Colaboradores");
+
                     b.Navigation("Contatos");
 
                     b.Navigation("Negocios");
@@ -5760,6 +5836,8 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.Negocio", b =>
                 {
                     b.Navigation("Atividades");
+
+                    b.Navigation("Colaboradores");
 
                     b.Navigation("Itens");
 

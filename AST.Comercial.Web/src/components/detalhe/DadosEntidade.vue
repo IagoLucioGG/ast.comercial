@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
-import { odataRequest, odataTodos, montarQuery } from '@/services/api'
+import { apiRequest, odataRequest, odataTodos, montarQuery } from '@/services/api'
 import { lista, mensagemErro, lit, formatarData, formatarValorMoeda, type Registro, type MoedaInfo } from '@/composables/useEntidadeDetalhe'
 import { useToast } from '@/composables/useToast'
 import DetalheEstado from './DetalheEstado.vue'
@@ -144,6 +144,22 @@ const valoresPersonalizados = ref<Record<string, ValorSimples>>({})
 const edicaoPersonalizados = ref<Record<string, ValorSimples>>({})
 const calculado = (c: Personalizado) => !!c.Formula?.trim()
 
+// ---- regras condicionais (fórmulas de ocultar / obrigatório / bloquear), avaliadas pelo servidor com os dados salvos
+interface EstadoCampo { oculto: boolean; obrigatorio: boolean; bloqueado: boolean }
+const estados = ref<Record<string, EstadoCampo>>({})
+async function carregarEstados() {
+  if (!props.registro.Id) { estados.value = {}; return }
+  estados.value = await apiRequest<Record<string, EstadoCampo>>('GET', `/api/formulas/estado/${props.entidade}/${props.registro.Id}`).catch(() => ({}))
+}
+const chaveNativo = (nome: string) => `${props.entidade}_${nome}`
+const ocultoNativo = (c: CampoDef) => estados.value[chaveNativo(c.nome)]?.oculto === true
+const obrigNativo = (c: CampoDef) => !!c.obrigatorio || estados.value[chaveNativo(c.nome)]?.obrigatorio === true
+const bloqNativo = (c: CampoDef) => !!c.somenteLeitura || estados.value[chaveNativo(c.nome)]?.bloqueado === true
+const ocultoPers = (c: Personalizado) => estados.value[c.Chave]?.oculto === true
+const obrigPers = (c: Personalizado) => !ocultoPers(c) && (c.Obrigatorio || estados.value[c.Chave]?.obrigatorio === true)
+const bloqPers = (c: Personalizado) => c.SomenteLeitura || calculado(c) || estados.value[c.Chave]?.bloqueado === true
+const personalizadosVisiveis = computed(() => personalizados.value.filter((c) => !ocultoPers(c)))
+
 async function carregarPersonalizados() {
   const q = montarQuery({
     $filter: `EntidadeAlvo eq '${lit(props.entidade)}' and Nativo eq false and Visivel eq true`,
@@ -187,7 +203,7 @@ function entradaPersonalizado(c: Personalizado): ValorSimples {
 const personalizadosAlterados = computed(() => {
   const dif: Record<string, ValorSimples> = {}
   for (const c of personalizados.value) {
-    if (c.SomenteLeitura || calculado(c)) continue
+    if (bloqPers(c) || ocultoPers(c)) continue
     const k = String(c.Id)
     const novo = edicaoPersonalizados.value[k] ?? null
     const antigo = valoresPersonalizados.value[k] ?? null
@@ -238,7 +254,7 @@ function cancelar() { reiniciarValores(); edicaoPersonalizados.value = { ...valo
 const alterados = computed(() => {
   const dif: Record<string, any> = {}
   for (const c of todosCampos()) {
-    if (c.somenteLeitura) continue
+    if (bloqNativo(c) || ocultoNativo(c)) continue
     const novo = valores.value[c.nome]
     const antigo = paraEntrada(c, props.registro[c.nome])
     if (novo === antigo) continue
@@ -253,14 +269,14 @@ const alterados = computed(() => {
 
 async function salvar() {
   for (const c of todosCampos()) {
-    if (c.obrigatorio && !c.somenteLeitura && (valores.value[c.nome] === '' || valores.value[c.nome] === null)) {
+    if (obrigNativo(c) && !ocultoNativo(c) && !bloqNativo(c) && (valores.value[c.nome] === '' || valores.value[c.nome] === null)) {
       toast.error(`Preencha o campo "${c.rotulo}".`)
       return
     }
   }
   for (const c of personalizados.value) {
     const v = edicaoPersonalizados.value[String(c.Id)]
-    if (c.Obrigatorio && !c.SomenteLeitura && !calculado(c) && (v === '' || v === null || v === undefined)) {
+    if (obrigPers(c) && !bloqPers(c) && (v === '' || v === null || v === undefined)) {
       toast.error(`Preencha o campo "${c.Nome}".`)
       return
     }
@@ -272,8 +288,8 @@ async function salvar() {
   try {
     if (Object.keys(payload).length) await odataRequest('PATCH', `${props.endpoint}(${props.registro.Id})`, payload)
     if (Object.keys(extras).length) await salvarValores(props.entidade, Number(props.registro.Id), extras)
-    // Recarrega também os campos calculados (o servidor recalcula as fórmulas ao salvar).
-    await carregarValoresPersonalizados()
+    // Recarrega também os campos calculados e as regras condicionais (o servidor reavalia ao salvar).
+    await Promise.all([carregarValoresPersonalizados(), carregarEstados()])
     toast.success('Dados salvos.')
     editando.value = false
     emit('salvo')
@@ -285,9 +301,9 @@ async function salvar() {
 }
 
 watch(() => props.registro, () => {
-  if (!editando.value && secoes.value.length) { reiniciarValores(); void carregarValoresPersonalizados() }
+  if (!editando.value && secoes.value.length) { reiniciarValores(); void carregarValoresPersonalizados(); void carregarEstados() }
 })
-onMounted(() => { void carregarLayout(); void carregarPersonalizados() })
+onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void carregarEstados() })
 </script>
 
 <template>
@@ -315,9 +331,9 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados() })
       </button>
       <h4 v-else-if="secoes.length > 1 || i === 0" class="dd-secao-titulo">{{ s.nome }}</h4>
       <div v-if="s.id === null || !colapsadas.has(s.id)" class="dd-grade" :style="{ gridTemplateColumns: `repeat(${s.colunas}, minmax(0, 1fr))` }">
-        <div v-for="c in s.campos" :key="c.nome" class="dd-campo" :class="{ largo: c.tipo === 'area' }">
-          <label :for="`dd-${c.nome}`" :class="{ obrig: c.obrigatorio && editando }">{{ c.rotulo }}</label>
-          <template v-if="editando && !c.somenteLeitura">
+        <div v-for="c in s.campos.filter((x) => !ocultoNativo(x))" :key="c.nome" class="dd-campo" :class="{ largo: c.tipo === 'area' }">
+          <label :for="`dd-${c.nome}`" :class="{ obrig: obrigNativo(c) && editando }">{{ c.rotulo }}<i v-if="editando && bloqNativo(c) && !c.somenteLeitura" class="mdi mdi-lock-outline dd-cadeado" title="Bloqueado por uma regra do campo" aria-label="bloqueado"></i></label>
+          <template v-if="editando && !bloqNativo(c)">
             <textarea v-if="c.tipo === 'area'" :id="`dd-${c.nome}`" v-model="valores[c.nome]" rows="3"></textarea>
             <select v-else-if="c.tipo === 'select'" :id="`dd-${c.nome}`" v-model="valores[c.nome]">
               <option value="">Sem valor</option>
@@ -335,13 +351,13 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados() })
       </div>
     </section>
 
-    <section v-if="personalizados.length" class="dd-secao">
+    <section v-if="personalizadosVisiveis.length" class="dd-secao">
       <h4 class="dd-secao-titulo">Campos personalizados</h4>
       <div class="dd-grade" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
-        <div v-for="c in personalizados" :key="c.Id" class="dd-campo" :class="{ largo: c.Tipo === 'TextoLongo' || c.Tipo === 'Html' }">
-          <template v-if="editando && !c.SomenteLeitura && !calculado(c)">
+        <div v-for="c in personalizadosVisiveis" :key="c.Id" class="dd-campo" :class="{ largo: c.Tipo === 'TextoLongo' || c.Tipo === 'Html' }">
+          <template v-if="editando && !bloqPers(c)">
             <CampoDoFormulario
-              :campo="{ Id: c.Id, NomeCampoFixo: null, CampoId: c.Id, Rotulo: c.Nome, Placeholder: null, Dica: c.Descricao ?? null, Obrigatorio: c.Obrigatorio, SomenteLeitura: false }"
+              :campo="{ Id: c.Id, NomeCampoFixo: null, CampoId: c.Id, Rotulo: c.Nome, Placeholder: null, Dica: c.Descricao ?? null, Obrigatorio: obrigPers(c), SomenteLeitura: false }"
               :def="c" :model-value="entradaPersonalizado(c)"
               @update:model-value="edicaoPersonalizados[String(c.Id)] = $event as ValorSimples"
             />
@@ -350,6 +366,7 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados() })
             <label>
               {{ c.Nome }}
               <span v-if="calculado(c)" class="dd-calc" title="Calculado automaticamente pela fórmula do campo"><i class="mdi mdi-function-variant" aria-hidden="true"></i> calculado</span>
+              <i v-else-if="editando && bloqPers(c)" class="mdi mdi-lock-outline dd-cadeado" title="Bloqueado para edição" aria-label="bloqueado"></i>
             </label>
             <div class="dd-valor">{{ exibirPersonalizado(c) }}</div>
           </template>
@@ -379,5 +396,6 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados() })
 .dd-campo input:focus, .dd-campo select:focus, .dd-campo textarea:focus { border-color: var(--accent); }
 .dd-check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-primary); text-transform: none; letter-spacing: 0; }
 .dd-campo small { font-size: 11px; color: var(--text-muted); }
+.dd-cadeado { margin-left: 6px; font-size: 12px; color: var(--text-muted); }
 .dd-calc { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; }
 </style>

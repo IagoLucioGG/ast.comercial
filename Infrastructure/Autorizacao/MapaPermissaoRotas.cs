@@ -316,6 +316,13 @@ public static partial class MapaPermissaoRotas
                 return RegraRota.Livre;
             case "importar-modelo-ploomes":
                 return new RegraRota(TipoRegra.SomenteAdministrador);
+            // Estado dos campos (ocultos/obrigatórios/bloqueados) de um registro: quem o enxerga pode consultar
+            // (o controller só responde para registro visível pelos filtros globais). Testar fórmulas = só Administrador.
+            case "formulas":
+                return seg.Length > 2 && seg[2].Equals("estado", StringComparison.OrdinalIgnoreCase)
+                       && metodo.Equals("GET", StringComparison.OrdinalIgnoreCase)
+                    ? RegraRota.Livre
+                    : new RegraRota(TipoRegra.SomenteAdministrador);
         }
 
         if (!Conjuntos.TryGetValue(recurso, out var conjunto))

@@ -169,6 +169,14 @@ public class MapaPermissaoRotasTests
         Assert.Equal(AcaoPermissao.Criar, Resolver("POST", "/api/importacoes/executar").Acao);
     }
 
+    [Fact]
+    public void Estado_dos_campos_e_livre_mas_testar_formula_e_do_administrador()
+    {
+        Assert.Equal(TipoRegra.Livre, Resolver("GET", "/api/formulas/estado/Negocio/5").Tipo);
+        Assert.Equal(TipoRegra.SomenteAdministrador, Resolver("POST", "/api/formulas/testar").Tipo);
+        Assert.Equal(TipoRegra.SomenteAdministrador, Resolver("GET", "/api/formulas/registros").Tipo);
+    }
+
     [Theory]
     [InlineData("GET", "/api/negocios/5/colaboradores", AcaoPermissao.Ver, CatalogoEntidades.Negocio)]
     [InlineData("PUT", "/api/negocios/5/colaboradores", AcaoPermissao.Editar, CatalogoEntidades.Negocio)]

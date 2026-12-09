@@ -29,6 +29,10 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
         var existentes = await db.ValoresCampo.IgnoreQueryFilters()
             .Where(v => v.EmpresaId == db.EmpresaIdAtual && v.EntidadeAlvo == entidade && v.RegistroId == registroId && ids.Contains(v.CampoId))
             .ToDictionaryAsync(v => v.CampoId, ct);
+        // Regras condicionais (ocultar, obrigatório, bloquear) avaliadas com os dados atuais do registro.
+        var estados = campos.Values.Any(Infrastructure.Formulas.AvaliadorCondicoesCampo.TemCondicao)
+            ? await new Infrastructure.Formulas.AvaliadorCondicoesCampo(db).AvaliarAsync(entidade, registroId, db.EmpresaIdAtual, ct)
+            : new Dictionary<string, Infrastructure.Formulas.EstadoCampo>();
 
         foreach (var (campoId, valor) in valores)
         {
@@ -43,9 +47,13 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
                 continue;
 
             existentes.TryGetValue(campoId, out var vc);
+            estados.TryGetValue(campo.Chave, out var estado);
+            if (estado is { Bloqueado: true } && !MesmoValor(vc, campo, valor))
+                throw new RegraNegocioException($"O campo \"{campo.Nome}\" está bloqueado para edição neste registro.");
+            var obrigatorio = estado?.Obrigatorio ?? campo.Obrigatorio;
             if (ConversorValorCampo.EhVazio(valor))
             {
-                if (campo.Obrigatorio) throw new RegraNegocioException($"Preencha o campo \"{campo.Nome}\".");
+                if (obrigatorio) throw new RegraNegocioException($"Preencha o campo \"{campo.Nome}\".");
                 if (vc is not null) { ConversorValorCampo.Limpar(vc); vc.Ativo = false; vc.AtualizadoEm = DateTime.UtcNow; }
                 continue;
             }
@@ -61,6 +69,18 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
         }
 
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>O valor enviado é o que já está gravado? (campo bloqueado aceita reenvio sem mudança)</summary>
+    private static bool MesmoValor(ValorCampo? vc, Campo campo, JsonElement valor)
+    {
+        var atual = vc is { Ativo: true } ? ConversorValorCampo.Ler(vc, campo.Tipo) : null;
+        if (ConversorValorCampo.EhVazio(valor)) return atual is null or "";
+        if (atual is null) return false;
+        var novo = valor.ValueKind == JsonValueKind.String ? valor.GetString() : valor.ToString();
+        return string.Equals(Convert.ToString(atual, System.Globalization.CultureInfo.InvariantCulture), novo?.Trim(), StringComparison.OrdinalIgnoreCase)
+            || (decimal.TryParse(novo, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var n)
+                && atual is decimal or int && Convert.ToDecimal(atual) == n);
     }
 
     /// <summary>O registro precisa existir na empresa atual (os filtros globais do EF já isolam o tenant).</summary>

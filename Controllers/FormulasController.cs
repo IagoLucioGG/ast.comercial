@@ -31,6 +31,19 @@ public class FormulasController(AppDbContext db) : ControllerBase
         return Ok(await ListarAsync(alvo, termo, ct));
     }
 
+    /// <summary>
+    /// GET api/formulas/estado/{entidade}/{id}: campos ocultos, obrigatórios e bloqueados neste registro (fórmulas condicionais).
+    /// Liberado para quem pode ver o registro (MapaPermissaoRotas: Livre); os filtros globais garantem a visibilidade.
+    /// </summary>
+    [HttpGet("estado/{entidade}/{id:long}")]
+    public async Task<ActionResult> Estado(string entidade, long id, CancellationToken ct)
+    {
+        if (!Enum.TryParse<EntidadeAlvo>(entidade, out var alvo) || !RecalculadorFormulas.Entidades.Contains(alvo))
+            return Ok(new Dictionary<string, EstadoCampo>());
+        if ((await ListarAsync(alvo, null, ct, id)).Count == 0) return NotFound(new { erro = "Registro não encontrado.", status = 404 });
+        return Ok(await new AvaliadorCondicoesCampo(db).AvaliarAsync(alvo, id, db.EmpresaIdAtual, ct));
+    }
+
     /// <summary>POST api/formulas/testar: avalia a fórmula num registro (o informado ou o mais recente).</summary>
     [HttpPost("testar")]
     public async Task<ActionResult> Testar([FromBody] TestarFormulaRequest corpo, CancellationToken ct)

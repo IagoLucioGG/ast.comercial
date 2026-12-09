@@ -147,9 +147,26 @@ const calculado = (c: Personalizado) => !!c.Formula?.trim()
 // ---- regras condicionais (fórmulas de ocultar / obrigatório / bloquear), avaliadas pelo servidor com os dados salvos
 interface EstadoCampo { oculto: boolean; obrigatorio: boolean; bloqueado: boolean }
 const estados = ref<Record<string, EstadoCampo>>({})
+let temRegras = false
 async function carregarEstados() {
   if (!props.registro.Id) { estados.value = {}; return }
   estados.value = await apiRequest<Record<string, EstadoCampo>>('GET', `/api/formulas/estado/${props.entidade}/${props.registro.Id}`).catch(() => ({}))
+  temRegras = Object.keys(estados.value).length > 0
+}
+
+// Ao vivo: durante a edição, reavalia as regras com o que está digitado (sem salvar).
+let temporizadorEstado: ReturnType<typeof setTimeout> | null = null
+let versaoEstado = 0
+function reavaliarEmEdicao() {
+  if (!editando.value || !temRegras || !props.registro.Id) return
+  if (temporizadorEstado) clearTimeout(temporizadorEstado)
+  temporizadorEstado = setTimeout(async () => {
+    const atual = ++versaoEstado
+    const r = await apiRequest<Record<string, EstadoCampo>>('POST', `/api/formulas/estado/${props.entidade}/${props.registro.Id}`, {
+      nativos: alterados.value, personalizados: personalizadosAlterados.value,
+    }).catch(() => null)
+    if (r && atual === versaoEstado && editando.value) estados.value = r
+  }, 400)
 }
 const chaveNativo = (nome: string) => `${props.entidade}_${nome}`
 const ocultoNativo = (c: CampoDef) => estados.value[chaveNativo(c.nome)]?.oculto === true
@@ -300,6 +317,8 @@ async function salvar() {
   }
 }
 
+watch([valores, edicaoPersonalizados], reavaliarEmEdicao, { deep: true })
+watch(editando, (e) => { if (!e) { versaoEstado++; void carregarEstados() } })
 watch(() => props.registro, () => {
   if (!editando.value && secoes.value.length) { reiniciarValores(); void carregarValoresPersonalizados(); void carregarEstados() }
 })

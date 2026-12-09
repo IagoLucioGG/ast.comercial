@@ -319,8 +319,9 @@ public static partial class MapaPermissaoRotas
             // Estado dos campos (ocultos/obrigatórios/bloqueados) de um registro: quem o enxerga pode consultar
             // (o controller só responde para registro visível pelos filtros globais). Testar fórmulas = só Administrador.
             case "formulas":
+                // POST em estado só avalia (não grava): também livre para quem vê o registro.
                 return seg.Length > 2 && seg[2].Equals("estado", StringComparison.OrdinalIgnoreCase)
-                       && metodo.Equals("GET", StringComparison.OrdinalIgnoreCase)
+                       && (metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) || metodo.Equals("POST", StringComparison.OrdinalIgnoreCase))
                     ? RegraRota.Livre
                     : new RegraRota(TipoRegra.SomenteAdministrador);
         }

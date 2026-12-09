@@ -11,6 +11,10 @@ public record TestarFormulaRequest(string? Entidade, string? Formula, long? Regi
 
 public record RegistroResumo(long Id, string Titulo);
 
+public record EstadoEmEdicaoRequest(
+    Dictionary<string, System.Text.Json.JsonElement>? Nativos,
+    Dictionary<string, System.Text.Json.JsonElement>? Personalizados);
+
 /// <summary>
 /// Apoio ao editor de fórmulas: lista registros reais e testa a fórmula num deles com o mesmo motor do servidor.
 /// Rotas api/formulas não estão na matriz de permissões: só o Administrador acessa (MapaPermissaoRotas, falha fechada).
@@ -42,6 +46,23 @@ public class FormulasController(AppDbContext db) : ControllerBase
             return Ok(new Dictionary<string, EstadoCampo>());
         if ((await ListarAsync(alvo, null, ct, id)).Count == 0) return NotFound(new { erro = "Registro não encontrado.", status = 404 });
         return Ok(await new AvaliadorCondicoesCampo(db).AvaliarAsync(alvo, id, db.EmpresaIdAtual, ct));
+    }
+
+    /// <summary>
+    /// POST api/formulas/estado/{entidade}/{id}: o mesmo estado, avaliado com os valores que o usuário está editando
+    /// (ainda não salvos). Corpo: { nativos: { Valor: 5000 }, personalizados: { "67": "x" } }. Não grava nada.
+    /// </summary>
+    [HttpPost("estado/{entidade}/{id:long}")]
+    public async Task<ActionResult> EstadoEmEdicao(string entidade, long id, [FromBody] EstadoEmEdicaoRequest? corpo, CancellationToken ct)
+    {
+        if (!Enum.TryParse<EntidadeAlvo>(entidade, out var alvo) || !RecalculadorFormulas.Entidades.Contains(alvo))
+            return Ok(new Dictionary<string, EstadoCampo>());
+        if ((await ListarAsync(alvo, null, ct, id)).Count == 0) return NotFound(new { erro = "Registro não encontrado.", status = 404 });
+        var personalizados = (corpo?.Personalizados ?? [])
+            .Where(kv => long.TryParse(kv.Key, out _))
+            .ToDictionary(kv => long.Parse(kv.Key), kv => (object?)kv.Value);
+        var edicao = new ValoresEmEdicao(corpo?.Nativos?.ToDictionary(kv => kv.Key, kv => (object?)kv.Value), personalizados);
+        return Ok(await new AvaliadorCondicoesCampo(db).AvaliarAsync(alvo, id, db.EmpresaIdAtual, ct, edicao));
     }
 
     /// <summary>POST api/formulas/testar: avalia a fórmula num registro (o informado ou o mais recente).</summary>

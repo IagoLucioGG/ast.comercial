@@ -139,7 +139,7 @@ async function carregarFormularios() {
       gruposAbertos.value[e] = (formulariosPorEntidade.value[e]?.length ?? 0) > 0
     }
     // Selecionar primeiro formulário automaticamente
-    const primeiro = formularios.value[0]
+    const primeiro = formularios.value.find((f) => f.Padrao) ?? formularios.value[0]
     if (primeiro && !formularioSelecionado.value) {
       await selecionarFormulario(primeiro)
     }
@@ -172,6 +172,8 @@ function nomeCampo(c: CampoFormulario): string {
 }
 
 // CRUD Formulário
+/** Formulários que as telas não usam (ex.: importados da Ploomes) ficam recolhidos por entidade. */
+const outrosAbertos = ref<Record<string, boolean>>({})
 const rotuloEntidadeForm = (e: string) => ENTIDADES_FORM.find((x) => x.valor === e)?.rotulo ?? e
 
 // Formulário padrão = o que as telas usam (um por entidade).
@@ -272,9 +274,18 @@ onMounted(carregarFormularios)
               <i class="mdi" :class="gruposAbertos[ent] ? 'mdi-chevron-down' : 'mdi-chevron-right'"></i>
             </button>
             <div v-if="gruposAbertos[ent]" class="fa-grupo-itens">
-              <button v-for="f in formulariosPorEntidade[ent]" :key="f.Id" class="fa-item" :class="{ ativo: formularioSelecionado?.Id === f.Id }" @click="selecionarFormulario(f)">
-                {{ f.Nome }}<span v-if="f.Padrao" class="fa-em-uso" title="Formulário usado nas telas desta entidade">em uso</span>
+              <button v-for="f in (formulariosPorEntidade[ent] ?? []).filter((x) => x.Padrao)" :key="f.Id" class="fa-item" :class="{ ativo: formularioSelecionado?.Id === f.Id }" @click="selecionarFormulario(f)">
+                {{ f.Nome }}<span class="fa-em-uso" title="Formulário usado nas telas desta entidade">em uso</span>
               </button>
+              <template v-if="(formulariosPorEntidade[ent] ?? []).some((x) => !x.Padrao)">
+                <button type="button" class="fa-outros" :aria-expanded="!!outrosAbertos[ent]" @click="outrosAbertos[ent] = !outrosAbertos[ent]">
+                  <i class="mdi" :class="outrosAbertos[ent] ? 'mdi-chevron-down' : 'mdi-chevron-right'"></i>
+                  Não usados nas telas ({{ (formulariosPorEntidade[ent] ?? []).filter((x) => !x.Padrao).length }})
+                </button>
+                <template v-if="outrosAbertos[ent]">
+                  <button v-for="f in (formulariosPorEntidade[ent] ?? []).filter((x) => !x.Padrao)" :key="f.Id" class="fa-item fa-item-outro" :class="{ ativo: formularioSelecionado?.Id === f.Id }" @click="selecionarFormulario(f)">{{ f.Nome }}</button>
+                </template>
+              </template>
               <span v-if="!formulariosPorEntidade[ent]?.length" class="fa-vazio">Nenhum formulário</span>
             </div>
           </div>
@@ -425,6 +436,9 @@ onMounted(carregarFormularios)
 .fa-em-uso{margin-left:6px;padding:1px 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:10px;font-weight:600}
 .fa-item.ativo .fa-em-uso{background:rgba(255,255,255,.25);color:#fff}
 .fa-titulo{display:flex;flex-direction:column;gap:2px}
+.fa-outros{display:flex;align-items:center;gap:4px;width:100%;margin-top:4px;padding:6px 10px;border:none;background:transparent;color:var(--text-muted);font-size:12px;cursor:pointer;border-radius:6px;text-align:left}
+.fa-outros:hover{color:var(--text-primary);background:var(--bg-elevated)}
+.fa-item-outro{padding-left:28px;color:var(--text-muted)}
 .fa-uso{font-size:12px;color:#157347}
 .fa-uso-nao{color:var(--text-muted)}
 .fa-vazio{display:block;padding:4px 16px;font-size:11px;color:var(--text-muted);font-style:italic}

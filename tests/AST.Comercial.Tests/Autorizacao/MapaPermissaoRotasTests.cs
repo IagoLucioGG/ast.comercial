@@ -173,6 +173,7 @@ public class MapaPermissaoRotasTests
     public void Estado_dos_campos_e_livre_mas_testar_formula_e_do_administrador()
     {
         Assert.Equal(TipoRegra.Livre, Resolver("GET", "/api/formulas/estado/Negocio/5").Tipo);
+        Assert.Equal(TipoRegra.Livre, Resolver("POST", "/api/formulas/estado/Negocio/5").Tipo);
         Assert.Equal(TipoRegra.SomenteAdministrador, Resolver("POST", "/api/formulas/testar").Tipo);
         Assert.Equal(TipoRegra.SomenteAdministrador, Resolver("GET", "/api/formulas/registros").Tipo);
     }

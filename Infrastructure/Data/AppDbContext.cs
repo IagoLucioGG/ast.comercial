@@ -353,9 +353,79 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             => ColaboradoresCliente.AnyAsync(c => c.ClienteId == clienteId && usuarios.Contains(c.UsuarioId), ct);
     }
 
+    /// <summary>Entidade de um registro que aceita campos (personalizados e regras); null para as demais.</summary>
+    private static EntidadeAlvo? AlvoDe(object e) => e switch
+    {
+        Cliente => Domain.Entidades.EntidadeAlvo.Cliente,
+        Negocio => Domain.Entidades.EntidadeAlvo.Negocio,
+        PessoaContato => Domain.Entidades.EntidadeAlvo.PessoaContato,
+        Produto => Domain.Entidades.EntidadeAlvo.Produto,
+        Proposta => Domain.Entidades.EntidadeAlvo.Proposta,
+        Atividade => Domain.Entidades.EntidadeAlvo.Atividade,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Regras por fórmula dos campos do sistema (nativos) em alterações feitas por um usuário:
+    /// bloqueio avaliado com os dados gravados (antes da mudança) e obrigatoriedade com os dados novos.
+    /// Gravações sem usuário (automações, serviços de fundo) não passam por aqui.
+    /// </summary>
+    private async Task ValidarRegrasCamposNativosAsync(CancellationToken ct)
+    {
+        if (PerfilAtual is null || recalculandoFormulas) return;
+        var alteradas = ChangeTracker.Entries<EntidadeBase>()
+            .Where(e => e.State == EntityState.Modified && e.Entity.Ativo && AlvoDe(e.Entity) is not null)
+            .ToList();
+        if (alteradas.Count == 0) return;
+
+        foreach (var grupo in alteradas.GroupBy(e => AlvoDe(e.Entity)!.Value))
+        {
+            var alvo = grupo.Key;
+            var regras = await Campos.IgnoreQueryFilters().AsNoTracking()
+                .Where(c => c.EmpresaId == EmpresaIdAtual && c.Ativo && c.Nativo && c.EntidadeAlvo == alvo
+                            && (c.FormulaSomenteLeitura != null || c.FormulaObrigatoriedade != null))
+                .ToListAsync(ct);
+            if (regras.Count == 0) continue;
+            var avaliador = new Formulas.AvaliadorCondicoesCampo(this);
+
+            foreach (var entry in grupo)
+            {
+                var id = entry.Entity.Id;
+                var mudadas = entry.Properties
+                    .Where(p => p.IsModified && !Equals(p.OriginalValue, p.CurrentValue))
+                    .ToDictionary(p => p.Metadata.Name, p => p.CurrentValue);
+                if (mudadas.Count == 0) continue;
+
+                if (regras.Any(r => r.FormulaSomenteLeitura != null && mudadas.ContainsKey(NomePropriedade(r, alvo))))
+                {
+                    var antes = await avaliador.AvaliarAsync(alvo, id, EmpresaIdAtual, ct);
+                    var bloqueado = regras.FirstOrDefault(r => r.FormulaSomenteLeitura != null
+                        && mudadas.ContainsKey(NomePropriedade(r, alvo)) && antes.TryGetValue(r.Chave, out var est) && est.Bloqueado);
+                    if (bloqueado is not null)
+                        throw new Application.RegraNegocioException($"O campo \"{bloqueado.Nome}\" está bloqueado para edição neste registro.");
+                }
+
+                if (regras.Any(r => r.FormulaObrigatoriedade != null))
+                {
+                    var depois = await avaliador.AvaliarAsync(alvo, id, EmpresaIdAtual, ct, new Formulas.ValoresEmEdicao(mudadas));
+                    foreach (var r in regras.Where(r => r.FormulaObrigatoriedade != null))
+                    {
+                        if (!depois.TryGetValue(r.Chave, out var est) || !est.Obrigatorio) continue;
+                        var prop = entry.Properties.FirstOrDefault(p => p.Metadata.Name == NomePropriedade(r, alvo));
+                        if (prop is not null && (prop.CurrentValue is null || prop.CurrentValue is string { Length: 0 } || prop.CurrentValue is string s && s.Trim().Length == 0))
+                            throw new Application.RegraNegocioException($"Preencha o campo \"{r.Nome}\".");
+                    }
+                }
+            }
+        }
+
+        static string NomePropriedade(Campo c, EntidadeAlvo alvo) => ContextoFormula.Apelido(c.Chave, alvo);
+    }
+
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         await ValidarEscoposEscritaAsync(cancellationToken);
+        await ValidarRegrasCamposNativosAsync(cancellationToken);
 
         // Atualizar timestamps
         foreach (var entry in ChangeTracker.Entries<EntidadeBase>())

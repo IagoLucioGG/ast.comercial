@@ -246,6 +246,43 @@ async function salvar() {
   }
 }
 
+// ---- ordem dos campos personalizados (aba Dados e ordem de cálculo das fórmulas)
+interface ItemOrdem { Id: number; Nome: string; Ordem: number; Formula?: string | null }
+const ordenacaoAberta = ref(false)
+const itensOrdem = ref<ItemOrdem[]>([])
+const salvandoOrdem = ref(false)
+async function abrirOrdenacao() {
+  if (!entidadeSelecionada.value) return
+  ordenacaoAberta.value = true
+  try {
+    const r = await odataGet<ItemOrdem>('Campos', {
+      filter: `EntidadeAlvo eq '${entidadeSelecionada.value}' and Nativo eq false`, select: 'Id,Nome,Ordem,Formula', orderby: 'Ordem asc,Id asc', top: 100,
+    })
+    itensOrdem.value = r.value
+  } catch { itensOrdem.value = [] }
+}
+function moverItem(i: number, delta: number) {
+  const j = i + delta
+  if (j < 0 || j >= itensOrdem.value.length) return
+  const lista = [...itensOrdem.value]
+  ;[lista[i], lista[j]] = [lista[j]!, lista[i]!]
+  itensOrdem.value = lista
+}
+async function salvarOrdem() {
+  salvandoOrdem.value = true
+  try {
+    for (const [i, c] of itensOrdem.value.entries())
+      if (c.Ordem !== i + 1) await odataPatch('Campos', c.Id, { Ordem: i + 1 } as any)
+    toast.success('Ordem salva.')
+    ordenacaoAberta.value = false
+    tabelaCamposRef.value?.carregar()
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Não foi possível salvar a ordem.')
+  } finally {
+    salvandoOrdem.value = false
+  }
+}
+
 async function excluirCampo() {
   if (!campoEditando.value || !confirm(`Excluir o campo "${campoEditando.value.Nome}"? Ele some das telas; os valores já preenchidos deixam de aparecer.`)) return
   try {
@@ -291,6 +328,7 @@ onMounted(carregarContagens)
           <i class="mdi mdi-arrow-left"></i>
         </button>
         <h3>Campos de {{ nomeEntidade(entidadeSelecionada).toLowerCase() }}</h3>
+        <button type="button" class="cf-btn-formula cf-btn-ordenar" @click="abrirOrdenacao"><i class="mdi mdi-sort"></i> Ordenar campos personalizados</button>
       </div>
       <TabelaEntidade
         ref="tabelaCamposRef"
@@ -377,6 +415,25 @@ onMounted(carregarContagens)
           <span v-if="erroCampo" class="cf-erro" role="alert">{{ erroCampo }}</span>
           <button class="cf-btn-save" :disabled="!form.Nome.trim() || salvandoCampo" @click="salvar">{{ salvandoCampo ? 'Salvando…' : 'Salvar' }}</button>
         </div>
+      </div>
+    </div>
+
+    <div v-if="ordenacaoAberta" class="cf-overlay" @click.self="ordenacaoAberta = false">
+      <div class="cf-modal cf-modal-ordem">
+        <div class="cf-modal-head"><h3>Ordem dos campos personalizados</h3><button @click="ordenacaoAberta = false"><i class="mdi mdi-close"></i></button></div>
+        <div class="cf-ordem-corpo">
+          <p class="cf-field-desc">É a ordem em que os campos aparecem na aba Dados. Fórmulas são calculadas nessa ordem: um campo pode usar o resultado de outro que vem antes dele.</p>
+          <p v-if="!itensOrdem.length" class="cf-field-desc">Nenhum campo personalizado nesta entidade.</p>
+          <ol class="cf-ordem">
+            <li v-for="(c, i) in itensOrdem" :key="c.Id">
+              <span class="cf-ordem-n">{{ i + 1 }}</span>
+              <span class="cf-ordem-nome">{{ c.Nome }}<i v-if="c.Formula" class="mdi mdi-function-variant" title="Calculado por fórmula"></i></span>
+              <button type="button" class="cf-op-btn" title="Subir" :disabled="i === 0" @click="moverItem(i, -1)"><i class="mdi mdi-arrow-up"></i></button>
+              <button type="button" class="cf-op-btn" title="Descer" :disabled="i === itensOrdem.length - 1" @click="moverItem(i, 1)"><i class="mdi mdi-arrow-down"></i></button>
+            </li>
+          </ol>
+        </div>
+        <div class="cf-modal-foot"><div style="flex:1"></div><button class="cf-btn-save" :disabled="salvandoOrdem || !itensOrdem.length" @click="salvarOrdem">{{ salvandoOrdem ? 'Salvando…' : 'Salvar ordem' }}</button></div>
       </div>
     </div>
 
@@ -469,6 +526,14 @@ onMounted(carregarContagens)
 .cf-op-btn.perigo:hover{color:var(--danger,#dc2626);border-color:var(--danger,#dc2626)}
 .cf-op-nova{display:flex;gap:8px;margin-top:6px}
 .cf-op-nova .cf-btn-formula{width:auto}
+.cf-btn-ordenar{width:auto;margin-left:auto;padding:7px 12px;font-size:12px}
+.cf-modal-ordem{width:520px}
+.cf-ordem-corpo{padding:16px 24px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.cf-ordem{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.cf-ordem li{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-surface)}
+.cf-ordem-n{width:22px;text-align:center;font-size:12px;color:var(--text-muted)}
+.cf-ordem-nome{flex:1;font-size:13px;color:var(--text-primary);display:flex;align-items:center;gap:6px}
+.cf-ordem-nome .mdi{color:var(--accent)}
 .cf-nativo{margin:0 4px 8px;padding:8px 10px;border-radius:8px;background:var(--bg-secondary);color:var(--text-secondary);font-size:12px;line-height:1.4}
 .cf-tipo:disabled{opacity:.4;cursor:not-allowed}
 .cf-tipo:disabled:hover{background:transparent;color:var(--text-secondary)}

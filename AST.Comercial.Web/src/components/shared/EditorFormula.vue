@@ -6,6 +6,7 @@ import * as monaco from 'monaco-editor'
 import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
 import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
 import { apiRequest, odataRequest } from '@/services/api'
+import { acesso, nomeTipo, normalizar, separarPalavras, variaveisDe } from './formulaTexto'
 
 self.MonacoEnvironment = {
   getWorker(_: string, label: string) {
@@ -37,23 +38,12 @@ const filhos = (n?: No) => n?.Propriedades ?? n?.propriedades ?? {}
 const tipoDe = (n?: No) => n?.Tipo ?? n?.tipo ?? ''
 const descricaoDe = (n?: No) => n?.Descricao ?? n?.descricao
 const ehObjeto = (n?: No) => Object.keys(filhos(n)).length > 0
-const separarPalavras = (s: string) => s.replace(/^\$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
-const identificador = /^[A-Za-z_$][\w$]*$/
-const acesso = (raiz: string, nome: string) => (identificador.test(nome) ? `${raiz}.${nome}` : `${raiz}["${nome}"]`)
-
-const NOMES_TIPO: Record<string, string> = {
-  string: 'Texto', number: 'Número', boolean: 'Sim/Não', datetime: 'Data',
-  Texto: 'Texto', TextoLongo: 'Texto longo', Numero: 'Número', Decimal: 'Número', Moeda: 'Moeda', Percentagem: '%',
-  Data: 'Data', DataHora: 'Data e hora', Booleano: 'Sim/Não', Lista: 'Lista', MultiLista: 'Lista', Email: 'E-mail',
-  Telefone: 'Telefone', Cpf: 'CPF', Cnpj: 'CNPJ', Cep: 'CEP', Endereco: 'Endereço', Html: 'Texto longo', Imagem: 'Imagem',
-}
 const NOMES_NAVEGACAO: Record<string, string> = {
   Cliente: 'Cliente', PessoaContato: 'Contato', Funil: 'Funil', Etapa: 'Etapa', Status: 'Status do negócio',
   MotivoPerda: 'Motivo da perda', Responsavel: 'Responsável', Negocio: 'Negócio', Proposta: 'Proposta', Produto: 'Produto',
   StatusCliente: 'Status do cliente', Origem: 'Origem', RamoAtividade: 'Ramo de atividade', PorteEmpresa: 'Porte da empresa',
   FamiliaProduto: 'Família do produto', GrupoProduto: 'Grupo do produto', Moeda: 'Moeda', Usuario: 'Usuário',
 }
-const nomeTipo = (t: string) => (t.startsWith('enum:') ? 'Lista' : NOMES_TIPO[t] ?? t)
 
 function itensDe(no: No | undefined, raiz: string): Item[] {
   return Object.entries(filhos(no))
@@ -99,7 +89,6 @@ const porCodigo = computed(() => {
 
 const busca = ref('')
 const abertos = ref<Record<string, boolean>>({ $registro: true, $campos: true })
-const normalizar = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const gruposVisiveis = computed(() => {
   const q = normalizar(busca.value.trim())
   if (!q) return grupos.value
@@ -149,8 +138,6 @@ const MODELOS: Modelo[] = [
   { titulo: 'Cadastro de SP', codigo: "$registro.Estado === 'SP'", tipo: 'booleano' },
   { titulo: 'Usuário é vendedor', codigo: "$usuario.Perfil === 'Vendedor'", tipo: 'booleano' },
 ]
-const REGEX_VARIAVEL = /\$[A-Za-z]\w*(?:\.[A-Za-z_]\w*|\["[^"]+"\])+/g
-const variaveisDe = (codigo: string) => [...new Set(codigo.match(REGEX_VARIAVEL) ?? [])]
 // Só os modelos cujas variáveis existem nesta entidade.
 const modelos = computed(() => MODELOS.filter((m) => m.tipo === (props.tipoRetorno ?? 'valor') && variaveisDe(m.codigo).every((v) => porCodigo.value.has(v))))
 
@@ -324,7 +311,7 @@ onBeforeUnmount(() => {
 
 const resultadoEsperado = computed(() => props.tipoRetorno === 'booleano'
   ? 'verdadeiro ou falso'
-  : props.tipoCampo ? (NOMES_TIPO[props.tipoCampo] ?? props.tipoCampo) : 'valor calculado')
+  : props.tipoCampo ? nomeTipo(props.tipoCampo) : 'valor calculado')
 </script>
 
 <template>

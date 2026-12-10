@@ -26,7 +26,19 @@ async function tentarRefresh(): Promise<boolean> {
   } catch { return false }
 }
 
-async function fetchComRefresh(url: string, options: RequestInit): Promise<Response> {
+/**
+ * Prazo de cada requisição. Sem ele, uma requisição que perde a conexão no meio (Wi-Fi que cai e volta)
+ * podia ficar pendente para sempre e a tela parava em "Carregando...". Com o prazo, vira erro e a tela segue.
+ */
+export const PRAZO_REQUISICAO_MS = 30_000
+
+function comPrazo(options: RequestInit): RequestInit {
+  if (options.signal || typeof AbortSignal === 'undefined' || typeof AbortSignal.timeout !== 'function') return options
+  return { ...options, signal: AbortSignal.timeout(PRAZO_REQUISICAO_MS) }
+}
+
+async function fetchComRefresh(url: string, opcoes: RequestInit): Promise<Response> {
+  const options = comPrazo(opcoes)
   let res = await fetch(url, options)
   if (res.status === 401) {
     if (!refreshPromise) refreshPromise = tentarRefresh().finally(() => { refreshPromise = null })

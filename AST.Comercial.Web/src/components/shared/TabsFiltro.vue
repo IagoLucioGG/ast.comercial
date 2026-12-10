@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import { odataGet, odataPost, odataPatch, odataDelete } from '@/services/api'
+import { montarFiltroOData, parsearFiltroParaCondicoes, type Condicao } from './filtroOData'
 
 interface Visualizacao { Id: number; Nome: string; Filtro: string | null; Ordenacao: string | null; ItensPorPagina: number; Padrao: boolean; Ordem: number; UsuariosVisiveis: string | null; Colunas: string | null }
 interface NodoSchema { nome: string; tipo: string; filhos?: NodoSchema[] }
-interface Condicao { id: number; caminho: string; label: string; operador: string; valor: string; tipoValor: string }
 interface UsuarioOpcao { Id: number; Nome: string }
 
 interface CampoEstatico { nome: string; tipo: string }
@@ -154,39 +154,6 @@ function removerCondicao(condicaoId: number) {
   novaAbaFiltros.value = novaAbaFiltros.value.filter(c => c.id !== condicaoId)
   delete opcoesFk.value[condicaoId]
   delete fkSelecionados.value[condicaoId]
-}
-
-function montarFiltroOData(filtros: Condicao[]): string | null {
-  const partes = filtros.filter(f => f.caminho && f.valor).map(f => {
-    if (f.operador === 'contains') return `contains(${f.caminho},'${f.valor}')`
-    if (f.operador === 'in') {
-      const vals = f.valor.split(',').filter(v => v)
-      if (vals.length === 0) return ''
-      if (vals.length === 1) return `${f.caminho} eq '${vals[0]}'`
-      return '(' + vals.map(v => `${f.caminho} eq '${v}'`).join(' or ') + ')'
-    }
-    return `${f.caminho} ${f.operador} '${f.valor}'`
-  }).filter(p => p)
-  return partes.length > 0 ? partes.join(' and ') : null
-}
-
-function parsearFiltroParaCondicoes(filtro: string): Condicao[] {
-  if (!filtro) return []
-  const condicoes: Condicao[] = []
-  const partes = filtro.split(' and ')
-  for (const parte of partes) {
-    const id = Date.now() + Math.random()
-    const containsMatch = parte.match(/contains\(([^,]+),'([^']+)'\)/)
-    if (containsMatch) {
-      condicoes.push({ id, caminho: containsMatch[1]!, label: containsMatch[1]!, operador: 'contains', valor: containsMatch[2]!, tipoValor: 'string' })
-      continue
-    }
-    const simpleMatch = parte.trim().match(/^([^\s]+)\s+(eq|ne|gt|lt|ge|le)\s+'([^']*)'$/)
-    if (simpleMatch) {
-      condicoes.push({ id, caminho: simpleMatch[1]!, label: simpleMatch[1]!, operador: simpleMatch[2]!, valor: simpleMatch[3]!, tipoValor: 'string' })
-    }
-  }
-  return condicoes
 }
 
 async function carregarUsuarios() {

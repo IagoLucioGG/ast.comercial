@@ -195,3 +195,22 @@ dotnet test tests/AST.Comercial.Tests
   - Precisam de um PostgreSQL acessível. Por padrão usam o servidor do `appsettings.Development.json` com o banco `ast_comercial_testes`, que é **apagado e recriado a cada execução**. Para outro servidor (CI, por exemplo), defina `AST_TESTES_CONEXAO` com uma connection string cujo banco termine em `_testes`.
   - Os dados de teste ficam em `Integracao/Cenario.cs` (usuários, perfis, equipe, campos e uma segunda empresa).
   - Pare a API local antes de rodar (`dotnet run` trava os binários do build).
+
+### Front (pasta `AST.Comercial.Web`)
+
+```bash
+npm run test:unit       # Vitest: lógica e componentes (sem servidor)
+npm run test:cobertura  # o mesmo, com relatório de cobertura em coverage/
+npm run test:e2e        # Playwright: telas de ponta a ponta
+npm run type-check      # checagem de tipos (vue-tsc)
+```
+
+- **Unitários** ficam em `src/**/__tests__/*.spec.ts`.
+- **Ponta a ponta** ficam em `e2e/`. O próprio Playwright:
+  - recria o banco `ast_comercial_e2e`;
+  - compila e sobe uma API de teste na porta 5090 (binários em `bin/e2e`);
+  - sobe um Vite na porta 5174 apontando para ela.
+
+  A API e o front de desenvolvimento (5080/5173) não são tocados, mas o PostgreSQL precisa estar no ar. Para usar outro servidor de banco, defina `AST_E2E_CONEXAO`.
+- O navegador padrão é o Edge instalado no Windows. Para trocar, use `AST_E2E_NAVEGADOR=chrome`.
+- Em caso de falha, o relatório com print e trace fica em `e2e/.relatorio` (`npx playwright show-report e2e/.relatorio`).

@@ -99,4 +99,19 @@ router.beforeEach(async (to) => {
   }
 })
 
+/**
+ * Falha ao baixar o código de uma tela (arquivo antigo depois de uma publicação, ou rede que caiu no meio):
+ * sem isto a navegação morria em silêncio e o usuário ficava parado na tela anterior.
+ * Recarrega uma vez direto na rota de destino; se falhar de novo logo em seguida, deixa o erro aparecer.
+ */
+const CHAVE_RECARGA = 'ast:recarga-por-modulo'
+router.onError((erro, destino) => {
+  const mensagem = erro instanceof Error ? erro.message : String(erro)
+  if (!/dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(mensagem)) return
+  const ultima = Number(sessionStorage.getItem(CHAVE_RECARGA) ?? 0)
+  if (Date.now() - ultima < 10_000) return
+  sessionStorage.setItem(CHAVE_RECARGA, String(Date.now()))
+  window.location.assign(destino.fullPath)
+})
+
 export default router

@@ -52,6 +52,10 @@ public partial class SanitizacaoMiddleware(RequestDelegate next, ILogger<Sanitiz
             return;
         }
 
+        // Analisa o conteúdo já decodificado: no JSON cru, "<script>" pode vir como "\u003Cscript\u003E"
+        // (o próprio System.Text.Json escreve assim) e passaria por todos os padrões abaixo.
+        body = ConteudoParaAnalise(body);
+
         var ehRotaFormula = RotasFormula.Any(r =>
             context.Request.Path.Value?.Contains(r, StringComparison.OrdinalIgnoreCase) == true);
 
@@ -103,6 +107,37 @@ public partial class SanitizacaoMiddleware(RequestDelegate next, ILogger<Sanitiz
         await next(context);
     }
 
+    /// <summary>Nomes de propriedade e textos do JSON, decodificados, um por linha. JSON inválido: o corpo como veio.</summary>
+    internal static string ConteudoParaAnalise(string corpo)
+    {
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(corpo);
+            var partes = new System.Text.StringBuilder(corpo.Length);
+            void Visitar(System.Text.Json.JsonElement e)
+            {
+                switch (e.ValueKind)
+                {
+                    case System.Text.Json.JsonValueKind.Object:
+                        foreach (var p in e.EnumerateObject()) { partes.Append(p.Name).Append('\n'); Visitar(p.Value); }
+                        break;
+                    case System.Text.Json.JsonValueKind.Array:
+                        foreach (var item in e.EnumerateArray()) Visitar(item);
+                        break;
+                    case System.Text.Json.JsonValueKind.String:
+                        partes.Append(e.GetString()).Append('\n');
+                        break;
+                }
+            }
+            Visitar(json.RootElement);
+            return partes.ToString();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return corpo;
+        }
+    }
+
     private static string? Detectar(string body, string[] padroes)
     {
         var lower = body.ToLowerInvariant();
@@ -140,7 +175,8 @@ public partial class SanitizacaoMiddleware(RequestDelegate next, ILogger<Sanitiz
         return context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
     }
 
-    [GeneratedRegex(@"on[a-z]+\s*=", RegexOptions.IgnoreCase)]
+    // Atributo de evento dentro de uma tag (<img onerror=...>). Sem exigir a tag, "Telefone = (11)..." era bloqueado.
+    [GeneratedRegex(@"<[^>]*\bon[a-z]+\s*=", RegexOptions.IgnoreCase)]
     private static partial Regex EventHandlerRegex();
 
     [GeneratedRegex(@"<\s*script[\s>]|<\s*/\s*script\s*>|<\s*style[\s>]|<\s*link[\s>]|<\s*meta[\s>]", RegexOptions.IgnoreCase)]

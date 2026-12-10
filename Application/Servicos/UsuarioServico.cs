@@ -9,8 +9,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AST.Comercial.Application.Servicos;
 
-public class UsuarioServico(AppDbContext db) : IUsuarioServico
+public class UsuarioServico(AppDbContext db, IPermissaoServico permissoes) : IUsuarioServico
 {
+    /// <summary>
+    /// Grava e descarta o cache de usuários e permissões da empresa: desativar, trocar de perfil ou de senha
+    /// vale na próxima requisição (sem isso o usuário seguia com o contexto antigo por até 30 s).
+    /// </summary>
+    private async Task SalvarAsync(CancellationToken ct)
+    {
+        await db.SaveChangesAsync(ct);
+        permissoes.InvalidarEmpresa(db.EmpresaIdAtual);
+    }
+
     private const int SenhaMinima = 8;
     private const int SenhaMaxima = 100;
 
@@ -56,7 +66,7 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
         }
 
         db.Usuarios.Add(usuario);
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
         return usuario;
     }
 
@@ -94,7 +104,7 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
             await ExigirOutroAdminAsync(id, ct);
 
         usuario.AtualizadoEm = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
         return usuario;
     }
 
@@ -107,7 +117,7 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
         usuario.Ativo = false;
         usuario.AtualizadoEm = DateTime.UtcNow;
         await RevogarTokensAsync(id, ct);
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
         return true;
     }
 
@@ -119,7 +129,7 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
             throw new InvalidOperationException("Apenas usuários de integração podem ter token regenerado.");
         usuario.TokenIntegracao = NovoToken();
         usuario.AtualizadoEm = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
         return usuario.TokenIntegracao;
     }
 
@@ -134,7 +144,7 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
         ValidarSenha(novaSenha);
         usuario.SenhaHash = BCrypt.Net.BCrypt.HashPassword(novaSenha);
         usuario.AtualizadoEm = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
     }
 
     public async Task RedefinirSenhaAsync(long id, string novaSenha, CancellationToken ct = default)
@@ -147,7 +157,7 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
         usuario.SenhaHash = BCrypt.Net.BCrypt.HashPassword(novaSenha);
         usuario.AtualizadoEm = DateTime.UtcNow;
         await RevogarTokensAsync(id, ct);
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
     }
 
     // ---------------------------------------------------------------- helpers

@@ -5,6 +5,7 @@ using AST.Comercial.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
@@ -99,6 +100,28 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public Task NoBancoAsync(long empresaId, Func<AppDbContext, Task> acao)
         => NoBancoAsync(empresaId, async db => { await acao(db); return true; });
+
+    /// <summary>
+    /// Faz o papel do processador em segundo plano (desligado nos testes): executa, pelo motor real,
+    /// os itens pendentes da fila de automações do registro. Devolve quantos itens foram processados.
+    /// </summary>
+    public async Task<int> ProcessarFilaAsync(long registroId)
+    {
+        List<long> pendentes;
+        using (var escopo = _fabrica.Services.CreateScope())
+        {
+            var db = escopo.ServiceProvider.GetRequiredService<AppDbContext>();
+            pendentes = await db.FilaAutomacao.IgnoreQueryFilters()
+                .Where(f => f.RegistroId == registroId && f.Status == Domain.Entidades.StatusFila.Pendente)
+                .OrderBy(f => f.Id).Select(f => f.Id).ToListAsync();
+        }
+        foreach (var id in pendentes)
+        {
+            using var escopo = _fabrica.Services.CreateScope(); // um DbContext por item, como o processador real
+            await escopo.ServiceProvider.GetRequiredService<Application.Interfaces.IMotorAutomacao>().ProcessarItemFilaAsync(id, CancellationToken.None);
+        }
+        return pendentes.Count;
+    }
 
     private static string ObterConexao()
     {

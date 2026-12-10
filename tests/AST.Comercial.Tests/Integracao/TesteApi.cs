@@ -69,6 +69,38 @@ public abstract class TesteApi(ApiFixture api)
         return corpo;
     }
 
+    /// <summary>POST que deve criar (201) e devolve o corpo.</summary>
+    protected static async Task<JsonElement> CriarAsync(HttpClient http, string url, object corpo, HttpStatusCode esperado = HttpStatusCode.Created)
+    {
+        var resp = await http.PostAsync(url, Json(corpo));
+        await EsperarAsync(resp, esperado);
+        return await LerJsonAsync(resp);
+    }
+
+    /// <summary>Id do JSON devolvido (OData usa "Id"; rotas [ApiController], "id").</summary>
+    protected static long IdDe(JsonElement json) => Prop(json, "Id").GetInt64();
+
+    /// <summary>Propriedade sem diferenciar maiúsculas (rotas OData usam PascalCase; as "@" e [ApiController], camelCase).</summary>
+    protected static JsonElement Prop(JsonElement json, string nome)
+    {
+        foreach (var p in json.EnumerateObject())
+            if (string.Equals(p.Name, nome, StringComparison.OrdinalIgnoreCase)) return p.Value;
+        throw new KeyNotFoundException($"Propriedade \"{nome}\" não encontrada em {json}");
+    }
+
+    /// <summary>Lista "value" de uma resposta OData (ou o próprio array).</summary>
+    protected static async Task<List<JsonElement>> ListaAsync(HttpClient http, string url)
+    {
+        var resp = await http.GetAsync(url);
+        await EsperarAsync(resp, HttpStatusCode.OK);
+        var json = await LerJsonAsync(resp);
+        var arr = json.ValueKind == JsonValueKind.Array ? json : json.GetProperty("value");
+        return [.. arr.EnumerateArray()];
+    }
+
+    /// <summary>Sufixo único para nomes (testes rodam num banco compartilhado pela execução).</summary>
+    protected static string Unico(string prefixo) => $"{prefixo} {Guid.NewGuid().ToString("N")[..8]}";
+
     /// <summary>Ids dos negócios devolvidos por GET /odata/Negocios (filtrando pelos ids informados).</summary>
     protected static async Task<HashSet<long>> IdsVisiveisAsync(HttpClient http, params long[] ids)
     {

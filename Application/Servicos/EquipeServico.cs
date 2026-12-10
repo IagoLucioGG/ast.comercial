@@ -6,8 +6,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AST.Comercial.Application.Servicos;
 
-public class EquipeServico(AppDbContext db) : IEquipeServico
+public class EquipeServico(AppDbContext db, IPermissaoServico permissoes) : IEquipeServico
 {
+    /// <summary>Grava e descarta o cache da empresa: o escopo "Equipe" usa os membros, que mudam aqui.</summary>
+    private async Task SalvarAsync(CancellationToken ct)
+    {
+        await db.SaveChangesAsync(ct);
+        permissoes.InvalidarEmpresa(db.EmpresaIdAtual);
+    }
+
     public IQueryable<Equipe> ObterTodos()
         => db.Equipes.AsNoTracking();
 
@@ -25,7 +32,7 @@ public class EquipeServico(AppDbContext db) : IEquipeServico
         equipe.Membros = [];
         await ValidarAsync(equipe, ct);
         db.Equipes.Add(equipe);
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
         return equipe;
     }
 
@@ -42,7 +49,7 @@ public class EquipeServico(AppDbContext db) : IEquipeServico
         equipe.ChaveExterna = chave;
         await ValidarAsync(equipe, ct);
         equipe.AtualizadoEm = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
         return equipe;
     }
 
@@ -55,7 +62,7 @@ public class EquipeServico(AppDbContext db) : IEquipeServico
         // Desvincula os membros junto com a equipe.
         var membros = await db.MembrosEquipe.Where(m => m.EquipeId == id).ToListAsync(ct);
         foreach (var m in membros) { m.Ativo = false; m.AtualizadoEm = DateTime.UtcNow; }
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
         return true;
     }
 
@@ -83,12 +90,12 @@ public class EquipeServico(AppDbContext db) : IEquipeServico
             existente.Ativo = true;
             existente.Papel = entidade.Papel;
             existente.AtualizadoEm = DateTime.UtcNow;
-            await db.SaveChangesAsync(ct);
+            await SalvarAsync(ct);
             return existente;
         }
 
         db.MembrosEquipe.Add(entidade);
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
         return entidade;
     }
 
@@ -100,7 +107,7 @@ public class EquipeServico(AppDbContext db) : IEquipeServico
             throw new RegraNegocioException("Papel inválido.");
         membro.Papel = papel;
         membro.AtualizadoEm = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
         return membro;
     }
 
@@ -110,7 +117,7 @@ public class EquipeServico(AppDbContext db) : IEquipeServico
         if (entidade is null) return false;
         entidade.Ativo = false;
         entidade.AtualizadoEm = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
         return true;
     }
 

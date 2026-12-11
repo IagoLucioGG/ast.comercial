@@ -3,6 +3,7 @@ import { reactive, computed, ref, watch } from 'vue'
 import { odataRequest } from '@/services/api'
 import { campo, mensagemErro, type Registro, type MoedaInfo } from '@/composables/useEntidadeDetalhe'
 import { useToast } from '@/composables/useToast'
+import { usePermissoes } from '@/composables/usePermissoes'
 import { CATEGORIAS, numeroOuNulo, type Opcao } from './tiposProduto'
 
 /** Aba "Dados" do produto: edita os campos reais de Produto.cs. */
@@ -63,7 +64,11 @@ function validar(): boolean {
   return Object.keys(erros).length === 0
 }
 
+// Sem permissão de editar produtos: campos só para leitura e sem os botões (o servidor também barra).
+const podeEditar = computed(() => usePermissoes().pode('Produto', 'editar'))
+
 async function salvar() {
+  if (!podeEditar.value) return
   if (!validar()) return
   salvando.value = true
   try {
@@ -92,7 +97,8 @@ async function salvar() {
 
 <template>
   <form class="pd-form" novalidate @submit.prevent="salvar">
-    <div class="pd-grade">
+    <p v-if="!podeEditar" class="pd-leitura">Seu perfil só pode consultar os produtos.</p>
+    <fieldset class="pd-grade" :disabled="!podeEditar">
       <label class="pd-campo pd-largo">
         <span>Nome *</span>
         <input v-model="form.Nome" maxlength="200" :aria-invalid="!!erros.Nome" />
@@ -140,8 +146,8 @@ async function salvar() {
         <span>Descrição</span>
         <textarea v-model="form.Descricao" rows="4" maxlength="2000"></textarea>
       </label>
-    </div>
-    <div class="pd-acoes">
+    </fieldset>
+    <div v-if="podeEditar" class="pd-acoes">
       <button type="button" class="pd-btn" :disabled="salvando" @click="preencher">Descartar alterações</button>
       <button type="submit" class="pd-btn pd-prim" :disabled="salvando">
         <i class="mdi" :class="salvando ? 'mdi-loading mdi-spin' : 'mdi-content-save-outline'"></i> Salvar
@@ -151,6 +157,8 @@ async function salvar() {
 </template>
 
 <style scoped>
+fieldset.pd-grade { border: 0; margin: 0; padding: 0; min-width: 0; }
+.pd-leitura { margin: 0 0 12px; font-size: 12px; color: var(--text-secondary); }
 .pd-form { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
 .pd-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
 .pd-campo { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-muted); }

@@ -27,6 +27,9 @@ export default defineConfig({
     },
   },
   server: {
+    // Saídas de build e de testes ficam dentro do projeto; vigiá-las só consumia CPU (os testes de
+    // ponta a ponta gravam ali o build, os traces e os prints a cada execução).
+    watch: { ignored: ['**/dist/**', '**/e2e/.resultados/**', '**/e2e/.relatorio/**', '**/e2e/.auth/**', '**/coverage/**'] },
     proxy: {
       '/api': {
         target: api,

@@ -7,6 +7,7 @@ import ModalColunas from '@/components/shared/ModalColunas.vue'
 import ModalFiltro from '@/components/shared/ModalFiltro.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import { useToast } from '@/composables/useToast'
+import { usePermissoes } from '@/composables/usePermissoes'
 import { exportarCsv } from '@/components/shared/exportacao/exportarCsv'
 import { carregarMoedas, simboloDaMoeda } from '@/components/shared/exportacao/moedas'
 import type { MoedaCsv } from '@/components/shared/exportacao/csv'
@@ -65,6 +66,9 @@ const mostrarModalColunas = ref(false)
 const mostrarFiltroDropdown = ref(false)
 const colunasVisiveis = ref<string[]>([])
 const STORAGE_KEY = computed(() => `colunas_${props.entidade}`)
+// O botão Novo só aparece para quem pode criar nesta entidade (o servidor também barra com 403).
+const { pode } = usePermissoes()
+const podeCriar = computed(() => pode(props.entidade, 'criar'))
 
 function inicializarColunas() {
   const salvas = localStorage.getItem(STORAGE_KEY.value)
@@ -306,7 +310,7 @@ onMounted(() => {
         <button class="btn-colunas" @click="mostrarModalColunas = true"><i class="mdi mdi-view-column-outline"></i> Colunas</button>
         <button class="btn-colunas" :disabled="exportando" aria-label="Exportar CSV" title="Exportar CSV com o filtro e as colunas atuais" @click="exportar"><i class="mdi" :class="exportando ? 'mdi-loading mdi-spin' : 'mdi-download'"></i> {{ exportando ? 'Exportando...' : 'Exportar' }}</button>
         <span class="total">{{ total }} registros</span>
-        <button class="btn-novo" @click="abrirNovo"><i class="mdi mdi-plus"></i> Novo</button>
+        <button v-if="podeCriar" class="btn-novo" @click="abrirNovo"><i class="mdi mdi-plus"></i> Novo</button>
       </div>
     </div>
 

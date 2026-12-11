@@ -3,6 +3,7 @@ import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { odataRequest, odataTodos, montarQuery } from '@/services/api'
 import { campo, lista, lit, mensagemErro, formatarData, formatarValorMoeda, carregarMoedas, type Registro, type MoedaInfo } from '@/composables/useEntidadeDetalhe'
 import { useToast } from '@/composables/useToast'
+import { usePermissoes } from '@/composables/usePermissoes'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import DetalheEstado from '@/components/detalhe/DetalheEstado.vue'
@@ -76,6 +77,12 @@ function validarForm(): boolean {
   return Object.keys(errosForm).length === 0
 }
 
+// Perfil sem permissão: consulta as listas sem os botões de alterar (o servidor também barra).
+const { pode } = usePermissoes()
+const podeCriar = computed(() => pode('ListaPreco', 'criar'))
+const podeEditar = computed(() => pode('ListaPreco', selecionadaId.value === 'nova' ? 'criar' : 'editar'))
+const podeExcluir = computed(() => pode('ListaPreco', 'excluir'))
+
 async function salvarLista() {
   if (!validarForm()) return
   salvandoLista.value = true
@@ -122,7 +129,8 @@ async function excluirLista() {
 const itens = ref<Registro[]>([])
 const carregandoItens = ref(false)
 const erroItens = ref('')
-const rascunho = ref<Record<number, string>>({})
+// Inputs type=number: o v-model devolve número depois que o usuário digita (por isso o String() ao ler).
+const rascunho = ref<Record<number, string | number>>({})
 const salvandoItem = ref<number | null>(null)
 
 async function carregarItens() {
@@ -142,7 +150,7 @@ async function carregarItens() {
 
 async function salvarItem(i: Registro) {
   const id = Number(campo(i, 'Id'))
-  const txt = (rascunho.value[id] ?? '').trim()
+  const txt = String(rascunho.value[id] ?? '').trim()
   const preco = Number(txt)
   if (txt === '' || !Number.isFinite(preco) || preco < 0) {
     toast.error('Informe um preço válido (zero ou maior).')
@@ -178,7 +186,7 @@ const busca = ref('')
 const sugestoes = ref<Registro[]>([])
 const buscando = ref(false)
 const produtoEscolhido = ref<Registro | null>(null)
-const precoNovo = ref('')
+const precoNovo = ref<string | number>('')
 const adicionando = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -217,7 +225,7 @@ async function adicionar() {
   const p = produtoEscolhido.value
   const preco = Number(precoNovo.value)
   if (!p) { toast.error('Escolha um produto na busca.'); return }
-  if (precoNovo.value.trim() === '' || !Number.isFinite(preco) || preco < 0) { toast.error('Informe um preço válido (zero ou maior).'); return }
+  if (String(precoNovo.value).trim() === '' || !Number.isFinite(preco) || preco < 0) { toast.error('Informe um preço válido (zero ou maior).'); return }
   adicionando.value = true
   try {
     await odataRequest('POST', 'ItensListaPreco', { ListaPrecoId: selecionadaId.value, ProdutoId: campo(p, 'Id'), Preco: preco })
@@ -267,7 +275,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 <template>
   <div class="lp">
     <aside class="lp-lateral" aria-label="Listas de preço">
-      <button class="lp-nova" type="button" @click="nova"><i class="mdi mdi-plus"></i> Nova lista</button>
+      <button v-if="podeCriar" class="lp-nova" type="button" @click="nova"><i class="mdi mdi-plus"></i> Nova lista</button>
       <DetalheEstado :carregando="carregando" :erro="erro" :vazio="!listas.length" texto-vazio="Nenhuma lista de preço ainda." icone="mdi-tag-multiple-outline" @tentar="carregarListas()">
         <ul class="lp-lista">
           <li v-for="l in listas" :key="campo(l, 'Id')">
@@ -293,7 +301,7 @@ onBeforeUnmount(() => clearTimeout(timer))
       <template v-else>
         <form class="lp-card" novalidate @submit.prevent="salvarLista">
           <h3>{{ selecionadaId === 'nova' ? 'Nova lista de preço' : 'Dados da lista' }}</h3>
-          <div class="lp-grade">
+          <fieldset class="lp-grade" :disabled="!podeEditar">
             <label class="lp-campo lp-largo">
               <span>Nome *</span>
               <input v-model="form.Nome" maxlength="200" :aria-invalid="!!errosForm.Nome" />
@@ -314,9 +322,9 @@ onBeforeUnmount(() => clearTimeout(timer))
             </label>
             <label class="lp-campo lp-check"><input v-model="form.Padrao" type="checkbox" /> <span>Lista padrão (desmarca a anterior)</span></label>
             <label class="lp-campo lp-total"><span>Descrição</span><textarea v-model="form.Descricao" rows="2" maxlength="1000"></textarea></label>
-          </div>
-          <div class="lp-acoes">
-            <button v-if="selecionadaId !== 'nova'" type="button" class="lp-btn lp-perigo" @click="confirmarExcluir = true"><i class="mdi mdi-delete-outline"></i> Excluir</button>
+          </fieldset>
+          <div v-if="podeEditar" class="lp-acoes">
+            <button v-if="selecionadaId !== 'nova' && podeExcluir" type="button" class="lp-btn lp-perigo" @click="confirmarExcluir = true"><i class="mdi mdi-delete-outline"></i> Excluir</button>
             <span class="lp-espaco"></span>
             <button v-if="selecionadaId === 'nova'" type="button" class="lp-btn" @click="selecionadaId = null">Cancelar</button>
             <button type="submit" class="lp-btn lp-prim" :disabled="salvandoLista">
@@ -328,10 +336,10 @@ onBeforeUnmount(() => clearTimeout(timer))
         <div v-if="selecionadaId !== 'nova'" class="lp-card">
           <div class="lp-cab-itens">
             <h3>Produtos e preços <small>({{ itens.length }})</small></h3>
-            <button type="button" class="lp-btn" @click="copiarAberto = true"><i class="mdi mdi-content-copy"></i> Copiar preços base</button>
+            <button v-if="podeEditar" type="button" class="lp-btn" @click="copiarAberto = true"><i class="mdi mdi-content-copy"></i> Copiar preços base</button>
           </div>
 
-          <div class="lp-add">
+          <div v-if="podeEditar" class="lp-add">
             <div class="lp-busca">
               <input v-model="busca" placeholder="Buscar produto por nome ou código..." aria-label="Buscar produto para adicionar" autocomplete="off" @input="aoDigitar" />
               <ul v-if="sugestoes.length || buscando" class="lp-sugestoes" role="listbox">
@@ -362,11 +370,11 @@ onBeforeUnmount(() => clearTimeout(timer))
                       <span class="lp-simb">{{ moedaDaLista()?.simbolo }}</span>
                       <input
                         v-model="rascunho[Number(campo(i, 'Id'))]" type="number" min="0" step="0.01" class="lp-preco"
-                        :disabled="salvandoItem === campo(i, 'Id')" :aria-label="`Preço de ${campo(campo(i, 'Produto'), 'Nome')}`"
+                        :disabled="salvandoItem === campo(i, 'Id')" :readonly="!podeEditar" :aria-label="`Preço de ${campo(campo(i, 'Produto'), 'Nome')}`"
                         @change="salvarItem(i)" @keyup.enter="($event.target as HTMLInputElement).blur()"
                       />
                     </td>
-                    <td class="acao"><button type="button" class="lp-x" :aria-label="`Remover ${campo(campo(i, 'Produto'), 'Nome')} da lista`" @click="removerItem(i)"><i class="mdi mdi-close"></i></button></td>
+                    <td class="acao"><button v-if="podeEditar" type="button" class="lp-x" :aria-label="`Remover ${campo(campo(i, 'Produto'), 'Nome')} da lista`" @click="removerItem(i)"><i class="mdi mdi-close"></i></button></td>
                   </tr>
                 </tbody>
               </table>
@@ -396,6 +404,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 </template>
 
 <style scoped>
+fieldset.lp-grade { border: 0; margin: 0; padding: 0; min-width: 0; }
 .lp { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
 .lp-lateral { display: flex; flex-direction: column; gap: 10px; }
 .lp-nova { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 14px; border: 0; border-radius: 8px; background: var(--accent); color: #000; font-size: 13px; font-weight: 600; cursor: pointer; }

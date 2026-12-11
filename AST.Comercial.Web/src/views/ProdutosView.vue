@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { odataRequest } from '@/services/api'
 import { campo, mensagemErro, carregarMoedas, type Registro, type MoedaInfo } from '@/composables/useEntidadeDetalhe'
 import { useToast } from '@/composables/useToast'
+import { usePermissoes } from '@/composables/usePermissoes'
 import TabelaEntidade, { type ColunaConfig } from '@/components/shared/TabelaEntidade.vue'
 import UiTabs, { type AbaConfig } from '@/components/ui/UiTabs.vue'
 import UiModal from '@/components/ui/UiModal.vue'
@@ -46,6 +47,7 @@ const novo = reactive({ Nome: '', Codigo: '', Preco: '' as number | string, Moed
 const erros = reactive<Record<string, string>>({})
 
 async function abrirNovo() {
+  if (!usePermissoes().pode('Produto', 'criar')) return // atalho ?novo=1 sem permissão: não abre o formulário
   novo.Nome = ''; novo.Codigo = ''; novo.Preco = ''
   Object.keys(erros).forEach((k) => delete erros[k])
   moedas.value = await carregarMoedas()

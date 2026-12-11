@@ -85,6 +85,7 @@ test.describe('Propostas', () => {
   })
 
   test('cliente aceita pelo link público, sem login', async ({ page, browser }) => {
+    test.slow() // dois navegadores (equipe e cliente) no mesmo teste
     const id = await criarPelaTela(page, unico('Proposta para aceite'))
     await page.getByRole('button', { name: 'Adicionar item' }).click()
     await preencherItem(page, 0, 'Consultoria', '1', '1500')
@@ -121,6 +122,7 @@ test.describe('Propostas', () => {
   })
 
   test('cliente recusa pelo link com motivo', async ({ page, browser }) => {
+    test.slow() // dois navegadores (equipe e cliente) no mesmo teste
     const id = await criarPelaTela(page, unico('Proposta para recusa'))
     const caminho = await compartilhar(page)
 

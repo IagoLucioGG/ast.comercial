@@ -7,7 +7,11 @@ import GraficoCard from '@/components/relatorios/GraficoCard.vue'
 import EditorGrafico from '@/components/relatorios/EditorGrafico.vue'
 import ModoApresentacao from '@/components/relatorios/ModoApresentacao.vue'
 import { useToast } from '@/composables/useToast'
+import { usePermissoes } from '@/composables/usePermissoes'
 import { PERIODOS_FALLBACK, relatoriosApi, type Catalogo, type Grafico, type Painel } from '@/components/relatorios/relatoriosApi'
+
+// Perfil só de consulta não vê o botão de criar painel (o servidor também barra).
+const podeCriarPainel = computed(() => usePermissoes().pode('PainelRelatorio', 'criar'))
 
 const route = useRoute()
 const router = useRouter()
@@ -100,13 +104,13 @@ async function salvarPainel() {
   salvandoPainel.value = true
   try {
     if (editandoPainel.value) {
-      await relatoriosApi.atualizarPainel(editandoPainel.value.id, { nome: formNome.value, descricao: formDescricao.value, compartilhado: formCompartilhado.value })
+      await relatoriosApi.atualizarPainel(editandoPainel.value.id, { nome: formNome.value.trim(), descricao: formDescricao.value.trim(), compartilhado: formCompartilhado.value })
       toast.success('Painel atualizado.')
       modalPainel.value = false
       await carregarLista()
       if (painel.value?.id === editandoPainel.value.id) await carregarPainel(editandoPainel.value.id)
     } else {
-      const novo = await relatoriosApi.criarPainel({ nome: formNome.value, descricao: formDescricao.value, compartilhado: formCompartilhado.value })
+      const novo = await relatoriosApi.criarPainel({ nome: formNome.value.trim(), descricao: formDescricao.value.trim(), compartilhado: formCompartilhado.value })
       toast.success('Painel criado.')
       modalPainel.value = false
       await carregarLista()
@@ -199,7 +203,7 @@ function apresentar(indice = 0) {
     <aside class="lateral" aria-label="Painéis de relatório">
       <div class="lat-topo">
         <h2>Painéis</h2>
-        <button class="b-pri pequeno" @click="novoPainel"><i class="mdi mdi-plus"></i> Novo</button>
+        <button v-if="podeCriarPainel" class="b-pri pequeno" @click="novoPainel"><i class="mdi mdi-plus"></i> Novo</button>
       </div>
 
       <div v-if="carregandoLista" class="lat-estado" role="status"><i class="mdi mdi-loading mdi-spin"></i> Carregando…</div>

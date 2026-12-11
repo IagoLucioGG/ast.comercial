@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue'
+import { computed, ref, watch, onMounted } from 'vue'
+import { usePermissoes } from '@/composables/usePermissoes'
 import { odataRequest } from '@/services/api'
 import { mensagemErro, formatarData, formatarValorMoeda } from '@/composables/useEntidadeDetalhe'
 import { useToast } from '@/composables/useToast'
@@ -14,7 +15,8 @@ const toast = useToast()
 const dados = ref<PrecosProduto | null>(null)
 const carregando = ref(false)
 const erro = ref('')
-const rascunho = ref<Record<number, string>>({})
+// O input é type=number: o v-model devolve número depois que o usuário digita (por isso o String() ao ler).
+const rascunho = ref<Record<number, string | number>>({})
 const salvandoLista = ref<number | null>(null)
 
 async function carregar() {
@@ -32,15 +34,19 @@ async function carregar() {
 }
 
 function alterado(listaId: number, preco: number | null): boolean {
-  const txt = (rascunho.value[listaId] ?? '').trim()
+  const txt = String(rascunho.value[listaId] ?? '').trim()
   if (txt === '') return preco !== null
   return Number(txt) !== preco
 }
 
+// Preço por lista é permissão de Listas de preço (o servidor também barra).
+const podeEditar = computed(() => usePermissoes().pode('ListaPreco', 'editar'))
+
 async function salvar(listaId: number) {
+  if (!podeEditar.value) return
   const l = dados.value?.listas.find((x) => x.listaPrecoId === listaId)
   if (!l) return
-  const txt = (rascunho.value[listaId] ?? '').trim()
+  const txt = String(rascunho.value[listaId] ?? '').trim()
   salvandoLista.value = listaId
   try {
     if (txt === '') {
@@ -91,11 +97,11 @@ onMounted(carregar)
                   <span class="pp-simb">{{ l.moedaSimbolo || dados.moedaSimbolo || '' }}</span>
                   <input
                     v-model="rascunho[l.listaPrecoId]" type="number" min="0" step="0.01" placeholder="Sem preço"
-                    :aria-label="`Preço em ${l.listaNome}`" @keyup.enter="salvar(l.listaPrecoId)"
+                    :aria-label="`Preço em ${l.listaNome}`" :readonly="!podeEditar" @keyup.enter="salvar(l.listaPrecoId)"
                   />
                 </td>
                 <td class="acao">
-                  <button
+                  <button v-if="podeEditar"
                     class="pp-salvar" :disabled="salvandoLista === l.listaPrecoId || !alterado(l.listaPrecoId, l.preco)"
                     :aria-label="`Salvar preço em ${l.listaNome}`" @click="salvar(l.listaPrecoId)"
                   >

@@ -47,15 +47,20 @@ watch(
   { immediate: true },
 )
 
+// Proposta criada: o modal fecha logo depois de pedir a ida ao detalhe. Sem esta marca, o replace abaixo
+// (limpar ?novo=1) cancelava essa navegação e o usuário voltava para a lista.
+let indoParaDetalhe = false
+
 watch(modalAberto, (aberto) => {
   // limpa ?novo=1 ao fechar para não reabrir ao recarregar
-  if (!aberto && route.query.novo) {
+  if (!aberto && route.query.novo && !indoParaDetalhe) {
     const { novo: _novo, ...resto } = route.query
     router.replace({ query: resto })
   }
 })
 
 function aoCriar(id: number, modeloId: number | null) {
+  indoParaDetalhe = true
   router.push({ path: `/propostas/${id}`, query: modeloId ? { modelo: String(modeloId) } : {} })
 }
 </script>

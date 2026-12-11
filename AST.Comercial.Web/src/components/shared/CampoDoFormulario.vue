@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import type { CampoDef } from '@/composables/useValoresCampo'
 
 /** Um campo do formulário dinâmico: campo do sistema (texto) ou campo personalizado (conforme o tipo). */
@@ -33,20 +33,23 @@ const tipoInput = computed(() => {
 })
 
 function atualizar(valor: unknown) { emit('update:modelValue', valor) }
+
+// Liga o rótulo ao controle (leitor de tela e clique no rótulo).
+const idControle = `cf-${useId()}`
 </script>
 
 <template>
   <div class="cf-campo">
-    <label :class="{ obrig: obrigatorio }">{{ rotulo }}</label>
+    <label :for="tipo === 'Booleano' ? undefined : idControle" :class="{ obrig: obrigatorio }">{{ rotulo }}</label>
 
     <textarea
-      v-if="tipo === 'TextoLongo' || tipo === 'Html'" rows="3" :value="(modelValue as string) ?? ''"
+      v-if="tipo === 'TextoLongo' || tipo === 'Html'" :id="idControle" rows="3" :value="(modelValue as string) ?? ''"
       :placeholder="campo.Placeholder || rotulo" :disabled="campo.SomenteLeitura"
       @input="atualizar(($event.target as HTMLTextAreaElement).value)"
     ></textarea>
 
     <select
-      v-else-if="tipo === 'Lista'" :value="modelValue ?? ''" :disabled="campo.SomenteLeitura"
+      v-else-if="tipo === 'Lista'" :id="idControle" :value="modelValue ?? ''" :disabled="campo.SomenteLeitura"
       @change="atualizar(($event.target as HTMLSelectElement).value === '' ? null : Number(($event.target as HTMLSelectElement).value))"
     >
       <option value="">Selecione</option>
@@ -54,12 +57,12 @@ function atualizar(valor: unknown) { emit('update:modelValue', valor) }
     </select>
 
     <label v-else-if="tipo === 'Booleano'" class="cf-check">
-      <input type="checkbox" :checked="modelValue === true" :disabled="campo.SomenteLeitura" @change="atualizar(($event.target as HTMLInputElement).checked)" />
+      <input type="checkbox" :aria-label="rotulo" :checked="modelValue === true" :disabled="campo.SomenteLeitura" @change="atualizar(($event.target as HTMLInputElement).checked)" />
       <span>Sim</span>
     </label>
 
     <input
-      v-else :type="tipoInput" :step="tipoInput === 'number' && tipo !== 'Numero' ? '0.01' : undefined"
+      v-else :id="idControle" :type="tipoInput" :step="tipoInput === 'number' && tipo !== 'Numero' ? '0.01' : undefined"
       :value="(modelValue as string | number) ?? ''" :placeholder="campo.Placeholder || rotulo"
       :maxlength="def?.TamanhoMaximo ?? undefined" :disabled="campo.SomenteLeitura" :required="obrigatorio"
       @input="atualizar(($event.target as HTMLInputElement).value)"

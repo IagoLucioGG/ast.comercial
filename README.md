@@ -209,7 +209,9 @@ npm run type-check      # checagem de tipos (vue-tsc)
 - **Ponta a ponta** ficam em `e2e/`. O próprio Playwright:
   - recria o banco `ast_comercial_e2e`;
   - compila e sobe uma API de teste na porta 5090 (binários em `bin/e2e`);
-  - sobe um Vite na porta 5174 apontando para ela.
+  - gera o build de produção do front (`dist/e2e`) e o serve com `vite preview` na porta 5174, apontando para essa API.
+
+  Cobrem login, negócios (criar, ganhar, campo calculado, escopo), clientes (criar, duplicidade, editar), atividades (criar, concluir, editar, excluir, calendário, escopo), propostas (itens e totais, aprovação, link público com aceite e recusa) e automações (criar com filtro e ação, validação, ativar/desativar), além das configurações e permissões.
 
   A API e o front de desenvolvimento (5080/5173) não são tocados, mas o PostgreSQL precisa estar no ar. Para usar outro servidor de banco, defina `AST_E2E_CONEXAO`.
 - O navegador padrão é o Edge instalado no Windows. Para trocar, use `AST_E2E_NAVEGADOR=chrome`.

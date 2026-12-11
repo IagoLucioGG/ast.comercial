@@ -211,6 +211,9 @@ function paramsSimples(a: AcaoLocal) {
   return (acaoCat(a.tipo)?.configuracao ?? []).filter((p) => !['alteracoes', 'headers'].includes(p.chave))
 }
 
+/** Texto do campo sem espaços. Inputs type=number com v-model entregam número (e .trim() quebrava o Salvar). */
+const texto = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim())
+
 function montarConfig(a: AcaoLocal): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const p of acaoCat(a.tipo)?.configuracao ?? []) {
@@ -224,7 +227,7 @@ function montarConfig(a: AcaoLocal): Record<string, unknown> {
       }
       if (Object.keys(h).length) out.headers = h
     } else {
-      const v = (a.cfg[p.chave] ?? '').trim()
+      const v = texto(a.cfg[p.chave])
       if (v === '') continue
       const numerico = /id$/i.test(p.chave) || p.chave === 'prazo' || /int|num/i.test(p.tipo)
       out[p.chave] = numerico && !isNaN(Number(v)) ? Number(v) : v
@@ -240,7 +243,7 @@ function validar(): string[] {
   if (periodico.value && !/^\d{2}:\d{2}$/.test(horario.value)) e.push('Informe o horário de execução (HH:mm).')
   blocos.value.forEach((b, bi) => b.condicoes.forEach((c, ci) => {
     if (!c.campo) e.push(`Bloco ${bi + 1}, condição ${ci + 1}: escolha o campo.`)
-    else if (operadorCat(c.operador)?.precisaValor && c.valor.trim() === '') e.push(`Bloco ${bi + 1}, condição ${ci + 1}: informe o valor.`)
+    else if (operadorCat(c.operador)?.precisaValor && texto(c.valor) === '') e.push(`Bloco ${bi + 1}, condição ${ci + 1}: informe o valor.`)
   }))
   if (!acoes.value.length) e.push('Adicione ao menos uma ação.')
   acoes.value.forEach((a, i) => {
@@ -249,7 +252,7 @@ function validar(): string[] {
       if (!p.obrigatorio) continue
       if (p.chave === 'alteracoes') { if (!a.alteracoes.some((x) => x.campo)) e.push(`Ação ${i + 1} (${cat?.nome}): informe ao menos uma alteração.`) }
       else if (p.chave === 'headers') continue
-      else if (!(a.cfg[p.chave] ?? '').trim()) e.push(`Ação ${i + 1} (${cat?.nome}): preencha "${rotuloParam(p)}".`)
+      else if (!texto(a.cfg[p.chave])) e.push(`Ação ${i + 1} (${cat?.nome}): preencha "${rotuloParam(p)}".`)
     }
   })
   return e
@@ -265,7 +268,7 @@ async function salvar() {
     horarioExecucao: periodico.value ? horario.value : null,
     filtros: blocos.value.flatMap((b, g) => b.condicoes.map((c) => ({
       grupo: g, campoReferencia: c.campo, operador: c.operador,
-      valor: operadorCat(c.operador)?.precisaValor ? c.valor : null,
+      valor: operadorCat(c.operador)?.precisaValor ? texto(c.valor) : null,
     }))),
     acoes: acoes.value.map((a) => ({ tipo: a.tipo, configuracao: montarConfig(a) })),
   }

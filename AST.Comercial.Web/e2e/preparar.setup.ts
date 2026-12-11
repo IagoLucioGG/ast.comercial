@@ -50,7 +50,7 @@ preparar('dados e sessões', async ({ browser }) => {
     await contexto.storageState({ path: arquivo })
     if (usuario === ADMIN) {
       // Aquece as telas usadas nos testes: a primeira abertura de cada uma no Vite a frio é lenta.
-      for (const url of ['/negocios', '/negocios?novo=1', '/admin', '/admin/perfis', '/admin/motivos-perda', '/clientes'])
+      for (const url of ['/negocios', '/negocios?novo=1', '/admin', '/admin/perfis', '/admin/motivos-perda', '/clientes', '/clientes?novo=1', '/atividades', '/propostas', '/propostas?novo=1', '/admin/automacoes'])
         await abrir(page, url, (p) => expect(p.locator('main, .app-main, #app').first()).toBeVisible({ timeout: 60_000 }), 2)
       await page.waitForLoadState('networkidle').catch(() => undefined)
     }

@@ -130,10 +130,10 @@ onMounted(async () => { await carregarFormulario(); await carregarDados() })
 
 <template>
 <div class="fd-overlay" @click.self="emit('fechar')">
-  <div class="fd-modal">
+  <div class="fd-modal" role="dialog" aria-modal="true" :aria-label="`${modoEdicao ? 'Editar' : 'Novo'} ${titulo}`">
     <div class="fd-head">
       <h3>{{ modoEdicao ? 'Editar' : 'Novo' }} {{ titulo }}</h3>
-      <button class="fd-close" @click="emit('fechar')"><i class="mdi mdi-close"></i></button>
+      <button class="fd-close" type="button" aria-label="Fechar" @click="emit('fechar')"><i class="mdi mdi-close" aria-hidden="true"></i></button>
     </div>
     <div class="fd-body">
       <div v-if="carregando" class="fd-loading">Carregando formulário...</div>
@@ -153,7 +153,7 @@ onMounted(async () => { await carregarFormulario(); await carregarDados() })
           </div>
         </div>
       </template>
-      <p v-if="erro" class="fd-erro">{{ erro }}</p>
+      <p v-if="erro" class="fd-erro" role="alert">{{ erro }}</p>
     </div>
     <div class="fd-foot">
       <button v-if="modoEdicao" class="fd-btn-del" @click="excluir"><i class="mdi mdi-delete-outline"></i> Excluir</button>

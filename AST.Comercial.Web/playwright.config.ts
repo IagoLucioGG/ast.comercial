@@ -38,9 +38,12 @@ export default defineConfig({
       stderr: 'pipe',
     },
     {
-      command: `npx vite --port ${PORTA_WEB} --strictPort`,
+      // Build de produção servido pelo vite preview (o proxy de /api e /odata é o mesmo do dev).
+      // Com o Vite de desenvolvimento, cada teste (navegador sem cache) pedia centenas de módulos e o proxy
+      // chegava a 5-9 s por requisição; além disso, assim o teste cobre o pacote que vai para o ar.
+      command: `npx vite build --outDir dist/e2e --emptyOutDir && npx vite preview --outDir dist/e2e --port ${PORTA_WEB} --strictPort`,
       url: `http://localhost:${PORTA_WEB}`,
-      timeout: 120_000,
+      timeout: 300_000,
       reuseExistingServer: false,
       env: { AST_API_URL: `http://localhost:${PORTA_API}`, AST_E2E: '1' },
     },

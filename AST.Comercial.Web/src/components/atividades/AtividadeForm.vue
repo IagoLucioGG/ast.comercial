@@ -223,16 +223,17 @@ const placeholderVinculo = computed(() => ({
         <small v-if="erroTitulo" class="msg-erro">Informe um título.</small>
       </label>
 
-      <label class="campo">
-        <span>Tipo</span>
+      <!-- Grupo (não <label>): um rótulo em volta dos botões virava o nome de todos eles ("Tipo") no leitor de tela. -->
+      <div class="campo" role="group" aria-labelledby="af-tipo">
+        <span id="af-tipo">Tipo</span>
         <div class="tipos">
-          <button v-for="t in TIPOS" :key="t" type="button" class="chip-tipo"
+          <button v-for="t in TIPOS" :key="t" type="button" class="chip-tipo" :aria-pressed="form.tipo === t"
             :class="{ ativo: form.tipo === t }" :style="form.tipo === t ? { borderColor: TIPO_META[t].cor, color: TIPO_META[t].cor } : {}"
             @click="form.tipo = t">
-            <i class="mdi" :class="TIPO_META[t].icone"></i> {{ TIPO_META[t].rotulo }}
+            <i class="mdi" :class="TIPO_META[t].icone" aria-hidden="true"></i> {{ TIPO_META[t].rotulo }}
           </button>
         </div>
-      </label>
+      </div>
 
       <div class="linha">
         <label class="campo">

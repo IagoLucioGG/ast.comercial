@@ -1,0 +1,118 @@
+import { expect, test, type Page } from '@playwright/test'
+import { ADMIN, ESTADO_ADMIN, ESTADO_VENDEDOR, apiComo, lerDados, ok, unico } from './apoio'
+
+const amanha = () => {
+  const d = new Date()
+  d.setDate(d.getDate() + 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+async function atividadePorTitulo(titulo: string) {
+  const api = await apiComo(ADMIN)
+  const r = await ok<{ value: { Id: number; Tipo: string; Concluida: boolean; Descricao: string | null; ClienteId: number | null; DataVencimento: string | null }[] }>(
+    await api.get(`/odata/Atividades?$filter=${encodeURIComponent(`Titulo eq '${titulo}'`)}`))
+  await api.dispose()
+  return r.value[0]
+}
+
+async function criarPelaTela(page: Page, titulo: string, opcoes: { tipo?: string; data?: string; cliente?: string } = {}) {
+  await page.goto('/atividades?novo=1')
+  const painel = page.getByRole('dialog', { name: 'Nova atividade' })
+  await painel.getByLabel('Título *').fill(titulo)
+  if (opcoes.tipo) {
+    const tipo = painel.getByRole('group', { name: 'Tipo' }).getByRole('button', { name: new RegExp(`${opcoes.tipo}$`) })
+    await tipo.click()
+    await expect(tipo).toHaveAttribute('aria-pressed', 'true')
+  }
+  if (opcoes.data) await painel.getByLabel('Vencimento').fill(opcoes.data)
+  if (opcoes.cliente) {
+    await painel.getByLabel('Vínculo').selectOption({ label: 'Cliente' })
+    await painel.getByPlaceholder('Buscar cliente…').fill(opcoes.cliente.slice(0, 10))
+    await painel.locator('button.vinc-item', { hasText: opcoes.cliente }).first().click()
+  }
+  await painel.getByRole('button', { name: /^\W*Criar\W*$/ }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Atividade criada.' })).toBeVisible()
+  await expect(painel).toBeHidden()
+}
+
+test.describe('Atividades', () => {
+  test.use({ storageState: ESTADO_ADMIN })
+
+  test('cria reunião com cliente e vencimento', async ({ page }) => {
+    const dados = lerDados()
+    const titulo = unico('Reunião de alinhamento')
+    await criarPelaTela(page, titulo, { tipo: 'Reunião', data: amanha(), cliente: dados.clienteNome })
+
+    await expect(page.locator('li.item', { hasText: titulo })).toBeVisible()
+    const a = await atividadePorTitulo(titulo)
+    expect(a?.Tipo).toBe('Reuniao')
+    expect(a?.ClienteId).toBe(dados.clienteId)
+    expect(a?.DataVencimento).toBeTruthy()
+  })
+
+  test('título vazio não salva', async ({ page }) => {
+    await page.goto('/atividades?novo=1')
+    const painel = page.getByRole('dialog', { name: 'Nova atividade' })
+    await painel.getByRole('button', { name: /^\W*Criar\W*$/ }).click()
+    await expect(painel.getByText('Informe um título.')).toBeVisible()
+  })
+
+  test('conclui pela lista e aparece nas concluídas', async ({ page }) => {
+    const titulo = unico('Enviar catálogo')
+    await criarPelaTela(page, titulo, { data: amanha() })
+
+    await page.getByRole('button', { name: `Concluir ${titulo}` }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Atividade concluída.' })).toBeVisible()
+    await page.getByRole('button', { name: /Concluídas/ }).click()
+    await expect(page.locator('li.item', { hasText: titulo }).getByRole('button', { name: 'Concluída' })).toBeDisabled()
+    expect((await atividadePorTitulo(titulo))?.Concluida).toBe(true)
+  })
+
+  test('edita e exclui', async ({ page }) => {
+    const titulo = unico('Ligar depois')
+    await criarPelaTela(page, titulo)
+
+    await page.locator('li.item', { hasText: titulo }).locator('.item-corpo').click()
+    const painel = page.getByRole('dialog', { name: 'Editar atividade' })
+    await painel.getByLabel('Descrição').fill('Retornar sobre o orçamento')
+    await painel.getByRole('button', { name: /Salvar/ }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Atividade atualizada.' })).toBeVisible()
+    await expect(painel).toBeHidden()
+    await expect.poll(async () => (await atividadePorTitulo(titulo))?.Descricao).toBe('Retornar sobre o orçamento')
+
+    // Reabrir mostra a descrição salva.
+    await page.locator('li.item', { hasText: titulo }).locator('.item-corpo').click()
+    await expect(painel.getByLabel('Descrição')).toHaveValue('Retornar sobre o orçamento')
+    await painel.getByRole('button', { name: /Excluir/ }).click()
+    await page.getByRole('dialog', { name: 'Excluir atividade' }).getByRole('button', { name: /Excluir/ }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Atividade excluída.' })).toBeVisible()
+    await expect(page.locator('li.item', { hasText: titulo })).toHaveCount(0)
+    expect(await atividadePorTitulo(titulo)).toBeUndefined()
+  })
+
+  test('calendário mostra a atividade no dia', async ({ page }) => {
+    const titulo = unico('No calendário')
+    await criarPelaTela(page, titulo, { data: amanha() })
+    await page.getByRole('tab', { name: 'Calendário' }).click()
+    await page.getByRole('button', { name: /^\W*Semana\W*$/ }).click()
+    const d = new Date(); d.setDate(d.getDate() + 1)
+    if (d.getDay() === 0) await page.getByRole('button', { name: 'Próximo período' }).click() // amanhã cai na semana seguinte
+    await expect(page.locator(`[title$="${titulo}"]`)).toBeVisible()
+  })
+})
+
+test.describe('Atividades como vendedora', () => {
+  test.use({ storageState: ESTADO_VENDEDOR })
+
+  test('não vê a atividade do admin', async ({ page }) => {
+    const titulo = unico('Atividade do admin')
+    const api = await apiComo(ADMIN)
+    await ok(await api.post('/odata/Atividades', { data: { Titulo: titulo } }))
+    await api.dispose()
+
+    const minha = unico('Atividade da vendedora')
+    await criarPelaTela(page, minha)
+    await expect(page.locator('li.item', { hasText: minha })).toBeVisible()
+    await expect(page.locator('li.item', { hasText: titulo })).toHaveCount(0)
+  })
+})

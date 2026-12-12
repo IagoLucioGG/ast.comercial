@@ -35,7 +35,7 @@ public class IndicadoresNegocioServico(AppDbContext db) : IIndicadoresNegocioSer
         // Atividades respeitam o escopo de visibilidade de atividades do usuário.
         var atividades = await db.Atividades.AsNoTracking()
             .Where(a => a.NegocioId != null && visiveis.Contains(a.NegocioId.Value))
-            .Select(a => new { NegocioId = a.NegocioId!.Value, a.Id, a.Titulo, a.Tipo, a.DataVencimento, a.Concluida, a.ConcluidaEm, a.CriadoEm })
+            .Select(a => new { NegocioId = a.NegocioId!.Value, a.Id, a.Titulo, Tipo = a.TipoAtividade != null ? a.TipoAtividade.Nome : "", a.DataVencimento, a.Concluida, a.ConcluidaEm, a.CriadoEm })
             .ToListAsync(ct);
         var porNegocio = atividades.ToLookup(a => a.NegocioId);
 
@@ -57,7 +57,7 @@ public class IndicadoresNegocioServico(AppDbContext db) : IIndicadoresNegocioSer
                 .Where(a => a.DataVencimento is null || a.DataVencimento >= agora)
                 .OrderBy(a => a.DataVencimento ?? DateTime.MaxValue).ThenBy(a => a.Id)
                 .FirstOrDefault();
-            var proximaDto = proxima is null ? null : new ProximaAtividadeDto(proxima.Id, proxima.Titulo, proxima.DataVencimento, proxima.Tipo.ToString());
+            var proximaDto = proxima is null ? null : new ProximaAtividadeDto(proxima.Id, proxima.Titulo, proxima.DataVencimento, proxima.Tipo);
             var etq = etiquetas.TryGetValue(n.Id, out var e) ? e : [];
 
             var situacao = n.Tipo ?? (n.FechadoEm is null ? TipoStatusNegocio.Aberto : TipoStatusNegocio.Ganho);

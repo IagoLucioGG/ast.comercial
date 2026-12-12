@@ -1,4 +1,4 @@
-﻿// Camada de dados do resumo comercial. Cada bloco carrega de forma independente
+// Camada de dados do resumo comercial. Cada bloco carrega de forma independente
 // (um erro não derruba os demais). Valores monetários são sempre agrupados por moeda.
 import { ref, type Ref } from 'vue'
 import { odataQuery, odataRequest, odataAction, odataTodos, montarQuery } from '@/services/api'
@@ -37,7 +37,7 @@ export interface StatusNeg { id: number; nome: string; tipoBase: number }
 export interface Etapa { id: number; nome: string; ordem: number; funilId: number }
 export interface FunilItem { id: number; nome: string; ordem: number }
 export interface AtividadeItem {
-  id: number; titulo: string; tipo: number | string; dataVencimento: string | null; concluida: boolean
+  id: number; titulo: string; tipo: number | null; dataVencimento: string | null; concluida: boolean
   negocioId?: number | null
 }
 export interface NegocioRecente {
@@ -186,12 +186,12 @@ export async function atividadesPendentes(escopo: Escopo, usuarioId: number | nu
   const filtro = juntar('Concluida eq false', filtroEscopo(escopo, usuarioId))
   const r = await odataQuery<Record<string, unknown>>(`Atividades${montarQuery({
     $filter: filtro, $orderby: 'DataVencimento asc,Id asc', $top: 8,
-    $select: 'Id,Titulo,Tipo,DataVencimento,Concluida,NegocioId',
+    $select: 'Id,Titulo,TipoAtividadeId,DataVencimento,Concluida,NegocioId',
   })}`)
   return (r.value ?? []).map((l) => ({
     id: num(pega(l, 'Id')),
     titulo: texto(pega(l, 'Titulo')) || '(sem título)',
-    tipo: (pega(l, 'Tipo') as number | string | undefined) ?? 0,
+    tipo: typeof pega(l, 'TipoAtividadeId') === 'number' ? num(pega(l, 'TipoAtividadeId')) : null,
     dataVencimento: texto(pega(l, 'DataVencimento')) || null,
     concluida: pega(l, 'Concluida') === true,
     negocioId: idOuNulo(pega(l, 'NegocioId')),

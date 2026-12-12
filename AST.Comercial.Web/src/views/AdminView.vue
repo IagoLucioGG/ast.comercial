@@ -78,6 +78,7 @@ const categorias: AdminCategoria[] = [
       { icon: 'mdi-list-status', label: 'Status de cliente', componente: 'StatusCliente', slug: 'status-cliente', descricao: 'Clientes: situação do cadastro' },
       { icon: 'mdi-flag-variant-outline', label: 'Status de negócio', componente: 'StatusNegocio', slug: 'status-negocio', descricao: 'Negócios: em aberto, ganho, perdido' },
       { icon: 'mdi-thumb-down-outline', label: 'Motivos de perda', componente: 'MotivosPerda', slug: 'motivos-perda', descricao: 'Negócios: por que o negócio foi perdido' },
+      { icon: 'mdi-calendar-check-outline', label: 'Tipos de atividade', componente: 'TiposAtividade', slug: 'tipos-atividade', descricao: 'Atividades: tarefa, ligação, reunião e os que você criar' },
       { icon: 'mdi-tag-multiple-outline', label: 'Etiquetas', componente: 'Etiquetas', slug: 'etiquetas', descricao: 'Marcadores coloridos dos registros' },
       { icon: 'mdi-folder-outline', label: 'Famílias de produto', componente: 'FamiliasProduto', slug: 'familias-produto', descricao: 'Produtos: agrupamento principal' },
       { icon: 'mdi-folder-multiple-outline', label: 'Grupos de produto', componente: 'GruposProduto', slug: 'grupos-produto', descricao: 'Produtos: subgrupos' },

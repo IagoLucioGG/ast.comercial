@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
-  TIPO_META, chaveDia, formatarHora, intervaloCalendario, iniciais, nomeCurto,
+  chaveDia, formatarHora, intervaloCalendario, iniciais, nomeCurto,
   type Atividade, type ModoCalendario,
 } from './atividades'
+import { metaTipo } from '@/composables/useTiposAtividade'
 
 const props = defineProps<{
   modo: ModoCalendario
@@ -75,10 +76,10 @@ function atrasada(a: Atividade): boolean {
         <div class="chips">
           <button v-for="a in visiveis(d)" :key="a.Id" type="button" class="chip"
             :class="{ feita: a.Concluida, atrasada: atrasada(a) }"
-            :style="{ '--cor': TIPO_META[a.Tipo].cor }"
-            :title="`${TIPO_META[a.Tipo].rotulo}: ${a.Titulo}`"
+            :style="{ '--cor': metaTipo(a.TipoAtividadeId).cor }"
+            :title="`${metaTipo(a.TipoAtividadeId).rotulo}: ${a.Titulo}`"
             @click.stop="emit('abrir', a)">
-            <i class="mdi" :class="TIPO_META[a.Tipo].icone"></i>
+            <i class="mdi" :class="metaTipo(a.TipoAtividadeId).icone"></i>
             <span class="hora">{{ formatarHora(a.DataVencimento!) }}</span>
             <span class="tit">{{ a.Titulo }}</span>
             <span v-if="a.ResponsavelNome" class="ini" :title="'Responsável: ' + nomeCurto(a.ResponsavelNome)">{{ iniciais(a.ResponsavelNome) }}</span>

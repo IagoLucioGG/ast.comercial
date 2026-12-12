@@ -112,6 +112,7 @@ public static partial class MapaPermissaoRotas
         ["empresas"] = new(CatalogoEntidades.Empresa),
         ["statusnegocios"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["statusclientes"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
+        ["tiposatividade"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["motivosperda"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["origenscontato"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["ramosatividade"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
@@ -127,7 +128,7 @@ public static partial class MapaPermissaoRotas
     private static readonly HashSet<string> SubCadastrosAuxiliares = new(StringComparer.OrdinalIgnoreCase)
     {
         "clientes@origens", "clientes@status", "clientes@statusclientes", "clientes@ramosatividade", "clientes@portes",
-        "negocios@status", "negocios@motivosperda",
+        "negocios@status", "negocios@motivosperda", "atividades@tipos",
         "produtos@familias", "produtos@grupos",
     };
 

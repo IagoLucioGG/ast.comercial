@@ -45,7 +45,7 @@ public class AutomacoesTests(ApiFixture api) : TesteApi(api)
         var marca = Guid.NewGuid().ToString("N")[..10];
         using var admin = await ComoAsync(Cenario.EmailAdminA);
         await EsperarAsync(await admin.PostAsJsonAsync("/api/automacoes", Automacao(marca, "Criado",
-            [new { tipo = "CriarTarefa", configuracao = new { titulo = $"Ligar {marca}", tipo = "Ligacao", prazo = 2 } }], valorMinimo: 10000)), HttpStatusCode.Created);
+            [new { tipo = "CriarTarefa", configuracao = new { titulo = $"Ligar {marca}", tipoAtividadeId = C.TipoLigacao, prazo = 2 } }], valorMinimo: 10000)), HttpStatusCode.Created);
 
         var grande = await CriarNegocioPelaApiAsync(admin, $"Grande {marca}", 20000);
         var pequeno = await CriarNegocioPelaApiAsync(admin, $"Pequeno {marca}", 500);
@@ -55,6 +55,7 @@ public class AutomacoesTests(ApiFixture api) : TesteApi(api)
         var tarefas = await Api.NoBancoAsync(C.EmpresaA, db => db.Atividades.AsNoTracking().Where(a => a.Titulo == $"Ligar {marca}").ToListAsync());
         var tarefa = Assert.Single(tarefas);
         Assert.Equal(grande, tarefa.NegocioId);
+        Assert.Equal(C.TipoLigacao, tarefa.TipoAtividadeId);
         Assert.InRange(tarefa.DataVencimento!.Value, DateTime.UtcNow.AddDays(1.9), DateTime.UtcNow.AddDays(2.1));
     }
 

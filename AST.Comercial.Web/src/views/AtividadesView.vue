@@ -6,14 +6,16 @@ import { useToast } from '@/composables/useToast'
 import AtividadeForm from '@/components/atividades/AtividadeForm.vue'
 import CalendarioAtividades from '@/components/atividades/CalendarioAtividades.vue'
 import {
-  TIPOS, TIPO_META, normalizar, inicioDoDia, somarDias, formatarDataHora, intervaloCalendario,
+  normalizar, inicioDoDia, somarDias, formatarDataHora, intervaloCalendario,
   EXPAND_ATIVIDADE, iniciais, nomeCurto, carregarUsuariosAtivos, usuarioLogadoId,
-  type Atividade, type ModoCalendario, type TipoAtividade, type UsuarioOpcao,
+  type Atividade, type ModoCalendario, type UsuarioOpcao,
 } from '@/components/atividades/atividades'
+import { useTiposAtividade } from '@/composables/useTiposAtividade'
 
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const { tipos, meta } = useTiposAtividade()
 
 type Visao = 'lista' | 'calendario'
 const visao = ref<Visao>('lista')
@@ -27,7 +29,7 @@ let seq = 0
 
 // Filtros
 const busca = ref('')
-const filtroTipo = ref<TipoAtividade | ''>('')
+const filtroTipo = ref<number | ''>('')
 const filtroVinculo = ref<'' | 'cliente' | 'contato' | 'negocio' | 'nenhum'>('')
 const mostrarConcluidas = ref(false)
 
@@ -103,7 +105,7 @@ const filtrados = computed(() => {
   const q = busca.value.trim().toLowerCase()
   return itens.value.filter((a) => {
     if (q && !(`${a.Titulo} ${a.ClienteNome ?? ''} ${a.ContatoNome ?? ''} ${a.NegocioTitulo ?? ''}`.toLowerCase().includes(q))) return false
-    if (filtroTipo.value && a.Tipo !== filtroTipo.value) return false
+    if (filtroTipo.value !== '' && a.TipoAtividadeId !== filtroTipo.value) return false
     if (filtroVinculo.value === 'cliente' && !a.ClienteId) return false
     if (filtroVinculo.value === 'contato' && !a.PessoaContatoId) return false
     if (filtroVinculo.value === 'negocio' && !a.NegocioId) return false
@@ -232,7 +234,7 @@ function irVinculo(a: Atividade) {
       </select>
       <select v-model="filtroTipo" aria-label="Filtrar por tipo">
         <option value="">Todos os tipos</option>
-        <option v-for="t in TIPOS" :key="t" :value="t">{{ TIPO_META[t].rotulo }}</option>
+        <option v-for="t in tipos" :key="t.id" :value="t.id">{{ t.nome }}</option>
       </select>
       <select v-model="filtroVinculo" aria-label="Filtrar por vínculo">
         <option value="">Qualquer vínculo</option>
@@ -288,8 +290,8 @@ function irVinculo(a: Atividade) {
                   :aria-label="a.Concluida ? 'Concluída' : `Concluir ${a.Titulo}`" @click="concluir(a)">
                   <i class="mdi" :class="a.Concluida ? 'mdi-check-circle' : 'mdi-circle-outline'"></i>
                 </button>
-                <span class="icone-tipo" :style="{ color: TIPO_META[a.Tipo].cor }" :title="TIPO_META[a.Tipo].rotulo">
-                  <i class="mdi" :class="TIPO_META[a.Tipo].icone"></i>
+                <span class="icone-tipo" :style="{ color: meta(a.TipoAtividadeId).cor }" :title="meta(a.TipoAtividadeId).rotulo">
+                  <i class="mdi" :class="meta(a.TipoAtividadeId).icone"></i>
                 </span>
                 <button class="item-corpo" @click="abrirEdicao(a)">
                   <span class="item-tit">{{ a.Titulo }}</span>

@@ -21,7 +21,7 @@ import PerfisPermissoes from './permissoes/PerfisPermissoes.vue'
 import FluxosAprovacaoAdmin from './aprovacoes/FluxosAprovacaoAdmin.vue'
 import {
   OrigensAdmin, RamosAdmin, PortesAdmin, StatusClienteAdmin,
-  MotivosPerdaAdmin, StatusNegocioAdmin, FamiliasProdutoAdmin, GruposProdutoAdmin,
+  MotivosPerdaAdmin, StatusNegocioAdmin, FamiliasProdutoAdmin, GruposProdutoAdmin, TiposAtividadeAdmin,
 } from './comum/cadastrosAux'
 
 const props = defineProps<{ titulo: string; componente: string; categoria?: string }>()
@@ -53,6 +53,7 @@ const componentes: Record<string, any> = {
   Portes: PortesAdmin,
   StatusCliente: StatusClienteAdmin,
   MotivosPerda: MotivosPerdaAdmin,
+  TiposAtividade: TiposAtividadeAdmin,
   StatusNegocio: StatusNegocioAdmin,
   FamiliasProduto: FamiliasProdutoAdmin,
   GruposProduto: GruposProdutoAdmin,

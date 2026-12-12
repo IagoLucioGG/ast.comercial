@@ -1,22 +1,13 @@
 // Tipos, metadados e utilitários de data compartilhados pela tela de Atividades.
 import { odataTodos } from '@/services/api'
 
-export const TIPOS = ['Tarefa', 'Ligacao', 'Email', 'Reuniao', 'Nota'] as const
-export type TipoAtividade = (typeof TIPOS)[number]
-
-export const TIPO_META: Record<TipoAtividade, { rotulo: string; icone: string; cor: string }> = {
-  Tarefa: { rotulo: 'Tarefa', icone: 'mdi-checkbox-marked-circle-outline', cor: '#3b82f6' },
-  Ligacao: { rotulo: 'Ligação', icone: 'mdi-phone-outline', cor: '#22c55e' },
-  Email: { rotulo: 'E-mail', icone: 'mdi-email-outline', cor: '#f59e0b' },
-  Reuniao: { rotulo: 'Reunião', icone: 'mdi-account-group-outline', cor: '#a855f7' },
-  Nota: { rotulo: 'Nota', icone: 'mdi-note-text-outline', cor: '#64748b' },
-}
+// Os tipos de atividade são cadastro da empresa: rótulo, ícone e cor vêm de useTiposAtividade (metaTipo).
 
 export interface Atividade {
   Id: number
   Titulo: string
   Descricao?: string | null
-  Tipo: TipoAtividade
+  TipoAtividadeId: number | null
   DataVencimento?: Date | null
   ConcluidaEm?: Date | null
   Concluida: boolean
@@ -30,17 +21,13 @@ export interface Atividade {
   ResponsavelNome?: string | null
 }
 
-/** Converte a linha crua do OData (Tipo pode vir como texto ou número; datas como ISO) em Atividade. */
+/** Converte a linha crua do OData (datas como ISO) em Atividade. */
 export function normalizar(r: Record<string, any>): Atividade {
-  const tipoBruto = r.Tipo
-  const tipo: TipoAtividade = typeof tipoBruto === 'number'
-    ? (TIPOS[tipoBruto] ?? 'Tarefa')
-    : ((TIPOS as readonly string[]).includes(tipoBruto) ? tipoBruto : 'Tarefa')
   return {
     Id: r.Id,
     Titulo: r.Titulo ?? '',
     Descricao: r.Descricao ?? null,
-    Tipo: tipo,
+    TipoAtividadeId: typeof r.TipoAtividadeId === 'number' ? r.TipoAtividadeId : null,
     DataVencimento: lerData(r.DataVencimento),
     ConcluidaEm: lerData(r.ConcluidaEm),
     Concluida: !!r.Concluida,

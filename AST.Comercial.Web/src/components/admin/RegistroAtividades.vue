@@ -5,9 +5,10 @@ import { odataQuery, montarQuery } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { msgErro, dataBr } from './comum/adminApi'
 import './comum/admin-comum.css'
+import { useTiposAtividade } from '@/composables/useTiposAtividade'
 
 interface Atividade {
-  Id: number; Titulo: string; Tipo: string; DataVencimento: string | null; Concluida: boolean
+  Id: number; Titulo: string; TipoAtividadeId: number | null; DataVencimento: string | null; Concluida: boolean
   ConcluidaEm: string | null; CriadoEm: string
   ClienteId: number | null; PessoaContatoId: number | null; NegocioId: number | null
 }
@@ -20,9 +21,8 @@ const erro = ref('')
 const pagina = ref(1)
 const porPagina = ref(20)
 
-const filtros = ref({ busca: '', tipo: '', vinculo: '', situacao: '', de: '', ate: '' })
-const TIPOS = ['Tarefa', 'Ligacao', 'Email', 'Reuniao', 'Nota']
-const ROTULO_TIPO: Record<string, string> = { Tarefa: 'Tarefa', Ligacao: 'Ligação', Email: 'E-mail', Reuniao: 'Reunião', Nota: 'Nota' }
+const filtros = ref<{ busca: string; tipo: number | ''; vinculo: string; situacao: string; de: string; ate: string }>({ busca: '', tipo: '', vinculo: '', situacao: '', de: '', ate: '' })
+const { tipos, meta } = useTiposAtividade()
 
 const totalPaginas = computed(() => Math.max(1, Math.ceil(total.value / porPagina.value)))
 const temFiltro = computed(() => Object.values(filtros.value).some((v) => v !== ''))
@@ -38,7 +38,7 @@ function montarFiltro(): string {
   const f = filtros.value
   const partes: string[] = []
   if (f.busca.trim()) partes.push(`contains(tolower(Titulo),'${f.busca.trim().toLowerCase().replace(/'/g, "''")}')`)
-  if (TIPOS.includes(f.tipo)) partes.push(`Tipo eq '${f.tipo}'`)
+  if (typeof f.tipo === 'number') partes.push(`TipoAtividadeId eq ${f.tipo}`)
   if (f.vinculo === 'cliente') partes.push('ClienteId ne null')
   else if (f.vinculo === 'contato') partes.push('PessoaContatoId ne null')
   else if (f.vinculo === 'negocio') partes.push('NegocioId ne null')
@@ -60,7 +60,7 @@ async function carregar() {
       $orderby: 'CriadoEm desc',
       $count: true,
       $filter: montarFiltro(),
-      $select: 'Id,Titulo,Tipo,DataVencimento,Concluida,ConcluidaEm,CriadoEm,ClienteId,PessoaContatoId,NegocioId',
+      $select: 'Id,Titulo,TipoAtividadeId,DataVencimento,Concluida,ConcluidaEm,CriadoEm,ClienteId,PessoaContatoId,NegocioId',
     })
     const r = await odataQuery<Atividade>(`Atividades${q}`)
     itens.value = r.value
@@ -102,7 +102,7 @@ onMounted(carregar)
         <label for="ra-tipo">Tipo</label>
         <select id="ra-tipo" v-model="filtros.tipo" class="adm-select" @change="aplicar">
           <option value="">Todos</option>
-          <option v-for="t in TIPOS" :key="t" :value="t">{{ ROTULO_TIPO[t] }}</option>
+          <option v-for="t in tipos" :key="t.id" :value="t.id">{{ t.nome }}</option>
         </select>
       </div>
       <div class="adm-campo">
@@ -156,7 +156,7 @@ onMounted(carregar)
           <template v-else>
             <tr v-for="a in itens" :key="a.Id">
               <td class="adm-principal">{{ a.Titulo }}</td>
-              <td><span class="badge-tipo">{{ ROTULO_TIPO[a.Tipo] ?? a.Tipo }}</span></td>
+              <td><span class="badge-tipo"><i class="mdi" :class="meta(a.TipoAtividadeId).icone" :style="{ color: meta(a.TipoAtividadeId).cor }" aria-hidden="true"></i> {{ meta(a.TipoAtividadeId).rotulo }}</span></td>
               <td>{{ vinculo(a) }}</td>
               <td>{{ dataBr(a.DataVencimento) }}</td>
               <td><span class="adm-dot" :class="{ on: a.Concluida }" :style="a.Concluida ? '' : 'background:#f59e0b'"></span>{{ a.Concluida ? 'Concluída' : 'Pendente' }}</td>

@@ -1,17 +1,30 @@
 <script setup lang="ts">
 // Listas de apoio configuráveis (origens, ramos, portes, status de cliente, motivos de perda,
-// status de negócio, famílias e grupos de produto). Backend: odata/AdminCadastros/{tipo}.
+// status de negócio, famílias e grupos de produto, tipos de atividade). Backend: odata/AdminCadastros/{tipo}.
 import { computed } from 'vue'
 import CadastroLista from './comum/CadastroLista.vue'
-import { apiCadastroAux, type CampoCadastro } from './comum/adminApi'
+import { apiCadastroAux, type ApiCadastro, type CampoCadastro } from './comum/adminApi'
+import { recarregarTiposAtividade } from '@/composables/useTiposAtividade'
 
-type Tipo = 'origens' | 'ramos' | 'portes' | 'status-cliente' | 'motivos-perda' | 'status-negocio' | 'familias-produto' | 'grupos-produto'
+type Tipo = 'origens' | 'ramos' | 'portes' | 'status-cliente' | 'motivos-perda' | 'status-negocio' | 'familias-produto' | 'grupos-produto' | 'tipos-atividade'
 const props = defineProps<{ tipo: Tipo }>()
 
 const nome = (rotulo = 'Nome'): CampoCadastro => ({ chave: 'nome', rotulo, tipo: 'texto', obrigatorio: true, maxLength: 150, lista: true })
 const ordem: CampoCadastro = { chave: 'ordem', rotulo: 'Ordem', tipo: 'numero', lista: true, valorPadrao: 0, ajuda: 'Menor número aparece primeiro.' }
 const cor: CampoCadastro = { chave: 'cor', rotulo: 'Cor', tipo: 'cor', lista: true, valorPadrao: '#06b6d4', ajuda: 'Formato #RRGGBB.' }
 const padrao: CampoCadastro = { chave: 'padrao', rotulo: 'Padrão', tipo: 'checkbox', lista: true, ajuda: 'Só um registro pode ser o padrão.' }
+
+/** Ícones oferecidos para os tipos de atividade (Material Design Icons). */
+const ICONES_ATIVIDADE: [string, string][] = [
+  ['mdi-checkbox-marked-circle-outline', 'Tarefa'], ['mdi-phone-outline', 'Telefone'], ['mdi-email-outline', 'E-mail'],
+  ['mdi-account-group-outline', 'Reunião'], ['mdi-note-text-outline', 'Nota'], ['mdi-whatsapp', 'WhatsApp'],
+  ['mdi-video-outline', 'Videochamada'], ['mdi-car-outline', 'Visita'], ['mdi-map-marker-outline', 'Local'],
+  ['mdi-presentation', 'Apresentação'], ['mdi-file-document-outline', 'Documento'], ['mdi-file-sign', 'Contrato'],
+  ['mdi-currency-usd', 'Financeiro'], ['mdi-truck-outline', 'Entrega'], ['mdi-tools', 'Suporte técnico'],
+  ['mdi-school-outline', 'Treinamento'], ['mdi-coffee-outline', 'Café'], ['mdi-silverware-fork-knife', 'Almoço'],
+  ['mdi-calendar-outline', 'Agenda'], ['mdi-bell-outline', 'Lembrete'], ['mdi-message-text-outline', 'Mensagem'],
+  ['mdi-linkedin', 'LinkedIn'], ['mdi-star-outline', 'Destaque'], ['mdi-flag-outline', 'Marco'],
+]
 
 interface Config { singular: string; artigo: 'o' | 'a'; vazio: string; campos: (itens: Record<string, unknown>[]) => CampoCadastro[] }
 
@@ -33,6 +46,15 @@ const configs: Record<Tipo, Config> = {
     ],
   },
   'familias-produto': { singular: 'Família de produto', artigo: 'a', vazio: 'Nenhuma família cadastrada.', campos: () => [nome(), ordem] },
+  'tipos-atividade': {
+    singular: 'Tipo de atividade', artigo: 'o', vazio: 'Nenhum tipo cadastrado.',
+    campos: () => [
+      nome(),
+      { chave: 'icone', rotulo: 'Ícone', tipo: 'icone', lista: true, largo: true, valorPadrao: ICONES_ATIVIDADE[0]![0], opcoes: ICONES_ATIVIDADE.map(([valor, rotulo]) => ({ valor, rotulo })) },
+      cor, ordem,
+      { ...padrao, ajuda: 'Usado quando a atividade é criada sem escolher o tipo. Só um tipo pode ser o padrão.' },
+    ],
+  },
   'grupos-produto': {
     singular: 'Grupo de produto', artigo: 'o', vazio: 'Nenhum grupo cadastrado.',
     campos: () => [nome(), { chave: 'familiaProdutoId', rotulo: 'Família', tipo: 'select', lista: true, opcoes: familias.value }, ordem],
@@ -60,7 +82,17 @@ onMounted(async () => {
 })
 
 const cfg = computed(() => configs[props.tipo])
-const api = computed(() => apiCadastroAux(props.tipo))
+// Tipos de atividade ficam em cache nas telas: recarrega depois de qualquer alteração.
+function comRecarga(api: ApiCadastro): ApiCadastro {
+  const depois = async <T>(p: Promise<T>) => { const r = await p; void recarregarTiposAtividade().catch(() => {}); return r }
+  return {
+    carregar: api.carregar,
+    criar: api.criar && ((d) => depois(api.criar!(d))),
+    atualizar: api.atualizar && ((id, d) => depois(api.atualizar!(id, d))),
+    remover: api.remover && ((id) => depois(api.remover!(id))),
+  }
+}
+const api = computed(() => props.tipo === 'tipos-atividade' ? comRecarga(apiCadastroAux(props.tipo)) : apiCadastroAux(props.tipo))
 </script>
 
 <template>

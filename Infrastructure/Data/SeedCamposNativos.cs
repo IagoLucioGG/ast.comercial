@@ -112,7 +112,7 @@ public static class SeedCamposNativos
             ("Descrição", "Descricao", TipoCampo.TextoLongo, false),
             ("Data de vencimento", "DataVencimento", TipoCampo.DataHora, false),
             ("Concluída em", "ConcluidaEm", TipoCampo.DataHora, false),
-            ("Tipo", "Tipo", TipoCampo.Texto, false),
+            ("Tipo", "TipoAtividadeId", TipoCampo.Numero, false),
         });
 
         // PessoaContato - contatos vinculados a clientes

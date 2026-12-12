@@ -320,6 +320,12 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
                 if (!await db.Etiquetas.AnyAsync(s => s.Id == id, ct)) erros.Add($"{prefixo}: etiquetaId {id} não existe nesta empresa.");
                 break;
             }
+            case TipoAcao.CriarTarefa:
+            {
+                if (!c.TryGetProperty("tipoAtividadeId", out var tp) || tp.ValueKind != JsonValueKind.Number || !tp.TryGetInt64(out var id)) break;
+                if (!await db.TiposAtividade.AnyAsync(s => s.Id == id, ct)) erros.Add($"{prefixo}: o tipo de atividade {id} não existe nesta empresa.");
+                break;
+            }
         }
         return erros;
     }

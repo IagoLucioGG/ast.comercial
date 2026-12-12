@@ -7,8 +7,11 @@ export function msgErro(e: unknown, padrao = 'Não foi possível concluir a oper
   return padrao
 }
 
-/** multi: vários valores das opções (lista de ids); vazio é gravado como lista vazia. */
-export type TipoCampo = 'texto' | 'textarea' | 'numero' | 'cor' | 'select' | 'checkbox' | 'multi'
+/**
+ * multi: vários valores das opções (lista de ids); vazio é gravado como lista vazia.
+ * icone: escolha de uma das opções (valor = classe mdi), mostrada como grade de ícones.
+ */
+export type TipoCampo = 'texto' | 'textarea' | 'numero' | 'cor' | 'select' | 'checkbox' | 'multi' | 'icone'
 
 export interface OpcaoCampo { valor: string | number; rotulo: string }
 

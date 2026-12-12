@@ -4,7 +4,8 @@ import UiSlideOver from '@/components/ui/UiSlideOver.vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import { odataRequest, odataQuery, ApiError } from '@/services/api'
 import { useToast } from '@/composables/useToast'
-import { TIPOS, TIPO_META, paraInputData, paraInputHora, type Atividade, type TipoAtividade } from './atividades'
+import { paraInputData, paraInputHora, type Atividade } from './atividades'
+import { useTiposAtividade } from '@/composables/useTiposAtividade'
 
 const props = defineProps<{
   modelValue: boolean
@@ -20,12 +21,15 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const { tipos, padrao } = useTiposAtividade()
+// A lista pode chegar depois de abrir o formulário: a atividade nova assume o tipo padrão.
+watch(padrao, (p) => { if (p && !props.atividade && form.tipo === null) form.tipo = p.id })
 
 type Vinculo = 'nenhum' | 'cliente' | 'contato' | 'negocio'
 
 interface FormState {
   titulo: string
-  tipo: TipoAtividade
+  tipo: number | null
   data: string
   hora: string
   vinculo: Vinculo
@@ -44,7 +48,7 @@ const editando = computed(() => !!props.atividade)
 
 function estadoVazio(): FormState {
   return {
-    titulo: '', tipo: 'Tarefa', data: '', hora: '',
+    titulo: '', tipo: padrao.value?.id ?? null, data: '', hora: '',
     vinculo: 'nenhum', vinculoId: null, vinculoRotulo: '', descricao: '',
   }
 }
@@ -66,7 +70,7 @@ watch(() => props.modelValue, (aberto) => {
 function carregarDe(a: Atividade) {
   Object.assign(form, estadoVazio())
   form.titulo = a.Titulo
-  form.tipo = a.Tipo
+  form.tipo = a.TipoAtividadeId
   if (a.DataVencimento) {
     form.data = paraInputData(a.DataVencimento)
     form.hora = paraInputHora(a.DataVencimento)
@@ -153,7 +157,7 @@ async function salvar() {
   salvando.value = true
   const corpo: Record<string, unknown> = {
     Titulo: form.titulo.trim(),
-    Tipo: form.tipo,
+    TipoAtividadeId: form.tipo,
     DataVencimento: montarVencimento(),
     Descricao: form.descricao.trim() || null,
     ClienteId: form.vinculo === 'cliente' ? form.vinculoId : null,
@@ -169,7 +173,7 @@ async function salvar() {
       Id: r.Id ?? props.atividade?.Id ?? 0,
       Titulo: corpo.Titulo as string,
       Descricao: corpo.Descricao as string | null,
-      Tipo: form.tipo,
+      TipoAtividadeId: (r.TipoAtividadeId as number | undefined) ?? form.tipo,
       DataVencimento: corpo.DataVencimento ? new Date(corpo.DataVencimento as string) : null,
       ConcluidaEm: props.atividade?.ConcluidaEm ?? null,
       Concluida: props.atividade?.Concluida ?? false,
@@ -227,11 +231,12 @@ const placeholderVinculo = computed(() => ({
       <div class="campo" role="group" aria-labelledby="af-tipo">
         <span id="af-tipo">Tipo</span>
         <div class="tipos">
-          <button v-for="t in TIPOS" :key="t" type="button" class="chip-tipo" :aria-pressed="form.tipo === t"
-            :class="{ ativo: form.tipo === t }" :style="form.tipo === t ? { borderColor: TIPO_META[t].cor, color: TIPO_META[t].cor } : {}"
-            @click="form.tipo = t">
-            <i class="mdi" :class="TIPO_META[t].icone" aria-hidden="true"></i> {{ TIPO_META[t].rotulo }}
+          <button v-for="t in tipos" :key="t.id" type="button" class="chip-tipo" :aria-pressed="form.tipo === t.id"
+            :class="{ ativo: form.tipo === t.id }" :style="form.tipo === t.id ? { borderColor: t.cor, color: t.cor } : {}"
+            @click="form.tipo = t.id">
+            <i class="mdi" :class="t.icone" aria-hidden="true"></i> {{ t.nome }}
           </button>
+          <span v-if="!tipos.length" class="nota">Carregando tipos…</span>
         </div>
       </div>
 

@@ -232,7 +232,7 @@ public static class SeedFormulariosPadrao
             [],
             camposSoltos: [
                 ("Título", "Titulo", true), ("Descrição", "Descricao", false),
-                ("Tipo", "Tipo", false),
+                ("Tipo", "TipoAtividadeId", false),
                 ("Data de vencimento", "DataVencimento", false), ("Concluída em", "ConcluidaEm", false),
             ]));
 

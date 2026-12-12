@@ -81,7 +81,7 @@ public static partial class CatalogoAutomacao
         new(TipoAcao.CriarTarefa, "Criar tarefa", true, null,
         [
             new("titulo", "texto", true, "Título da tarefa (até 200)."),
-            new("tipo", "texto", false, "Tarefa, Ligacao, Email, Reuniao ou Nota."),
+            new("tipoAtividadeId", "numero", false, "Id do tipo de atividade (vazio = tipo padrão)."),
             new("prazo", "numero", false, "Prazo em dias a partir da execução (0 a 3650; padrão 3).")
         ]),
         new(TipoAcao.AlterarStatus, "Alterar status", true, [EntidadeAlvo.Negocio],
@@ -215,11 +215,9 @@ public static partial class CatalogoAutomacao
                 if (!c.TryGetProperty("titulo", out var t) || t.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(t.GetString()))
                     erros.Add($"{prefixo}: 'titulo' é obrigatório.");
                 else if (t.GetString()!.Length > 200) erros.Add($"{prefixo}: 'titulo' excede 200 caracteres.");
-                if (c.TryGetProperty("tipo", out var tp) && tp.ValueKind != JsonValueKind.Null)
-                {
-                    if (tp.ValueKind != JsonValueKind.String || !Enum.TryParse<TipoAtividade>(tp.GetString(), true, out var ta) || !Enum.IsDefined(ta))
-                        erros.Add($"{prefixo}: 'tipo' inválido. Use {string.Join(", ", Enum.GetNames<TipoAtividade>())}.");
-                }
+                if (c.TryGetProperty("tipoAtividadeId", out var tp) && tp.ValueKind != JsonValueKind.Null
+                    && !(tp.ValueKind == JsonValueKind.Number && tp.TryGetInt64(out var ta) && ta > 0))
+                    erros.Add($"{prefixo}: 'tipoAtividadeId' deve ser o id de um tipo de atividade.");
                 if (c.TryGetProperty("prazo", out var pz) && pz.ValueKind != JsonValueKind.Null
                     && !(pz.ValueKind == JsonValueKind.Number && pz.TryGetInt32(out var dias) && dias is >= 0 and <= 3650))
                     erros.Add($"{prefixo}: 'prazo' deve ser um inteiro de 0 a 3650 (dias).");

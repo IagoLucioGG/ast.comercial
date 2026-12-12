@@ -3,13 +3,13 @@ import { chaveDia, iniciais, intervaloCalendario, nomeCurto, normalizar, paraInp
 import { intervaloDoPeriodo } from '../dashboard/dashboardDados'
 
 describe('atividades', () => {
-  it('normaliza tipo numérico ou texto e datas sem fuso como UTC', () => {
-    const a = normalizar({ Id: 1, Titulo: 'Ligar', Tipo: 1, DataVencimento: '2026-03-01T12:00:00', Concluida: 0, Cliente: { Nome: 'ACME' } })
-    expect(a.Tipo).toBe('Ligacao')
+  it('normaliza o tipo pelo id e datas sem fuso como UTC', () => {
+    const a = normalizar({ Id: 1, Titulo: 'Ligar', TipoAtividadeId: 7, DataVencimento: '2026-03-01T12:00:00', Concluida: 0, Cliente: { Nome: 'ACME' } })
+    expect(a.TipoAtividadeId).toBe(7)
     expect(a.DataVencimento?.toISOString()).toBe('2026-03-01T12:00:00.000Z')
     expect(a.Concluida).toBe(false)
     expect(a.ClienteNome).toBe('ACME')
-    expect(normalizar({ Id: 2, Tipo: 'Inexistente' }).Tipo).toBe('Tarefa')
+    expect(normalizar({ Id: 2 }).TipoAtividadeId).toBeNull()
   })
 
   it('calendário do mês começa no domingo e fecha semanas inteiras', () => {

@@ -63,6 +63,10 @@ public sealed class Cenario
     public long EtiquetaVip { get; private set; }
     public long MoedaBrl { get; private set; }
     public long MoedaUsd { get; private set; }
+    /// <summary>Tipos de atividade iniciais da empresa A (Tarefa é o padrão).</summary>
+    public long TipoTarefa { get; private set; }
+    public long TipoLigacao { get; private set; }
+    public long TipoTarefaEmpresaB { get; private set; }
 
     public long NegocioEmpresaB { get; private set; }
     public long ClienteB { get; private set; }
@@ -105,6 +109,11 @@ public sealed class Cenario
 
         await c.CriarEmpresaAAsync(db);
         await c.CriarEmpresaBAsync(db);
+
+        var tipos = await db.TiposAtividade.IgnoreQueryFilters().Where(t => t.EmpresaId == c.EmpresaA || t.EmpresaId == c.EmpresaB).ToListAsync();
+        c.TipoTarefa = tipos.Single(t => t.EmpresaId == c.EmpresaA && t.Nome == "Tarefa").Id;
+        c.TipoLigacao = tipos.Single(t => t.EmpresaId == c.EmpresaA && t.Nome == "Ligação").Id;
+        c.TipoTarefaEmpresaB = tipos.Single(t => t.EmpresaId == c.EmpresaB && t.Nome == "Tarefa").Id;
         return c;
     }
 

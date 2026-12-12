@@ -118,11 +118,12 @@ public class ClientesContatosAtividadesTests(ApiFixture api) : TesteApi(api)
 
         var json = await CriarAsync(ana, "/odata/Atividades", new
         {
-            Titulo = "Ligar para o cliente", Tipo = "Ligacao", NegocioId = negocio, ClienteId = C.ClienteA,
+            Titulo = "Ligar para o cliente", TipoAtividadeId = C.TipoLigacao, NegocioId = negocio, ClienteId = C.ClienteA,
             DataVencimento = DateTime.UtcNow.AddDays(1).ToString("O"),
         });
         var id = IdDe(json);
         Assert.Equal(C.Ana, json.GetProperty("ResponsavelId").GetInt64());
+        Assert.Equal(C.TipoLigacao, json.GetProperty("TipoAtividadeId").GetInt64());
 
         await EsperarAsync(await ana.PostAsync($"/odata/Atividades({id})/Concluir", null), HttpStatusCode.NoContent);
 

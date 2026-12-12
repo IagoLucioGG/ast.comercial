@@ -145,7 +145,7 @@ Fonte: `templates/app/Modules/Administration/General/systemSettings.component.ht
 | # | Item | Situação | Prio | Tam |
 |---|---|---|---|---|
 | 7.1 | Status de cliente, origens, ramos, portes, motivos de perda, status de negócio | ✅ | | |
-| 7.2 | **Tipos de atividade/tarefa configuráveis** (hoje enum fixo: tarefa, ligação, e-mail, reunião, nota) | ❌ | P1 | M |
+| 7.2 | **Tipos de atividade/tarefa configuráveis** | ✅ (cadastro por empresa com nome, ícone, cor, ordem e padrão; usados no formulário, filtros, relatórios e na ação "Criar tarefa") | P1 | M |
 | 7.3 | Tipos de registro de interação | ❌ | P2 | M |
 | 7.4 | Marcadores por entidade, com descrição | 🟡 (etiqueta é global, só nome e cor) | P2 | P |
 

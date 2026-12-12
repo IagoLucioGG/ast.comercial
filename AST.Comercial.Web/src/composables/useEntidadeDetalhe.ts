@@ -90,19 +90,6 @@ export function lit(texto: string): string {
   return texto.replace(/'/g, "''")
 }
 
-export const TIPOS_ATIVIDADE: Record<number | string, { nome: string; icone: string }> = {
-  0: { nome: 'Tarefa', icone: 'mdi-checkbox-marked-circle-outline' },
-  1: { nome: 'Ligação', icone: 'mdi-phone-outline' },
-  2: { nome: 'E-mail', icone: 'mdi-email-outline' },
-  3: { nome: 'Reunião', icone: 'mdi-account-group-outline' },
-  4: { nome: 'Nota', icone: 'mdi-note-text-outline' },
-  Tarefa: { nome: 'Tarefa', icone: 'mdi-checkbox-marked-circle-outline' },
-  Ligacao: { nome: 'Ligação', icone: 'mdi-phone-outline' },
-  Email: { nome: 'E-mail', icone: 'mdi-email-outline' },
-  Reuniao: { nome: 'Reunião', icone: 'mdi-account-group-outline' },
-  Nota: { nome: 'Nota', icone: 'mdi-note-text-outline' },
-}
-
 export const STATUS_APROVACAO: Record<number | string, { nome: string; tom: 'neutro' | 'sucesso' | 'perigo' | 'aviso' | 'info' }> = {
   0: { nome: 'Pendente', tom: 'aviso' },
   1: { nome: 'Aprovada', tom: 'sucesso' },

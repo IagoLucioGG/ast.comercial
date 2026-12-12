@@ -88,7 +88,21 @@ public static class SeedDados
 
         await db.SaveChangesAsync();
 
+        await CriarTiposAtividadeAsync(db, empresaId);
         await CriarFormulariosPadraoAsync(db, empresaId);
+    }
+
+    /// <summary>Tipos de atividade iniciais (Tarefa é o padrão). Só cria se a empresa nunca teve nenhum, nem excluído.</summary>
+    public static async Task CriarTiposAtividadeAsync(AppDbContext db, long empresaId)
+    {
+        if (await db.TiposAtividade.IgnoreQueryFilters().AnyAsync(t => t.EmpresaId == empresaId)) return;
+        var ordem = 0;
+        foreach (var (nome, icone, cor) in TipoAtividade.Iniciais)
+        {
+            ordem++;
+            db.TiposAtividade.Add(new TipoAtividade { EmpresaId = empresaId, Nome = nome, Icone = icone, Cor = cor, Ordem = ordem, Padrao = ordem == 1 });
+        }
+        await db.SaveChangesAsync();
     }
 
     private static async Task CriarFormulariosPadraoAsync(AppDbContext db, long empresaId)

@@ -269,7 +269,7 @@ public class FerramentasAst(AppDbContext db, IIndicadoresNegocioServico indicado
 
         var atividades = await db.Atividades.AsNoTracking().Where(x => x.NegocioId == id)
             .OrderByDescending(x => x.DataVencimento ?? x.CriadoEm).Take(10)
-            .Select(x => new { x.Titulo, x.Tipo, x.DataVencimento, x.Concluida, Responsavel = x.Responsavel != null ? x.Responsavel.Nome : null })
+            .Select(x => new { x.Titulo, Tipo = x.TipoAtividade != null ? x.TipoAtividade.Nome : null, x.DataVencimento, x.Concluida, Responsavel = x.Responsavel != null ? x.Responsavel.Nome : null })
             .ToListAsync(ct);
         var propostas = await db.Propostas.AsNoTracking().Where(p => p.NegocioId == id && !p.IsTemplate && p.UltimaRevisao)
             .OrderByDescending(p => p.Data).Take(5)
@@ -288,7 +288,7 @@ public class FerramentasAst(AppDbContext db, IIndicadoresNegocioServico indicado
             produtos_no_negocio = itens,
             atividades = atividades.Select(x => new
             {
-                x.Titulo, tipo = x.Tipo.ToString(), vencimento = x.DataVencimento is { } d ? DiaHora(d) : null,
+                x.Titulo, tipo = x.Tipo, vencimento = x.DataVencimento is { } d ? DiaHora(d) : null,
                 concluida = x.Concluida, responsavel = x.Responsavel,
             }),
             propostas = propostas.Select(p => new
@@ -363,7 +363,7 @@ public class FerramentasAst(AppDbContext db, IIndicadoresNegocioServico indicado
         var lista = await q.OrderBy(x => x.DataVencimento == null).ThenBy(x => x.DataVencimento).Take(limite)
             .Select(x => new
             {
-                x.Id, x.Titulo, x.Tipo, x.DataVencimento, x.NegocioId,
+                x.Id, x.Titulo, Tipo = x.TipoAtividade != null ? x.TipoAtividade.Nome : null, x.DataVencimento, x.NegocioId,
                 Negocio = x.Negocio != null ? x.Negocio.Titulo : null,
                 Cliente = x.Cliente != null ? x.Cliente.Nome : (x.Negocio != null ? x.Negocio.Cliente.Nome : null),
                 Responsavel = x.Responsavel != null ? x.Responsavel.Nome : null,
@@ -378,7 +378,7 @@ public class FerramentasAst(AppDbContext db, IIndicadoresNegocioServico indicado
                 if (x.NegocioId is { } nid && x.Negocio is { } nt) Citar("negocio", nid, nt);
                 return new
                 {
-                    x.Titulo, tipo = x.Tipo.ToString(), vencimento = x.DataVencimento is { } d ? DiaHora(d) : "sem data",
+                    x.Titulo, tipo = x.Tipo, vencimento = x.DataVencimento is { } d ? DiaHora(d) : "sem data",
                     negocio = x.NegocioId is null ? null : new { id = x.NegocioId, titulo = x.Negocio },
                     cliente = x.Cliente, responsavel = x.Responsavel,
                 };

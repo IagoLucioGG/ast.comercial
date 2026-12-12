@@ -4,7 +4,11 @@ public class Atividade : EntidadeBase
 {
     public string Titulo { get; set; } = string.Empty;
     public string? Descricao { get; set; }
-    public TipoAtividade Tipo { get; set; }
+
+    /// <summary>Tipo configurável da empresa. Vazio ao criar = tipo padrão.</summary>
+    public long? TipoAtividadeId { get; set; }
+    public TipoAtividade? TipoAtividade { get; set; }
+
     public DateTime? DataVencimento { get; set; }
     public DateTime? ConcluidaEm { get; set; }
     public bool Concluida { get; set; }
@@ -23,13 +27,4 @@ public class Atividade : EntidadeBase
     public Usuario? Responsavel { get; set; }
 
     public ICollection<ValorCampo> OutrasPropriedades { get; set; } = [];
-}
-
-public enum TipoAtividade
-{
-    Tarefa = 0,
-    Ligacao = 1,
-    Email = 2,
-    Reuniao = 3,
-    Nota = 4
 }

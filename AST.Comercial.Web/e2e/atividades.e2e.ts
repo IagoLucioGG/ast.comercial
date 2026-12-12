@@ -9,10 +9,20 @@ const amanha = () => {
 
 async function atividadePorTitulo(titulo: string) {
   const api = await apiComo(ADMIN)
-  const r = await ok<{ value: { Id: number; Tipo: string; Concluida: boolean; Descricao: string | null; ClienteId: number | null; DataVencimento: string | null }[] }>(
+  const r = await ok<{ value: { Id: number; TipoAtividadeId: number | null; Concluida: boolean; Descricao: string | null; ClienteId: number | null; DataVencimento: string | null }[] }>(
     await api.get(`/odata/Atividades?$filter=${encodeURIComponent(`Titulo eq '${titulo}'`)}`))
   await api.dispose()
   return r.value[0]
+}
+
+/** Id do tipo de atividade da empresa pelo nome (os tipos são cadastro da empresa). */
+async function tipoPorNome(nome: string) {
+  const api = await apiComo(ADMIN)
+  const tipos = await ok<{ Id?: number; id?: number; Nome?: string; nome?: string }[] | { value: { Id: number; Nome: string }[] }>(await api.get('/odata/Atividades@Tipos'))
+  await api.dispose()
+  const lista = (Array.isArray(tipos) ? tipos : tipos.value) as { Id?: number; id?: number; Nome?: string; nome?: string }[]
+  const t = lista.find((x) => (x.Nome ?? x.nome) === nome)
+  return t?.Id ?? t?.id
 }
 
 async function criarPelaTela(page: Page, titulo: string, opcoes: { tipo?: string; data?: string; cliente?: string } = {}) {
@@ -45,7 +55,7 @@ test.describe('Atividades', () => {
 
     await expect(page.locator('li.item', { hasText: titulo })).toBeVisible()
     const a = await atividadePorTitulo(titulo)
-    expect(a?.Tipo).toBe('Reuniao')
+    expect(a?.TipoAtividadeId).toBe(await tipoPorNome('Reunião'))
     expect(a?.ClienteId).toBe(dados.clienteId)
     expect(a?.DataVencimento).toBeTruthy()
   })

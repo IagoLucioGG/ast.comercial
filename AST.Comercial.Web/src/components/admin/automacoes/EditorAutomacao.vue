@@ -41,6 +41,7 @@ const novaAcaoTipo = ref('')
 const status = ref<Opcao[]>([])
 const etapas = ref<Opcao[]>([])
 const etiquetas = ref<Opcao[]>([])
+const tiposAtividade = ref<Opcao[]>([])
 const nomeEl = ref<HTMLInputElement | null>(null)
 const confirmandoSaida = ref(false)
 const continuarEl = ref<HTMLButtonElement | null>(null)
@@ -66,7 +67,7 @@ function novaCondicao(): Condicao {
 }
 function novaAcao(tipo: string): AcaoLocal {
   const cfg: Record<string, string> = {}
-  if (tipo === 'CriarTarefa') { cfg.tipo = 'Tarefa'; cfg.prazo = '0' }
+  if (tipo === 'CriarTarefa') cfg.prazo = '0'
   if (tipo === 'ExecutarWebhook') cfg.metodo = 'POST'
   return { uid: ++seq, tipo, cfg, alteracoes: tipo === 'EditarDados' ? [{ campo: '', valor: '' }] : [], headersTexto: '' }
 }
@@ -78,8 +79,8 @@ async function carregarOpcoes() {
       return lista.map((x) => ({ id: Number(x.id ?? x.Id), nome: String(x.nome ?? x.Nome ?? x.id ?? x.Id) }))
     } catch { return [] }
   }
-  const [s, e, t] = await Promise.all([ler('Negocios@Status?$orderby=Id'), ler('Negocios@Etapas?$orderby=Id'), ler('Etiquetas?$orderby=Id')])
-  status.value = s; etapas.value = e; etiquetas.value = t
+  const [s, e, t, ta] = await Promise.all([ler('Negocios@Status?$orderby=Id'), ler('Negocios@Etapas?$orderby=Id'), ler('Etiquetas?$orderby=Id'), ler('Atividades@Tipos')])
+  status.value = s; etapas.value = e; etiquetas.value = t; tiposAtividade.value = ta
 }
 
 function reiniciar() {
@@ -204,7 +205,6 @@ function opcoesRef(chave: string): Opcao[] {
   if (chave === 'etiquetaId') return etiquetas.value
   return []
 }
-const tiposTarefa = ['Tarefa', 'Ligacao', 'Email', 'Reuniao', 'Nota']
 const metodosHttp = ['POST', 'GET', 'PUT', 'PATCH', 'DELETE']
 function rotuloParam(p: { chave: string; descricao?: string | null }) { return p.descricao || p.chave }
 function paramsSimples(a: AcaoLocal) {
@@ -418,8 +418,9 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
             <div v-else class="cfg">
               <label v-for="p in paramsSimples(a)" :key="p.chave" class="campo">
                 <span>{{ rotuloParam(p) }}{{ p.obrigatorio ? ' *' : '' }}</span>
-                <select v-if="a.tipo === 'CriarTarefa' && p.chave === 'tipo'" v-model="a.cfg[p.chave]">
-                  <option v-for="t in tiposTarefa" :key="t" :value="t">{{ t }}</option>
+                <select v-if="a.tipo === 'CriarTarefa' && p.chave === 'tipoAtividadeId'" v-model="a.cfg[p.chave]">
+                  <option value="">Tipo padrão</option>
+                  <option v-for="o in tiposAtividade" :key="o.id" :value="String(o.id)">{{ o.nome }}</option>
                 </select>
                 <select v-else-if="a.tipo === 'ExecutarWebhook' && p.chave === 'metodo'" v-model="a.cfg[p.chave]">
                   <option v-for="m in metodosHttp" :key="m" :value="m">{{ m }}</option>

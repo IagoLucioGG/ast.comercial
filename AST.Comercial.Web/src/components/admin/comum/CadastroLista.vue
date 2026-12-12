@@ -47,7 +47,7 @@ function textoCelula(c: CampoCadastro, item: Record<string, unknown>): string {
   if (c.formatar) return c.formatar(v, item)
   if (c.tipo === 'multi') return Array.isArray(v) && v.length ? v.map((x) => c.opcoes?.find((o) => String(o.valor) === String(x))?.rotulo ?? String(x)).join(', ') : (c.textoVazio ?? '-')
   if (v === null || v === undefined || v === '') return '-'
-  if (c.tipo === 'select') return c.opcoes?.find((o) => String(o.valor) === String(v))?.rotulo ?? String(v)
+  if (c.tipo === 'select' || c.tipo === 'icone') return c.opcoes?.find((o) => String(o.valor) === String(v))?.rotulo ?? String(v)
   if (c.tipo === 'checkbox') return v ? 'Sim' : 'Não'
   return String(v)
 }
@@ -209,6 +209,10 @@ const nomeExcluindo = computed(() => String(excluindo.value?.nome ?? excluindo.v
                 <span class="adm-cor" :style="{ background: (item[c.chave] as string) || 'transparent' }"></span>
                 <span v-if="item[c.chave]" style="margin-left: 8px">{{ item[c.chave] }}</span>
               </span>
+              <span v-else-if="c.tipo === 'icone'">
+                <i v-if="item[c.chave]" class="mdi adm-icone-lista" :class="String(item[c.chave])" aria-hidden="true"></i>
+                {{ textoCelula(c, item) }}
+              </span>
               <template v-else>{{ textoCelula(c, item) }}</template>
             </td>
             <td v-if="podeEditar || podeExcluir" class="adm-acoes">
@@ -230,6 +234,13 @@ const nomeExcluindo = computed(() => String(excluindo.value?.nome ?? excluindo.v
             <option value="">(nenhum)</option>
             <option v-for="o in c.opcoes" :key="String(o.valor)" :value="o.valor">{{ o.rotulo }}</option>
           </select>
+          <div v-else-if="c.tipo === 'icone'" :id="`cad-${c.chave}`" class="adm-icones" role="radiogroup" :aria-label="c.rotulo">
+            <button v-for="o in c.opcoes" :key="String(o.valor)" type="button" role="radio" class="adm-icone-op"
+              :class="{ ativo: dados[c.chave] === o.valor }" :aria-checked="dados[c.chave] === o.valor" :aria-label="o.rotulo" :title="o.rotulo"
+              @click="dados[c.chave] = o.valor">
+              <i class="mdi" :class="String(o.valor)" aria-hidden="true"></i>
+            </button>
+          </div>
           <fieldset v-else-if="c.tipo === 'multi'" :id="`cad-${c.chave}`" class="adm-multi" :aria-label="c.rotulo">
             <label v-for="o in c.opcoes" :key="String(o.valor)" class="adm-check">
               <input type="checkbox" :checked="(dados[c.chave] as unknown[]).includes(o.valor)"
@@ -265,6 +276,11 @@ const nomeExcluindo = computed(() => String(excluindo.value?.nome ?? excluindo.v
 </template>
 
 <style scoped>
+.adm-icones { display: flex; flex-wrap: wrap; gap: 6px; }
+.adm-icone-op { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-primary); color: var(--text-secondary); font-size: 18px; cursor: pointer; }
+.adm-icone-op:hover { background: var(--bg-elevated); color: var(--text-primary); }
+.adm-icone-op.ativo { border-color: var(--accent); color: var(--accent); background: var(--bg-elevated); }
+.adm-icone-lista { font-size: 18px; vertical-align: middle; margin-right: 4px; color: var(--text-secondary); }
 .adm-multi { display: flex; flex-wrap: wrap; gap: 6px 16px; border: 0; margin: 0; padding: 2px 0; min-width: 0; }
 .adm-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); text-transform: none; letter-spacing: 0; font-weight: 400; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

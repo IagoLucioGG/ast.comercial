@@ -295,9 +295,11 @@ public class MotorAutomacao(AppDbContext db, ILogger<MotorAutomacao> logger) : I
             NegocioId = fila.EntidadeAlvo == EntidadeAlvo.Negocio ? fila.RegistroId : null
         };
 
-        if (config.TryGetProperty("tipo", out var tipoEl) && tipoEl.ValueKind == JsonValueKind.String
-            && Enum.TryParse<TipoAtividade>(tipoEl.GetString(), true, out var tipoAtv) && Enum.IsDefined(tipoAtv))
-            atividade.Tipo = tipoAtv;
+        // Tipo configurado; se foi excluído depois (ou não veio), cai no tipo padrão da empresa.
+        long? tipoId = config.TryGetProperty("tipoAtividadeId", out var tipoEl) && tipoEl.ValueKind == JsonValueKind.Number
+            && tipoEl.TryGetInt64(out var tid) ? tid : null;
+        if (tipoId is not null && !await db.TiposAtividade.AnyAsync(x => x.Id == tipoId, ct)) tipoId = null;
+        atividade.TipoAtividadeId = tipoId ?? await AST.Comercial.Application.Servicos.AtividadeServico.TipoPadraoAsync(db, ct);
 
         db.Atividades.Add(atividade);
         await db.SaveChangesAsync(ct);

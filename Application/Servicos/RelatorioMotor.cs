@@ -129,16 +129,15 @@ public static class RelatorioMotor
         dic[negocio.Chave] = negocio;
 
         // ----- Atividades -----
-        var tipoAtiv = new[] { O("Tarefa", "Tarefa"), O("Ligacao", "Ligação"), O("Email", "E-mail"), O("Reuniao", "Reunião"), O("Nota", "Nota") };
         var atividade = new EntidadeRel<Atividade>("Atividade", "Atividades", db => db.Atividades.AsNoTracking(), null, "CriadoEm");
-        atividade.Dims.Add(new("Tipo", "Tipo", "texto", EnumTexto<Atividade, TipoAtividade>(e => e.Tipo), null) { Rotulos = Dic(tipoAtiv) });
+        atividade.Dims.Add(new("Tipo", "Tipo", "id", e => e.TipoAtividadeId == null ? null : e.TipoAtividadeId.Value.ToString(), "TipoAtividade"));
         atividade.Dims.Add(new("Situacao", "Situação (concluída/pendente)", "texto", e => e.Concluida ? "Concluida" : "Pendente", null) { Rotulos = Dic([O("Concluida", "Concluída"), O("Pendente", "Pendente")]) });
         atividade.Dims.Add(new("Responsavel", "Responsável", "id", e => e.ResponsavelId == null ? null : e.ResponsavelId.Value.ToString(), "Usuario"));
         atividade.Dims.Add(new("Cliente", "Cliente", "id", e => e.ClienteId == null ? null : e.ClienteId.Value.ToString(), "Cliente"));
         atividade.Dims.Add(new("DataVencimento", "Mês de vencimento", "mes", e => e.DataVencimento == null ? null : (e.DataVencimento.Value.Year * 100 + e.DataVencimento.Value.Month).ToString(), null));
         atividade.Dims.Add(new("ConcluidaEm", "Mês de conclusão", "mes", e => e.ConcluidaEm == null ? null : (e.ConcluidaEm.Value.Year * 100 + e.ConcluidaEm.Value.Month).ToString(), null));
         atividade.Dims.Add(new("CriadoEm", "Mês de criação", "mes", e => (e.CriadoEm.Year * 100 + e.CriadoEm.Month).ToString(), null));
-        atividade.Filtros.Add(Cmp<Atividade, TipoAtividade>("Tipo", "Tipo", "enum", e => e.Tipo, tipoAtiv));
+        atividade.Filtros.Add(Cmp<Atividade, long?>("Tipo", "Tipo", "id", e => e.TipoAtividadeId, ref_: "TipoAtividade"));
         atividade.Filtros.Add(Cmp<Atividade, bool>("Concluida", "Concluída", "bool", e => e.Concluida));
         atividade.Filtros.Add(Cmp<Atividade, long?>("Responsavel", "Responsável", "id", e => e.ResponsavelId, ref_: "Usuario"));
         atividade.Filtros.Add(Cmp<Atividade, long?>("Cliente", "Cliente", "id", e => e.ClienteId, ref_: "Cliente"));
@@ -657,6 +656,7 @@ public static class RelatorioReferencias
         ["MotivoPerda"] = db => db.MotivosPerda.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
         ["Produto"] = db => db.Produtos.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
         ["StatusCliente"] = db => db.StatusClientes.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
+        ["TipoAtividade"] = db => db.TiposAtividade.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
         ["Origem"] = db => db.OrigensContato.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
         ["Ramo"] = db => db.RamosAtividade.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
         ["Porte"] = db => db.PortesEmpresa.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),

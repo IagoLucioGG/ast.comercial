@@ -3,8 +3,9 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { ApiError, odataRequest, odataTodos, montarQuery } from '@/services/api'
 import {
   campo, lista, mensagemErro, formatarData, formatarDataHora, formatarValorMoeda, carregarMoedas,
-  TIPOS_ATIVIDADE, type Registro, type MoedaInfo,
+  type Registro, type MoedaInfo,
 } from '@/composables/useEntidadeDetalhe'
+import { useTiposAtividade } from '@/composables/useTiposAtividade'
 import DetalheEstado from './DetalheEstado.vue'
 
 /**
@@ -57,9 +58,10 @@ const ROTULOS: Record<string, string> = {
   Email: 'E-mail', Telefone: 'Telefone', Documento: 'Documento', Cidade: 'Cidade', Estado: 'Estado', Endereco: 'Endereço',
   Cep: 'CEP', Observacoes: 'Observações', Site: 'Site', StatusClienteId: 'Status do cliente', OrigemId: 'Origem',
   RamoAtividadeId: 'Ramo de atividade', PorteEmpresaId: 'Porte', Cargo: 'Cargo', Decisor: 'Decisor', Descricao: 'Descrição',
-  Tipo: 'Tipo', DataVencimento: 'Vencimento', Concluida: 'Concluída', ConcluidaEm: 'Concluída em',
+  TipoAtividadeId: 'Tipo', DataVencimento: 'Vencimento', Concluida: 'Concluída', ConcluidaEm: 'Concluída em',
 }
 const MONETARIOS = new Set(['Valor'])
+const { meta: metaTipo } = useTiposAtividade()
 
 function rotulo(k: string): string {
   if (ROTULOS[k]) return ROTULOS[k]
@@ -81,8 +83,8 @@ function formatarValor(k: string, v: unknown, moedaId: unknown): string {
       return m ? formatarValorMoeda(v, m.simbolo, m.codigo) : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     }
     if (k === 'ResponsavelId') return nomesUsuarios.value[v] ?? props.nomes?.[k]?.[v] ?? `#${v}`
+    if (k === 'TipoAtividadeId') return metaTipo(v).rotulo
     if (k.endsWith('Id')) return props.nomes?.[k]?.[v] ?? `#${v}`
-    if (k === 'Tipo') return TIPOS_ATIVIDADE[v]?.nome ?? String(v)
     return v.toLocaleString('pt-BR')
   }
   if (typeof v === 'string') {
@@ -160,13 +162,13 @@ function itemDeAlteracao(r: Registro): ItemLinha | null {
 }
 
 function itemDeAtividade(a: Registro): ItemLinha {
-  const tipo = TIPOS_ATIVIDADE[campo(a, 'Tipo') as number | string]
+  const tipo = metaTipo(campo<number>(a, 'TipoAtividadeId'))
   return {
     chave: `t-${campo(a, 'Id')}`,
     data: String(campo(a, 'ConcluidaEm') ?? campo(a, 'CriadoEm') ?? ''),
-    icone: tipo?.icone ?? 'mdi-check-circle-outline',
+    icone: tipo.icone,
     tom: 'sucesso',
-    titulo: `${tipo?.nome ?? 'Atividade'} concluída: ${campo(a, 'Titulo') ?? ''}`.trim(),
+    titulo: `${tipo.rotulo} concluída: ${campo(a, 'Titulo') ?? ''}`.trim(),
     frases: campo(a, 'Descricao') ? [String(campo(a, 'Descricao'))] : [],
   }
 }

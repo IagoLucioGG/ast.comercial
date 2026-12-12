@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace AST.Comercial.Infrastructure.Formulas;
 
 /// <summary>Estado de um campo num registro: as regras fixas combinadas com as fórmulas condicionais.</summary>
-public sealed record EstadoCampo(long CampoId, string Chave, bool Oculto, bool Obrigatorio, bool Bloqueado);
+/// <param name="ObrigatorioPorRegra">Exigido pela fórmula de obrigatoriedade (não só pela regra fixa).</param>
+public sealed record EstadoCampo(long CampoId, string Chave, bool Oculto, bool Obrigatorio, bool Bloqueado, bool ObrigatorioPorRegra = false);
 
 /// <summary>
 /// Valores ainda não salvos para avaliar as regras "ao vivo": propriedades nativas pelo nome (Valor, PrevisaoFechamento)
@@ -34,23 +35,32 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
             .OrderBy(c => c.Ordem).ThenBy(c => c.Id)
             .ToListAsync(ct);
         var resultado = new Dictionary<string, EstadoCampo>();
-        var comCondicao = campos.Where(TemCondicao).ToList();
-        if (comCondicao.Count == 0 || !RecalculadorFormulas.Entidades.Contains(alvo)) return resultado;
+        var quem = db.QuemAcessaAtual;
+        // Entram os campos com fórmula condicional, obrigatórios ou com permissão por campo.
+        var relevantes = campos.Where(c => TemCondicao(c) || c.Obrigatorio || PermissoesCampo.TemRestricao(c)).ToList();
+        if (relevantes.Count == 0) return resultado;
 
-        var personalizados = campos.Where(c => !c.Nativo).ToList();
-        var valores = await db.ValoresCampo.IgnoreQueryFilters().AsNoTracking()
-            .Where(v => v.EmpresaId == empresaId && v.EntidadeAlvo == alvo && v.RegistroId == registroId)
-            .ToListAsync(ct);
-        var variaveis = await new MontadorContextoFormula(db).MontarAsync(alvo, registroId, empresaId, personalizados, valores, ct);
-        if (variaveis is null) return resultado;
-        if (edicao is not null) Sobrepor(variaveis, personalizados, edicao);
-
-        foreach (var c in comCondicao)
+        // Fórmulas precisam do registro gravado (registro novo, sem id, só tem as regras fixas e as permissões).
+        Dictionary<string, object?>? variaveis = null;
+        if (registroId > 0 && relevantes.Any(TemCondicao) && RecalculadorFormulas.Entidades.Contains(alvo))
         {
-            var oculto = Verdadeiro(c.FormulaVisibilidade, variaveis);
-            var obrigatorio = !oculto && (c.Obrigatorio || Verdadeiro(c.FormulaObrigatoriedade, variaveis));
-            var bloqueado = c.SomenteLeitura || Verdadeiro(c.FormulaSomenteLeitura, variaveis);
-            resultado[c.Chave] = new EstadoCampo(c.Id, c.Chave, oculto, obrigatorio, bloqueado);
+            var personalizados = campos.Where(c => !c.Nativo).ToList();
+            var valores = await db.ValoresCampo.IgnoreQueryFilters().AsNoTracking()
+                .Where(v => v.EmpresaId == empresaId && v.EntidadeAlvo == alvo && v.RegistroId == registroId)
+                .ToListAsync(ct);
+            variaveis = await new MontadorContextoFormula(db).MontarAsync(alvo, registroId, empresaId, personalizados, valores, ct);
+            if (variaveis is not null && edicao is not null) Sobrepor(variaveis, personalizados, edicao);
+        }
+        bool Formula(string? f) => variaveis is not null && Verdadeiro(f, variaveis);
+
+        foreach (var c in relevantes)
+        {
+            var oculto = Formula(c.FormulaVisibilidade) || !PermissoesCampo.PodeVer(c, quem);
+            var bloqueado = c.SomenteLeitura || Formula(c.FormulaSomenteLeitura) || !PermissoesCampo.PodeEditar(c, quem);
+            // Oculto ou bloqueado para o usuário não é exigido dele (ele não consegue preencher).
+            var podeExigir = !oculto && !bloqueado && PermissoesCampo.ExigidoPara(c, quem);
+            var porRegra = podeExigir && Formula(c.FormulaObrigatoriedade);
+            resultado[c.Chave] = new EstadoCampo(c.Id, c.Chave, oculto, porRegra || (podeExigir && c.Obrigatorio), bloqueado, porRegra);
         }
         return resultado;
     }

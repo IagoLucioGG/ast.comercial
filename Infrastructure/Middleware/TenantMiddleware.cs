@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Autorizacao;
 using AST.Comercial.Domain.Entidades;
@@ -40,6 +40,7 @@ public class TenantMiddleware(RequestDelegate next)
                 db.UsuarioIdAtual = usuario.Id;
                 db.UsuarioNomeAtual = usuario.Nome;
                 db.PerfilAtual = PerfilUsuario.Administrador;
+                db.IntegracaoAtual = true;
 
                 var identidade = new ClaimsIdentity(
                 [
@@ -84,6 +85,8 @@ public class TenantMiddleware(RequestDelegate next)
                     db.PerfilAtual = contexto.Perfil;
                     db.PerfilAcessoIdAtual = contexto.PerfilAcessoId;
                     db.FunisOcultosAtual = contexto.FunisOcultos ?? [];
+                    db.EquipesAtual = contexto.Equipes ?? [];
+                    db.IntegracaoAtual = contexto.Tipo == TipoUsuario.Integracao;
                     await PreencherEscopoAsync(db, permissoes, contexto);
                 }
             }

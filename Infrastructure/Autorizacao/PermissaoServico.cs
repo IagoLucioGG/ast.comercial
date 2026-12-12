@@ -109,7 +109,7 @@ public class PermissaoServico(AppDbContext db, IMemoryCache cache) : IPermissaoS
             }
 
             contexto = new ContextoUsuario(usuarioId, empresaId, usuario.Nome, tipoBase, usuario.Tipo, [.. companheiros],
-                perfil?.Id, perfil?.Nome, funisOcultos);
+                perfil?.Id, perfil?.Nome, funisOcultos, [.. equipes]);
         }
 
         cache.Set(chave, new Holder(contexto), TtlUsuario);

@@ -1,4 +1,4 @@
-﻿using AST.Comercial.Domain.Entidades;
+using AST.Comercial.Domain.Entidades;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
@@ -58,6 +58,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     /// usuário é responsável ou colaborador. Vazio = sem restrição (administrador, serviços de fundo).
     /// </summary>
     public long[] FunisOcultosAtual { get; set; } = [];
+
+    /// <summary>Equipes do usuário da requisição (permissão por campo).</summary>
+    public long[] EquipesAtual { get; set; } = [];
+
+    /// <summary>Requisição de um usuário de integração (chave de API): obrigatoriedade de campos não se aplica.</summary>
+    public bool IntegracaoAtual { get; set; }
+
+    /// <summary>Quem acessa, para a permissão por campo. Nulo = sem usuário (serviço de fundo, link público).</summary>
+    public QuemAcessa? QuemAcessaAtual => PerfilAtual is null ? null
+        : new QuemAcessa(UsuarioIdAtual, EquipesAtual, PerfilAcessoIdAtual, PerfilAtual == PerfilUsuario.Administrador, IntegracaoAtual);
 
     // Propriedades lidas pelos filtros globais (o EF as avalia por consulta, como EmpresaIdAtual).
     public bool RestringirFunis => FunisOcultosAtual.Length > 0;
@@ -433,35 +443,52 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     };
 
     /// <summary>
-    /// Regras por fórmula dos campos do sistema (nativos) em alterações feitas por um usuário:
-    /// bloqueio avaliado com os dados gravados (antes da mudança) e obrigatoriedade com os dados novos.
+    /// Regras dos campos do sistema (nativos) em gravações feitas por um usuário (não vale para integração):
+    /// - "Editável por": alterar a propriedade sem estar na lista é recusado;
+    /// - bloqueio por fórmula, avaliado com os dados gravados (antes da mudança);
+    /// - obrigatório fixo: exigido ao criar e ao apagar o valor (registro antigo sem o valor continua editável);
+    /// - obrigatório por fórmula: avaliado com os dados novos em toda alteração.
     /// Gravações sem usuário (automações, serviços de fundo) não passam por aqui.
     /// </summary>
     private async Task ValidarRegrasCamposNativosAsync(CancellationToken ct)
     {
-        if (PerfilAtual is null || recalculandoFormulas) return;
-        var alteradas = ChangeTracker.Entries<EntidadeBase>()
-            .Where(e => e.State == EntityState.Modified && e.Entity.Ativo && AlvoDe(e.Entity) is not null)
+        if (PerfilAtual is null || recalculandoFormulas || IntegracaoAtual) return;
+        var entradas = ChangeTracker.Entries<EntidadeBase>()
+            .Where(e => e.State is EntityState.Modified or EntityState.Added && e.Entity.Ativo && AlvoDe(e.Entity) is not null)
             .ToList();
-        if (alteradas.Count == 0) return;
+        if (entradas.Count == 0) return;
+        var quem = QuemAcessaAtual;
 
-        foreach (var grupo in alteradas.GroupBy(e => AlvoDe(e.Entity)!.Value))
+        foreach (var grupo in entradas.GroupBy(e => AlvoDe(e.Entity)!.Value))
         {
             var alvo = grupo.Key;
-            var regras = await Campos.IgnoreQueryFilters().AsNoTracking()
-                .Where(c => c.EmpresaId == EmpresaIdAtual && c.Ativo && c.Nativo && c.EntidadeAlvo == alvo
-                            && (c.FormulaSomenteLeitura != null || c.FormulaObrigatoriedade != null))
-                .ToListAsync(ct);
+            var regras = (await Campos.IgnoreQueryFilters().AsNoTracking()
+                    .Where(c => c.EmpresaId == EmpresaIdAtual && c.Ativo && c.Nativo && c.EntidadeAlvo == alvo)
+                    .ToListAsync(ct))
+                .Where(c => c.Obrigatorio || c.FormulaSomenteLeitura != null || c.FormulaObrigatoriedade != null || PermissoesCampo.TemRestricao(c))
+                .ToList();
             if (regras.Count == 0) continue;
             var avaliador = new Formulas.AvaliadorCondicoesCampo(this);
 
             foreach (var entry in grupo)
             {
+                if (entry.State == EntityState.Added)
+                {
+                    foreach (var r in regras.Where(r => r.Obrigatorio && PermissoesCampo.ExigidoPara(r, quem) && PermissoesCampo.PodeEditar(r, quem)))
+                        if (Vazio(entry.Properties.FirstOrDefault(p => p.Metadata.Name == NomePropriedade(r, alvo))))
+                            throw new Application.RegraNegocioException($"Preencha o campo \"{r.Nome}\".");
+                    continue;
+                }
+
                 var id = entry.Entity.Id;
                 var mudadas = entry.Properties
                     .Where(p => p.IsModified && !Equals(p.OriginalValue, p.CurrentValue))
                     .ToDictionary(p => p.Metadata.Name, p => p.CurrentValue);
                 if (mudadas.Count == 0) continue;
+
+                var semPermissao = regras.FirstOrDefault(r => mudadas.ContainsKey(NomePropriedade(r, alvo)) && !PermissoesCampo.PodeEditar(r, quem));
+                if (semPermissao is not null)
+                    throw new Application.AcessoNegadoException($"Você não pode editar o campo \"{semPermissao.Nome}\".");
 
                 if (regras.Any(r => r.FormulaSomenteLeitura != null && mudadas.ContainsKey(NomePropriedade(r, alvo))))
                 {
@@ -472,21 +499,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                         throw new Application.RegraNegocioException($"O campo \"{bloqueado.Nome}\" está bloqueado para edição neste registro.");
                 }
 
-                if (regras.Any(r => r.FormulaObrigatoriedade != null))
+                // Obrigatório fixo só quando a própria propriedade foi apagada; por fórmula, em qualquer alteração.
+                var aChecar = regras.Where(r => r.FormulaObrigatoriedade != null || (r.Obrigatorio && mudadas.ContainsKey(NomePropriedade(r, alvo)))).ToList();
+                if (aChecar.Count == 0) continue;
+                var depois = await avaliador.AvaliarAsync(alvo, id, EmpresaIdAtual, ct, new Formulas.ValoresEmEdicao(mudadas));
+                foreach (var r in aChecar)
                 {
-                    var depois = await avaliador.AvaliarAsync(alvo, id, EmpresaIdAtual, ct, new Formulas.ValoresEmEdicao(mudadas));
-                    foreach (var r in regras.Where(r => r.FormulaObrigatoriedade != null))
-                    {
-                        if (!depois.TryGetValue(r.Chave, out var est) || !est.Obrigatorio) continue;
-                        var prop = entry.Properties.FirstOrDefault(p => p.Metadata.Name == NomePropriedade(r, alvo));
-                        if (prop is not null && (prop.CurrentValue is null || prop.CurrentValue is string { Length: 0 } || prop.CurrentValue is string s && s.Trim().Length == 0))
-                            throw new Application.RegraNegocioException($"Preencha o campo \"{r.Nome}\".");
-                    }
+                    if (!depois.TryGetValue(r.Chave, out var est)) continue;
+                    var exigido = mudadas.ContainsKey(NomePropriedade(r, alvo)) ? est.Obrigatorio : est.ObrigatorioPorRegra;
+                    if (!exigido) continue;
+                    if (Vazio(entry.Properties.FirstOrDefault(p => p.Metadata.Name == NomePropriedade(r, alvo))))
+                        throw new Application.RegraNegocioException($"Preencha o campo \"{r.Nome}\".");
                 }
             }
         }
 
         static string NomePropriedade(Campo c, EntidadeAlvo alvo) => ContextoFormula.Apelido(c.Chave, alvo);
+        static bool Vazio(Microsoft.EntityFrameworkCore.ChangeTracking.PropertyEntry? p)
+            => p is not null && (p.CurrentValue is null || p.CurrentValue is string s && s.Trim().Length == 0);
     }
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

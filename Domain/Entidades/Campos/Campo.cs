@@ -66,6 +66,17 @@ public class Campo : EntidadeBase
     /// <summary>Campo do tipo Referencia: cadastro escolhido (Cliente, PessoaContato, Negocio, Produto ou Usuario).</summary>
     public EntidadeAlvo? EntidadeReferencia { get; set; }
 
+    // Permissão por campo (ver PermissoesCampo). Cada lista vazia = todos.
+    public List<long> VisivelParaUsuarios { get; set; } = [];
+    public List<long> VisivelParaEquipes { get; set; } = [];
+    public List<long> VisivelParaPerfis { get; set; } = [];
+    public List<long> EditavelPorUsuarios { get; set; } = [];
+    public List<long> EditavelPorEquipes { get; set; } = [];
+    public List<long> EditavelPorPerfis { get; set; } = [];
+    public List<long> ObrigatorioParaUsuarios { get; set; } = [];
+    public List<long> ObrigatorioParaEquipes { get; set; } = [];
+    public List<long> ObrigatorioParaPerfis { get; set; } = [];
+
     /// <summary>Cadastros que um campo de referência pode apontar.</summary>
     public static readonly EntidadeAlvo[] EntidadesReferenciaveis =
         [EntidadeAlvo.Cliente, EntidadeAlvo.PessoaContato, EntidadeAlvo.Negocio, EntidadeAlvo.Produto, EntidadeAlvo.Usuario];

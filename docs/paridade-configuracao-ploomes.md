@@ -56,10 +56,10 @@ Fonte: `templates-ptbr/app/Modules/FormConfig/FieldConfig/fieldConfig.directive.
 |---|---|---|---|---|
 | 2.1 | Criar campo por entidade, com tipo, título, valor padrão, ordem | ✅ | | |
 | 2.2 | Opções de lista; mínimo/máximo; tamanho | ✅ (opções editáveis no cadastro do campo, com ordem) | | |
-| 2.3 | **Campo obrigatório aplicado ao salvar** (hoje só bloqueia limpar um valor) | 🟡 (personalizados exigidos na aba Dados e no servidor; nativos só na tela) | P1 | M |
+| 2.3 | **Campo obrigatório aplicado ao salvar** | ✅ (personalizados: o servidor exige também os que a tela não enviou; do sistema: exigido ao criar e ao apagar o valor; formulário de cadastro confere antes de gravar; integração fica fora) | P1 | M |
 | 2.4 | **Fórmulas executadas**: preenchimento, obrigatoriedade, edição (bloqueio) e visualização por fórmula | ✅ (JavaScript isolado no servidor; cálculo gravado ao salvar; condicionais na aba Dados e na gravação dos personalizados) | P1 | G |
 | 2.5 | **Regras de campo** (`RegraCampo`: mostrar, esconder, obrigar, bloquear, definir valor) executadas | 🟡 (gravadas, nunca avaliadas) | P1 | M |
-| 2.6 | **Permissão por campo**: quem é afetado pela obrigatoriedade, quem pode editar, quem pode ver (usuários, equipes, perfis) | ❌ | P1 | M |
+| 2.6 | **Permissão por campo**: quem é afetado pela obrigatoriedade, quem pode editar, quem pode ver (usuários, equipes, perfis) | ✅ (visível para, editável por e obrigatório para; o servidor aplica nos personalizados; nos do sistema, editar e obrigatório) | P1 | M |
 | 2.7 | **Formulários renderizados nas telas** (seções, ordem, largura) para cliente, contato, negócio, produto | 🟡 (o editor existe; confirmar que as telas usam) | P1 | M |
 | 2.8 | Seção de formulário com permissão de visualização | ❌ | P2 | P |
 | 2.9 | **MultiLista** preenchível | ✅ (tipo "Lista de múltipla escolha"; listas marcadas como múltiplas foram convertidas; fórmulas recebem a lista de nomes) | P1 | P |

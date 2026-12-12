@@ -16,6 +16,9 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
             .Include(v => v.Campo)
             .Where(v => v.EntidadeAlvo == entidade && v.RegistroId == registroId)
             .ToListAsync(ct);
+        // Campo com "visível para" restrito não sai para quem não está na lista.
+        var quem = db.QuemAcessaAtual;
+        valores = valores.Where(v => PermissoesCampo.PodeVer(v.Campo, quem)).ToList();
         var resultado = valores.ToDictionary(v => v.CampoId, v => ConversorValorCampo.Ler(v, v.Campo.Tipo));
 
         // Referência volta como { id, nome } para a tela mostrar o nome sem outra consulta.
@@ -39,12 +42,11 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
         var ids = valores.Keys.ToList();
         var campos = await db.Campos.Include(c => c.Opcoes).Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
         var existentes = await db.ValoresCampo.IgnoreQueryFilters()
-            .Where(v => v.EmpresaId == db.EmpresaIdAtual && v.EntidadeAlvo == entidade && v.RegistroId == registroId && ids.Contains(v.CampoId))
+            .Where(v => v.EmpresaId == db.EmpresaIdAtual && v.EntidadeAlvo == entidade && v.RegistroId == registroId)
             .ToDictionaryAsync(v => v.CampoId, ct);
-        // Regras condicionais (ocultar, obrigatório, bloquear) avaliadas com os dados atuais do registro.
-        var estados = campos.Values.Any(Infrastructure.Formulas.AvaliadorCondicoesCampo.TemCondicao)
-            ? await new Infrastructure.Formulas.AvaliadorCondicoesCampo(db).AvaliarAsync(entidade, registroId, db.EmpresaIdAtual, ct)
-            : new Dictionary<string, Infrastructure.Formulas.EstadoCampo>();
+        // Estado de cada campo para quem grava: fórmulas condicionais (com os dados atuais) + permissão por campo.
+        var estados = await new Infrastructure.Formulas.AvaliadorCondicoesCampo(db).AvaliarAsync(entidade, registroId, db.EmpresaIdAtual, ct);
+        var quem = db.QuemAcessaAtual;
 
         foreach (var (campoId, valor) in valores)
         {
@@ -60,9 +62,13 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
 
             existentes.TryGetValue(campoId, out var vc);
             estados.TryGetValue(campo.Chave, out var estado);
+            if (!PermissoesCampo.PodeVer(campo, quem))
+                throw new AcessoNegadoException($"Você não tem acesso ao campo \"{campo.Nome}\".");
+            if (!PermissoesCampo.PodeEditar(campo, quem) && !MesmoValor(vc, campo, valor))
+                throw new AcessoNegadoException($"Você não pode editar o campo \"{campo.Nome}\".");
             if (estado is { Bloqueado: true } && !MesmoValor(vc, campo, valor))
                 throw new RegraNegocioException($"O campo \"{campo.Nome}\" está bloqueado para edição neste registro.");
-            var obrigatorio = estado?.Obrigatorio ?? campo.Obrigatorio;
+            var obrigatorio = estado?.Obrigatorio ?? false;
             if (ConversorValorCampo.EhVazio(valor))
             {
                 if (obrigatorio) throw new RegraNegocioException($"Preencha o campo \"{campo.Nome}\".");
@@ -85,6 +91,17 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
             }
             vc.Ativo = true;
             vc.AtualizadoEm = DateTime.UtcNow;
+        }
+
+        // Obrigatório que a tela não enviou e o registro ainda não tem (ex.: campo criado depois do registro).
+        var faltandoIds = estados.Values
+            .Where(e => e.Obrigatorio && !valores.ContainsKey(e.CampoId) && !(existentes.TryGetValue(e.CampoId, out var atual) && atual.Ativo))
+            .Select(e => e.CampoId).ToList();
+        if (faltandoIds.Count > 0)
+        {
+            var nome = await db.Campos.AsNoTracking().Where(c => faltandoIds.Contains(c.Id) && !c.Nativo && c.Formula == null)
+                .OrderBy(c => c.Ordem).ThenBy(c => c.Id).Select(c => c.Nome).FirstOrDefaultAsync(ct);
+            if (nome is not null) throw new RegraNegocioException($"Preencha o campo \"{nome}\".");
         }
 
         await db.SaveChangesAsync(ct);

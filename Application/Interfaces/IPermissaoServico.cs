@@ -25,7 +25,7 @@ public sealed record PermissaoEfetiva(
 /// <param name="CompanheirosDeEquipe">Ids dos usuários que compartilham alguma equipe com o usuário (inclui ele mesmo quando está em equipe).</param>
 public sealed record ContextoUsuario(
     long Id, long EmpresaId, string Nome, PerfilUsuario Perfil, TipoUsuario Tipo, long[] CompanheirosDeEquipe,
-    long? PerfilAcessoId = null, string? PerfilNome = null, long[]? FunisOcultos = null);
+    long? PerfilAcessoId = null, string? PerfilNome = null, long[]? FunisOcultos = null, long[]? Equipes = null);
 
 public interface IPermissaoServico
 {

@@ -299,6 +299,18 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.PrimitiveCollection<List<long>>("EditavelPorEquipes")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
+                    b.PrimitiveCollection<List<long>>("EditavelPorPerfis")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
+                    b.PrimitiveCollection<List<long>>("EditavelPorUsuarios")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
                     b.Property<long>("EmpresaId")
                         .HasColumnType("bigint");
 
@@ -339,6 +351,18 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<bool>("Obrigatorio")
                         .HasColumnType("boolean");
 
+                    b.PrimitiveCollection<List<long>>("ObrigatorioParaEquipes")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
+                    b.PrimitiveCollection<List<long>>("ObrigatorioParaPerfis")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
+                    b.PrimitiveCollection<List<long>>("ObrigatorioParaUsuarios")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
                     b.Property<int>("Ordem")
                         .HasColumnType("integer");
 
@@ -371,6 +395,18 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.Property<bool>("Visivel")
                         .HasColumnType("boolean");
+
+                    b.PrimitiveCollection<List<long>>("VisivelParaEquipes")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
+                    b.PrimitiveCollection<List<long>>("VisivelParaPerfis")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
+                    b.PrimitiveCollection<List<long>>("VisivelParaUsuarios")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
 
                     b.HasKey("Id");
 

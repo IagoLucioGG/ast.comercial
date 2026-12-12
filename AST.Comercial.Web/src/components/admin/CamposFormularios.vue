@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
-import { odataGet, odataPost, odataPatch, odataDelete, odataGetOne, odataRequest } from '@/services/api'
+import { apiRequest, montarQuery, odataGet, odataPost, odataPatch, odataDelete, odataGetOne, odataRequest } from '@/services/api'
+import QuemDoCampo, { type Quem } from '@/components/admin/campos/QuemDoCampo.vue'
+import type { ItemMarcavel } from '@/components/shared/ListaMarcavel.vue'
 import TabelaEntidade, { type ColunaConfig, type CampoEstaticoConfig } from '@/components/shared/TabelaEntidade.vue'
 import EditorFormula from '@/components/shared/EditorFormula.vue'
 import BlocoFormula from '@/components/admin/BlocoFormula.vue'
@@ -15,6 +17,36 @@ interface Campo {
   Descricao: string | null; TamanhoMinimo: number | null; TamanhoMaximo: number | null
   ValorMinimo: number | null; ValorMaximo: number | null; Nativo: boolean; PermiteMultiplosValores: boolean
   EntidadeReferencia?: string | null
+  VisivelParaUsuarios?: number[]; VisivelParaEquipes?: number[]; VisivelParaPerfis?: number[]
+  EditavelPorUsuarios?: number[]; EditavelPorEquipes?: number[]; EditavelPorPerfis?: number[]
+  ObrigatorioParaUsuarios?: number[]; ObrigatorioParaEquipes?: number[]; ObrigatorioParaPerfis?: number[]
+}
+
+// ---- permissão por campo: visível para, editável por, obrigatório para (listas vazias = todos)
+const quemVazio = (): Quem => ({ usuarios: [], equipes: [], perfis: [] })
+const quem = ref({ visivel: quemVazio(), edicao: quemVazio(), obrigatorio: quemVazio() })
+const temQuem = (q: Quem) => q.usuarios.length + q.equipes.length + q.perfis.length > 0
+function quemDoCampo(c: Campo) {
+  return {
+    visivel: { usuarios: c.VisivelParaUsuarios ?? [], equipes: c.VisivelParaEquipes ?? [], perfis: c.VisivelParaPerfis ?? [] },
+    edicao: { usuarios: c.EditavelPorUsuarios ?? [], equipes: c.EditavelPorEquipes ?? [], perfis: c.EditavelPorPerfis ?? [] },
+    obrigatorio: { usuarios: c.ObrigatorioParaUsuarios ?? [], equipes: c.ObrigatorioParaEquipes ?? [], perfis: c.ObrigatorioParaPerfis ?? [] },
+  }
+}
+const opcoesUsuarios = ref<ItemMarcavel[]>([])
+const opcoesEquipes = ref<ItemMarcavel[]>([])
+const opcoesPerfis = ref<ItemMarcavel[]>([])
+async function carregarOpcoesQuem() {
+  if (opcoesUsuarios.value.length || opcoesPerfis.value.length) return
+  const item = (x: Record<string, unknown>) => ({ id: Number(x.Id ?? x.id), nome: String(x.Nome ?? x.nome ?? '') })
+  const [u, e, p] = await Promise.allSettled([
+    odataRequest<{ value: Record<string, unknown>[] }>('GET', `Usuarios${montarQuery({ $select: 'Id,Nome,Tipo', $orderby: 'Nome asc', $top: 100 })}`),
+    odataRequest<{ value: Record<string, unknown>[] }>('GET', `Equipes${montarQuery({ $select: 'Id,Nome', $orderby: 'Nome asc', $top: 100 })}`),
+    apiRequest<Record<string, unknown>[]>('GET', '/api/permissoes/perfis'),
+  ])
+  if (u.status === 'fulfilled') opcoesUsuarios.value = u.value.value.filter((x) => x.Tipo !== 'Integracao').map(item)
+  if (e.status === 'fulfilled') opcoesEquipes.value = e.value.value.map(item)
+  if (p.status === 'fulfilled') opcoesPerfis.value = p.value.map(item)
 }
 
 const tiposCampo = [
@@ -190,6 +222,8 @@ function abrirNovo() {
   erroCampo.value = ''
   opcoes.value = []
   novaOpcao.value = ''
+  quem.value = { visivel: quemVazio(), edicao: quemVazio(), obrigatorio: quemVazio() }
+  void carregarOpcoesQuem()
   modalAberto.value = true
 }
 
@@ -198,7 +232,10 @@ function abrirEditar(campo: Campo) {
   form.value = { Nome: campo.Nome, Descricao: campo.Descricao ?? '', TipoCampo: campo.Tipo, Obrigatorio: campo.Obrigatorio, Visivel: campo.Visivel, SomenteLeitura: campo.SomenteLeitura, EntidadeReferencia: campo.EntidadeReferencia ?? '', TamanhoMinimo: campo.TamanhoMinimo, TamanhoMaximo: campo.TamanhoMaximo, ValorMinimo: campo.ValorMinimo, ValorMaximo: campo.ValorMaximo, Mascara: (campo as any).Mascara ?? '', Formula: (campo as any).Formula ?? '', FormulaVisibilidade: (campo as any).FormulaVisibilidade ?? '', FormulaObrigatoriedade: (campo as any).FormulaObrigatoriedade ?? '', FormulaSomenteLeitura: (campo as any).FormulaSomenteLeitura ?? '' }
   // Abre já as seções que têm fórmula, para a regra configurada ficar à vista.
   const f = form.value
-  secoes.value = { basicas: true, avancadas: !!f.Formula, obrigatoriedade: !!f.FormulaObrigatoriedade, edicao: !!f.FormulaSomenteLeitura, visualizacao: !!f.FormulaVisibilidade }
+  quem.value = quemDoCampo(campo)
+  const q = quem.value
+  secoes.value = { basicas: true, avancadas: !!f.Formula, obrigatoriedade: !!f.FormulaObrigatoriedade || temQuem(q.obrigatorio), edicao: !!f.FormulaSomenteLeitura || temQuem(q.edicao), visualizacao: !!f.FormulaVisibilidade || temQuem(q.visivel) }
+  void carregarOpcoesQuem()
   erroCampo.value = ''
   opcoes.value = []
   novaOpcao.value = ''
@@ -228,6 +265,12 @@ async function salvar() {
   payload.FormulaVisibilidade = form.value.FormulaVisibilidade || null
   payload.FormulaObrigatoriedade = form.value.FormulaObrigatoriedade || null
   payload.FormulaSomenteLeitura = form.value.FormulaSomenteLeitura || null
+  const q = quem.value
+  Object.assign(payload, {
+    VisivelParaUsuarios: ehNativo.value ? [] : q.visivel.usuarios, VisivelParaEquipes: ehNativo.value ? [] : q.visivel.equipes, VisivelParaPerfis: ehNativo.value ? [] : q.visivel.perfis,
+    EditavelPorUsuarios: q.edicao.usuarios, EditavelPorEquipes: q.edicao.equipes, EditavelPorPerfis: q.edicao.perfis,
+    ObrigatorioParaUsuarios: q.obrigatorio.usuarios, ObrigatorioParaEquipes: q.obrigatorio.equipes, ObrigatorioParaPerfis: q.obrigatorio.perfis,
+  })
   if (form.value.TipoCampo === 'Referencia' && !form.value.EntidadeReferencia) {
     erroCampo.value = 'Escolha o cadastro que o campo vai apontar.'
     secoes.value.basicas = true
@@ -424,11 +467,11 @@ onMounted(carregarContagens)
               <p v-else-if="ehNativo" class="cf-field-desc">Campos nativos não têm cálculo automático. Crie um campo personalizado para calcular um valor.</p>
             </div>
             <button v-if="form.TipoCampo !== 'Booleano'" class="cf-sec-head cf-sec-orange" @click="secoes.obrigatoriedade = !secoes.obrigatoriedade"><span>Configurações de obrigatoriedade</span><i class="mdi" :class="secoes.obrigatoriedade ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
-            <div v-if="secoes.obrigatoriedade && form.TipoCampo !== 'Booleano'" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Obrigatório</span><span class="cf-td">{{ calculado ? 'Campo calculado: o valor vem da fórmula, não é exigido do usuário' : 'O campo deve ser preenchido para salvar' }}</span></div><label class="cf-sw"><input type="checkbox" :checked="form.Obrigatorio && !calculado" :disabled="calculado" @change="form.Obrigatorio = ($event.target as HTMLInputElement).checked" /><span></span></label></div><BlocoFormula v-if="!calculado" rotulo="Tornar obrigatório quando…" descricao="Com a regra verdadeira, o campo passa a ser exigido ao salvar o registro." exemplo="$registro.Valor > 10000" :formula="form.FormulaObrigatoriedade" @editar="abrirEditorFormula('FormulaObrigatoriedade')" @remover="form.FormulaObrigatoriedade = ''" /></div>
+            <div v-if="secoes.obrigatoriedade && form.TipoCampo !== 'Booleano'" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Obrigatório</span><span class="cf-td">{{ calculado ? 'Campo calculado: o valor vem da fórmula, não é exigido do usuário' : 'O campo deve ser preenchido para salvar' }}</span></div><label class="cf-sw"><input type="checkbox" :checked="form.Obrigatorio && !calculado" :disabled="calculado" @change="form.Obrigatorio = ($event.target as HTMLInputElement).checked" /><span></span></label></div><BlocoFormula v-if="!calculado" rotulo="Tornar obrigatório quando…" descricao="Com a regra verdadeira, o campo passa a ser exigido ao salvar o registro." exemplo="$registro.Valor > 10000" :formula="form.FormulaObrigatoriedade" @editar="abrirEditorFormula('FormulaObrigatoriedade')" @remover="form.FormulaObrigatoriedade = ''" /><QuemDoCampo v-if="!calculado" v-model="quem.obrigatorio" rotulo="Obrigatório para" todos="Todos os usuários" :usuarios="opcoesUsuarios" :equipes="opcoesEquipes" :perfis="opcoesPerfis" /></div>
             <button class="cf-sec-head cf-sec-orange" @click="secoes.edicao = !secoes.edicao"><span>Configurações de edição e bloqueio</span><i class="mdi" :class="secoes.edicao ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
-            <div v-if="secoes.edicao" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Somente leitura</span><span class="cf-td">{{ calculado ? 'Campo calculado: sempre somente leitura' : 'O campo não pode ser editado' }}</span></div><label class="cf-sw"><input type="checkbox" :checked="form.SomenteLeitura || calculado" :disabled="calculado" @change="form.SomenteLeitura = ($event.target as HTMLInputElement).checked" /><span></span></label></div><BlocoFormula v-if="!calculado" rotulo="Bloquear a edição quando…" descricao="Com a regra verdadeira, ninguém consegue alterar o campo naquele registro." exemplo="$status.Nome === 'Ganho'" :formula="form.FormulaSomenteLeitura" @editar="abrirEditorFormula('FormulaSomenteLeitura')" @remover="form.FormulaSomenteLeitura = ''" /></div>
+            <div v-if="secoes.edicao" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Somente leitura</span><span class="cf-td">{{ calculado ? 'Campo calculado: sempre somente leitura' : 'O campo não pode ser editado' }}</span></div><label class="cf-sw"><input type="checkbox" :checked="form.SomenteLeitura || calculado" :disabled="calculado" @change="form.SomenteLeitura = ($event.target as HTMLInputElement).checked" /><span></span></label></div><BlocoFormula v-if="!calculado" rotulo="Bloquear a edição quando…" descricao="Com a regra verdadeira, ninguém consegue alterar o campo naquele registro." exemplo="$status.Nome === 'Ganho'" :formula="form.FormulaSomenteLeitura" @editar="abrirEditorFormula('FormulaSomenteLeitura')" @remover="form.FormulaSomenteLeitura = ''" /><QuemDoCampo v-if="!calculado" v-model="quem.edicao" rotulo="Quem pode editar" todos="Todos que podem editar o registro" :usuarios="opcoesUsuarios" :equipes="opcoesEquipes" :perfis="opcoesPerfis" /></div>
             <button class="cf-sec-head cf-sec-orange" @click="secoes.visualizacao = !secoes.visualizacao"><span>Configurações de visualização</span><i class="mdi" :class="secoes.visualizacao ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
-            <div v-if="secoes.visualizacao" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Visível</span><span class="cf-td">O campo aparece nos formulários</span></div><label class="cf-sw"><input type="checkbox" v-model="form.Visivel" /><span></span></label></div><BlocoFormula rotulo="Ocultar este campo quando…" descricao="Com a regra verdadeira, o campo some da tela do registro (e deixa de ser exigido)." exemplo="$etapa.Nome === 'Prospecção'" :formula="form.FormulaVisibilidade" @editar="abrirEditorFormula('FormulaVisibilidade')" @remover="form.FormulaVisibilidade = ''" /></div>
+            <div v-if="secoes.visualizacao" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Visível</span><span class="cf-td">O campo aparece nos formulários</span></div><label class="cf-sw"><input type="checkbox" v-model="form.Visivel" /><span></span></label></div><BlocoFormula rotulo="Ocultar este campo quando…" descricao="Com a regra verdadeira, o campo some da tela do registro (e deixa de ser exigido)." exemplo="$etapa.Nome === 'Prospecção'" :formula="form.FormulaVisibilidade" @editar="abrirEditorFormula('FormulaVisibilidade')" @remover="form.FormulaVisibilidade = ''" /><QuemDoCampo v-if="!ehNativo" v-model="quem.visivel" rotulo="Quem pode ver" todos="Todos que veem o registro" :usuarios="opcoesUsuarios" :equipes="opcoesEquipes" :perfis="opcoesPerfis" /><p v-else class="cf-field-desc">Campos do sistema sempre aparecem para quem vê o registro. Para restringir a edição, use "Quem pode editar".</p></div>
           </div>
         </div>
         <div class="cf-modal-foot">

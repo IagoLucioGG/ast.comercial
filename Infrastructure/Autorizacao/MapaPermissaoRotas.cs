@@ -249,10 +249,12 @@ public static partial class MapaPermissaoRotas
         }
 
         var ehAuxiliar = sub is not null && SubCadastrosAuxiliares.Contains($"{conjuntoNome}@{sub}");
+        // Campos@Valores lê e grava ValorCampo cru: sem escopo do registro, sem validação e sem permissão por campo.
+        // As telas usam api/valores-campo; a rota crua fica só para o administrador.
         if (conjuntoNome.Equals("Campos", StringComparison.OrdinalIgnoreCase) &&
             string.Equals(sub, "Valores", StringComparison.OrdinalIgnoreCase))
-            conjunto = Conjuntos["valorescampo"]; // valores de campos personalizados gravam-se junto com o registro
-        else if (ehAuxiliar)
+            return new RegraRota(TipoRegra.SomenteAdministrador);
+        if (ehAuxiliar)
             conjunto = new Conjunto(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true);
         else if (sub is not null)
             conjunto = conjunto with { Filho = true }; // Conjunto@Algo: dado filho/derivado do conjunto

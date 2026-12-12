@@ -49,6 +49,18 @@ public class FormulasController(AppDbContext db) : ControllerBase
     }
 
     /// <summary>
+    /// GET api/formulas/estado/{entidade}: estado para um registro novo (ainda sem id): obrigatório fixo e permissão
+    /// por campo do usuário. As fórmulas condicionais dependem do registro gravado e não entram.
+    /// </summary>
+    [HttpGet("estado/{entidade}")]
+    public async Task<ActionResult> EstadoNovo(string entidade, CancellationToken ct)
+    {
+        if (!Enum.TryParse<EntidadeAlvo>(entidade, out var alvo) || !RecalculadorFormulas.Entidades.Contains(alvo))
+            return Ok(new Dictionary<string, EstadoCampo>());
+        return Ok(await new AvaliadorCondicoesCampo(db).AvaliarAsync(alvo, 0, db.EmpresaIdAtual, ct));
+    }
+
+    /// <summary>
     /// POST api/formulas/estado/{entidade}/{id}: o mesmo estado, avaliado com os valores que o usuário está editando
     /// (ainda não salvos). Corpo: { nativos: { Valor: 5000 }, personalizados: { "67": "x" } }. Não grava nada.
     /// </summary>

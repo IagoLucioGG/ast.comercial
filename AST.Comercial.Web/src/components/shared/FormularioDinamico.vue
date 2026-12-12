@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
-import { ApiError, odataGet, odataRequest, odataDelete } from '@/services/api'
+import { ApiError, apiRequest, odataGet, odataRequest, odataDelete } from '@/services/api'
 import CampoDoFormulario from './CampoDoFormulario.vue'
 import { carregarDefinicoes, lerValores, salvarValores, type CampoDef, type ValorSimples } from '@/composables/useValoresCampo'
 
@@ -29,10 +29,28 @@ const modoEdicao = computed(() => !!registroId.value)
 function chave(c: CampoForm): string { return c.CampoId ? `c:${c.CampoId}` : (c.NomeCampoFixo ?? '') }
 function defDe(c: CampoForm): CampoDef | undefined { return c.CampoId ? defs.value[c.CampoId] : undefined }
 
+// Estado de cada campo para o usuário (servidor): obrigatório fixo ou por fórmula e permissão por campo.
+interface EstadoCampo { oculto: boolean; obrigatorio: boolean; bloqueado: boolean }
+const estados = ref<Record<string, EstadoCampo>>({})
+function estadoDe(c: CampoForm): EstadoCampo | undefined {
+  const k = c.CampoId ? defs.value[c.CampoId]?.Chave : c.NomeCampoFixo ? `_${c.NomeCampoFixo}` : undefined
+  return k ? estados.value[k] : undefined
+}
+/** O campo como o formulário deve mostrar: bloqueado e obrigatório já combinados com o estado do servidor. */
+function efetivo(c: CampoForm): CampoForm {
+  const e = estadoDe(c)
+  if (!e) return { ...c, Obrigatorio: c.Obrigatorio || !!defDe(c)?.Obrigatorio }
+  return { ...c, SomenteLeitura: c.SomenteLeitura || e.bloqueado, Obrigatorio: e.obrigatorio || (c.Obrigatorio && !e.bloqueado) }
+}
+async function carregarEstados() {
+  const url = registroId.value ? `/api/formulas/estado/${props.entidade}/${registroId.value}` : `/api/formulas/estado/${props.entidade}`
+  estados.value = await apiRequest<Record<string, EstadoCampo>>('GET', url).catch(() => ({}))
+}
+
 function camposDaSecao(secaoId: number | null) {
   return campos.value
     // campo personalizado inativo/removido some do formulário
-    .filter(c => c.SecaoFormularioId === secaoId && c.Visivel && (!c.CampoId || defs.value[c.CampoId]))
+    .filter(c => c.SecaoFormularioId === secaoId && c.Visivel && (!c.CampoId || defs.value[c.CampoId]) && !estadoDe(c)?.oculto)
     .sort((a, b) => a.Ordem - b.Ordem)
 }
 
@@ -82,7 +100,13 @@ async function carregarDados() {
 const vazio = (v: unknown) => v === undefined || v === '' || v === null || (Array.isArray(v) && v.length === 0)
 
 async function salvar() {
-  salvando.value = true; erro.value = ''
+  erro.value = ''
+  const faltando = campos.value.find((c) => {
+    const e = efetivo(c)
+    return c.Visivel && !estadoDe(c)?.oculto && e.Obrigatorio && !e.SomenteLeitura && (!c.CampoId || defs.value[c.CampoId]) && vazio(valores.value[chave(c)])
+  })
+  if (faltando) { erro.value = `Preencha o campo \"${faltando.Rotulo || defDe(faltando)?.Nome || faltando.NomeCampoFixo}\".`; return }
+  salvando.value = true
   try {
     const payload: Record<string, any> = {}
     const personalizados: Record<string, ValorSimples> = {}
@@ -90,7 +114,7 @@ async function salvar() {
       const v = valores.value[chave(c)]
       if (c.CampoId) {
         // campo personalizado: ao editar envia também os vazios (para limpar o valor)
-        if (defs.value[c.CampoId] && (modoEdicao.value || !vazio(v))) personalizados[String(c.CampoId)] = vazio(v) ? null : v
+        if (defs.value[c.CampoId] && !estadoDe(c)?.oculto && (modoEdicao.value || !vazio(v))) personalizados[String(c.CampoId)] = vazio(v) ? null : v
       } else if (c.NomeCampoFixo && !vazio(v)) {
         payload[c.NomeCampoFixo] = v
       }
@@ -125,7 +149,7 @@ async function excluir() {
   try { await odataDelete(props.endpoint, registroId.value); emit('salvo'); emit('fechar') } catch (e: any) { erro.value = e.message ?? 'Erro' }
 }
 
-onMounted(async () => { await carregarFormulario(); await carregarDados() })
+onMounted(async () => { await carregarFormulario(); await Promise.all([carregarDados(), carregarEstados()]) })
 </script>
 
 <template>
@@ -140,7 +164,7 @@ onMounted(async () => { await carregarFormulario(); await carregarDados() })
       <template v-else>
         <!-- Campos sem seção -->
         <div v-if="camposDaSecao(null).length" class="fd-grid">
-          <CampoDoFormulario v-for="c in camposDaSecao(null)" :key="c.Id" v-model="valores[chave(c)]" :campo="c" :def="defDe(c)" />
+          <CampoDoFormulario v-for="c in camposDaSecao(null)" :key="c.Id" v-model="valores[chave(c)]" :campo="efetivo(c)" :def="defDe(c)" />
         </div>
         <!-- Seções -->
         <div v-for="s in secoes" :key="s.Id" class="fd-secao">
@@ -149,7 +173,7 @@ onMounted(async () => { await carregarFormulario(); await carregarDados() })
             <span>{{ s.Nome }}</span>
           </button>
           <div v-if="!secoesColapsadas.has(s.Id)" class="fd-grid" :style="{ 'grid-template-columns': `repeat(${s.Colunas || 2}, 1fr)` }">
-            <CampoDoFormulario v-for="c in camposDaSecao(s.Id)" :key="c.Id" v-model="valores[chave(c)]" :campo="c" :def="defDe(c)" />
+            <CampoDoFormulario v-for="c in camposDaSecao(s.Id)" :key="c.Id" v-model="valores[chave(c)]" :campo="efetivo(c)" :def="defDe(c)" />
           </div>
         </div>
       </template>

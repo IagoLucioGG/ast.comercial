@@ -22,6 +22,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
         if (entidade.Nome.Length == 0) throw new RegraNegocioException("Informe o nome do campo.");
         NormalizarFormulas(entidade);
         NormalizarTipo(entidade);
+        await NormalizarPermissoesAsync(entidade, ct);
 
         // Chave legível (Negocio_Comissao): é o nome do campo nas fórmulas ($campos.Comissao) e não muda ao renomear.
         var chaves = (await db.Campos.IgnoreQueryFilters().Where(c => c.EmpresaId == db.EmpresaIdAtual).Select(c => c.Chave).ToListAsync(ct))
@@ -54,6 +55,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
         }
         NormalizarFormulas(entidade);
         NormalizarTipo(entidade);
+        await NormalizarPermissoesAsync(entidade, ct);
         if (entidade.EntidadeReferencia != referenciaAntes && entidade.Tipo == tipoAntes
             && await db.ValoresCampo.AnyAsync(v => v.CampoId == id && v.Ativo, ct))
             throw new RegraNegocioException("Este campo já tem valores preenchidos e não pode apontar para outro cadastro. Crie um campo novo.");
@@ -92,6 +94,34 @@ public class CampoServico(AppDbContext db) : ICampoServico
             throw new RegraNegocioException("Este tipo de campo não aceita fórmula de cálculo (listas e imagens são escolhidas pelo usuário).");
         c.SomenteLeitura = true;
         c.Obrigatorio = false; // o valor vem da fórmula; exigir preenchimento travaria o cadastro
+    }
+
+    /// <summary>
+    /// Permissão por campo: listas sem repetidos e com ids existentes na empresa. Campo do sistema não tem
+    /// "visível para" (o valor sai junto com o cadastro; esconder seria só na tela).
+    /// </summary>
+    private async Task NormalizarPermissoesAsync(Campo c, CancellationToken ct)
+    {
+        if (c.Nativo && c.VisivelParaUsuarios.Count + c.VisivelParaEquipes.Count + c.VisivelParaPerfis.Count > 0)
+            throw new RegraNegocioException("Campos do sistema não têm \"visível para\". Use \"editável por\" ou oculte o campo no formulário.");
+        var usuarios = new[] { c.VisivelParaUsuarios, c.EditavelPorUsuarios, c.ObrigatorioParaUsuarios };
+        var equipes = new[] { c.VisivelParaEquipes, c.EditavelPorEquipes, c.ObrigatorioParaEquipes };
+        var perfis = new[] { c.VisivelParaPerfis, c.EditavelPorPerfis, c.ObrigatorioParaPerfis };
+        foreach (var l in usuarios.Concat(equipes).Concat(perfis))
+        {
+            var unicos = l.Distinct().ToList();
+            l.Clear(); l.AddRange(unicos);
+            if (l.Count > 500) throw new RegraNegocioException("Cada lista de permissão do campo aceita no máximo 500 itens.");
+        }
+        var idsUsuarios = usuarios.SelectMany(l => l).Distinct().ToList();
+        var idsEquipes = equipes.SelectMany(l => l).Distinct().ToList();
+        var idsPerfis = perfis.SelectMany(l => l).Distinct().ToList();
+        if (idsUsuarios.Count > 0 && await db.Usuarios.CountAsync(u => idsUsuarios.Contains(u.Id), ct) != idsUsuarios.Count)
+            throw new RegraNegocioException("Algum usuário informado nas permissões do campo não existe ou está inativo.");
+        if (idsEquipes.Count > 0 && await db.Equipes.CountAsync(e => idsEquipes.Contains(e.Id), ct) != idsEquipes.Count)
+            throw new RegraNegocioException("Alguma equipe informada nas permissões do campo não existe.");
+        if (idsPerfis.Count > 0 && await db.PerfisAcesso.CountAsync(p => idsPerfis.Contains(p.Id), ct) != idsPerfis.Count)
+            throw new RegraNegocioException("Algum perfil informado nas permissões do campo não existe.");
     }
 
     /// <summary>Referência exige o cadastro apontado; nos outros tipos ele fica vazio. Lista múltipla é o tipo MultiLista.</summary>

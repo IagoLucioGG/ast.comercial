@@ -171,10 +171,11 @@ function reavaliarEmEdicao() {
 }
 const chaveNativo = (nome: string) => `${props.entidade}_${nome}`
 const ocultoNativo = (c: CampoDef) => estados.value[chaveNativo(c.nome)]?.oculto === true
-const obrigNativo = (c: CampoDef) => !!c.obrigatorio || estados.value[chaveNativo(c.nome)]?.obrigatorio === true
+// O estado do servidor já combina regra fixa, fórmula e permissão por campo (\"obrigatório para\"); sem estado, vale o formulário.
+const obrigNativo = (c: CampoDef) => { const e = estados.value[chaveNativo(c.nome)]; return e ? e.obrigatorio : !!c.obrigatorio }
 const bloqNativo = (c: CampoDef) => !!c.somenteLeitura || estados.value[chaveNativo(c.nome)]?.bloqueado === true
 const ocultoPers = (c: Personalizado) => estados.value[c.Chave]?.oculto === true
-const obrigPers = (c: Personalizado) => !ocultoPers(c) && (c.Obrigatorio || estados.value[c.Chave]?.obrigatorio === true)
+const obrigPers = (c: Personalizado) => { const e = estados.value[c.Chave]; return e ? e.obrigatorio : !ocultoPers(c) && c.Obrigatorio }
 const bloqPers = (c: Personalizado) => c.SomenteLeitura || calculado(c) || estados.value[c.Chave]?.bloqueado === true
 const personalizadosVisiveis = computed(() => personalizados.value.filter((c) => !ocultoPers(c)))
 

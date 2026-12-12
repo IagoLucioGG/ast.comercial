@@ -20,7 +20,8 @@ const emit = defineEmits<{ 'update:modelValue': [valor: unknown] }>()
 
 const rotulo = computed(() => props.campo.Rotulo || props.def?.Nome || props.campo.NomeCampoFixo || '')
 const tipo = computed(() => props.def?.Tipo ?? 'Texto')
-const obrigatorio = computed(() => props.campo.Obrigatorio || !!props.def?.Obrigatorio)
+// Quem usa o componente já combina a regra fixa com o estado do servidor (fórmula e \"obrigatório para\").
+const obrigatorio = computed(() => props.campo.Obrigatorio)
 
 const tipoInput = computed(() => {
   switch (tipo.value) {

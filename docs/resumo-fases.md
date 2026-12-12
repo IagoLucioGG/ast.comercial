@@ -17,7 +17,7 @@ Atualizado a cada bloco entregue. Commits só locais, na branch `feature/regras-
 | 2 | Colaboradores em negócio e cliente | 3.5 | ✅ | `225cbca` |
 | 3 | Funil: quem vê, ganhar só na última etapa, remanejamento, motivos de perda por funil | 1.5, 1.6, 1.8, 1.9 | ✅ | `c328068` |
 | 4 | Tipos de atividade configuráveis | 7.2 | ✅ | `e20e0e8` |
-| 5 | Campos: obrigatório aplicado, MultiLista, referência a entidade, permissão por campo | 2.3, 2.9, 2.12, 2.6 | 🔄 MultiLista e referência prontas (5a); obrigatório e permissão em andamento (5b) | `COMMIT5A` |
+| 5 | Campos: obrigatório aplicado, MultiLista, referência a entidade, permissão por campo | 2.3, 2.9, 2.12, 2.6 | ✅ | `d5caa80`, `COMMIT5B` |
 | 6 | Formulários renderizados nas telas e formulário por funil | 2.7, 1.11 | ⏳ | |
 | 7 | Fórmulas e regras de campo executadas, checklist com campos | 2.4, 2.5, 1.19 | 🟡 fórmulas e condicionais prontas; falta `RegraCampo` e checklist com campos | `da2a478`, `1d55539`, `2f9421f` |
 | 8 | Listas de preço no admin, visões compartilhadas, bug da meta | 8.2, 10.2, 9.4 | 🟡 bug da meta corrigido; faltam os outros dois | `d794b94` |
@@ -52,6 +52,13 @@ múltiplas foram convertidas com o valor já escolhido) e tipo "Referência a ca
 produto ou usuário, com busca no cadastro e o nome exibido). O servidor confere as opções e se o registro apontado
 é da empresa. Fórmulas recebem a lista de nomes da MultiLista e o id da referência; a integração recebe os nomes.
 
+**5b. Obrigatório aplicado e permissão por campo.** Cada campo tem "Quem pode ver", "Quem pode editar" e
+"Obrigatório para", com usuários, equipes e perfis (vazio = todos; administrador sempre vê e edita). O servidor aplica
+as três regras nos campos personalizados (o valor nem sai para quem não vê) e, nos campos do sistema, editar e
+obrigatório. O obrigatório vale também para campos que a tela não enviou e, nos do sistema, ao criar e ao apagar o
+valor (registro antigo sem o valor continua editável). O formulário de cadastro confere antes de gravar.
+A rota crua `odata/Campos@Valores`, que gravava sem nenhuma validação, ficou só para o administrador.
+
 **7. Fórmulas e condicionais (parte).** Fórmulas JavaScript isoladas no servidor (Jint): valor calculado
 gravado ao salvar, e regras de ocultar, obrigar e bloquear avaliadas na aba Dados e na gravação.
 
@@ -65,9 +72,9 @@ Pedido para não lançar sem cobertura. Tudo roda localmente (CI no GitLab fica 
 
 | Camada | Ferramenta | Testes hoje | Commits |
 |---|---|---|---|
-| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 340 | `d808010`, `1aaaf73` |
+| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 349 | `d808010`, `1aaaf73` |
 | Unitários do front | Vitest | 76 | `b3e5a86` |
-| Ponta a ponta (telas) | Playwright, build de produção | 58 | `b3e5a86`, `554519a`, `a827421` |
+| Ponta a ponta (telas) | Playwright, build de produção | 60 | `b3e5a86`, `554519a`, `a827421` |
 
 Telas cobertas: login, negócios, funis, campos personalizados, clientes, atividades e tipos, propostas (com link público),
 automações, produtos e listas de preço, relatórios, configurações e permissões.
@@ -87,4 +94,6 @@ Não iniciadas. Escopo em `docs/paridade-configuracao-ploomes.md`, seção "Orde
 
 - Automação "Mover etapa" e importação ainda não respeitam as regras de remanejamento do funil.
 - Condição de automação sobre o tipo da atividade pede o id do tipo (sem lista).
+- Importação de planilha e integrações gravam campos personalizados sem as regras de obrigatório e permissão por campo.
+- No cadastro de um registro novo, as fórmulas condicionais (ocultar/obrigar/bloquear) só passam a valer depois de salvo.
 - `npm audit` do front aponta vulnerabilidades em vite, vue e monaco.

@@ -44,7 +44,7 @@ public class PermissaoServico(AppDbContext db, IMemoryCache cache) : IPermissaoS
     }
 
     public static PermissaoEfetiva Converter(PermissaoPerfil p)
-        => new(p.PodeVer, p.PodeCriar, p.PodeEditar, p.PodeExcluir, p.Escopo, p.EscopoEditar, p.EscopoExcluir, p.PodeGanharPerder, p.PodeReabrir);
+        => new(p.PodeVer, p.PodeCriar, p.PodeEditar, p.PodeExcluir, p.Escopo, p.EscopoEditar, p.EscopoExcluir, p.PodeGanharPerder, p.PodeReabrir, p.PodeRemanejar);
 
     public async Task<ContextoUsuario?> ObterContextoUsuarioAsync(long empresaId, long usuarioId, CancellationToken ct = default)
     {
@@ -92,8 +92,24 @@ public class PermissaoServico(AppDbContext db, IMemoryCache cache) : IPermissaoS
                 : perfil.Administrador ? PerfilUsuario.Administrador
                 : usuario.Perfil == PerfilUsuario.Administrador ? PerfilUsuario.Gerente : usuario.Perfil;
 
+            // Funis com acesso restrito em que o usuário não está (por ele, por equipe ou pelo perfil).
+            long[] funisOcultos = [];
+            if (tipoBase != PerfilUsuario.Administrador)
+            {
+                var restritos = await db.Funis.IgnoreQueryFilters().AsNoTracking()
+                    .Where(f => f.EmpresaId == empresaId && f.Ativo
+                        && (f.UsuariosPermitidos.Count > 0 || f.EquipesPermitidas.Count > 0 || f.PerfisPermitidos.Count > 0))
+                    .Select(f => new { f.Id, f.UsuariosPermitidos, f.EquipesPermitidas, f.PerfisPermitidos })
+                    .ToListAsync(ct);
+                funisOcultos = [.. restritos
+                    .Where(f => !f.UsuariosPermitidos.Contains(usuarioId)
+                        && !f.EquipesPermitidas.Any(equipes.Contains)
+                        && !(perfil is not null && f.PerfisPermitidos.Contains(perfil.Id)))
+                    .Select(f => f.Id)];
+            }
+
             contexto = new ContextoUsuario(usuarioId, empresaId, usuario.Nome, tipoBase, usuario.Tipo, [.. companheiros],
-                perfil?.Id, perfil?.Nome);
+                perfil?.Id, perfil?.Nome, funisOcultos);
         }
 
         cache.Set(chave, new Holder(contexto), TtlUsuario);

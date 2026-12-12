@@ -44,6 +44,11 @@ public sealed class Cenario
     public long Edu { get; private set; }
     public long Gil { get; private set; }
     public long Fabio { get; private set; }
+    public long EquipeNorte { get; private set; }
+    /// <summary>Perfil "Vê tudo, edita os seus" (Dora).</summary>
+    public long PerfilVeTudo { get; private set; }
+    /// <summary>Perfil Vendedor padrão (Ana, Caio, Fabio).</summary>
+    public long PerfilVendedor { get; private set; }
 
     public long ClienteA { get; private set; }
     public long FunilPadrao { get; private set; }
@@ -170,12 +175,14 @@ public sealed class Cenario
         await db.SaveChangesAsync();
         (Ana, Bruno, Caio, Dora, Edu, Gil, Fabio) = (ana.Id, bruno.Id, caio.Id, dora.Id, edu.Id, gil.Id, fabio.Id);
 
+        (PerfilVeTudo, PerfilVendedor) = (veTudo.Id, vendedor.Id);
         var norte = new Equipe { EmpresaId = e, Nome = "Norte" };
         db.Equipes.Add(norte);
         await db.SaveChangesAsync();
         db.MembrosEquipe.AddRange(
             new MembroEquipe { EmpresaId = e, EquipeId = norte.Id, UsuarioId = Ana, Papel = PapelEquipe.Membro },
             new MembroEquipe { EmpresaId = e, EquipeId = norte.Id, UsuarioId = Bruno, Papel = PapelEquipe.Lider });
+        EquipeNorte = norte.Id;
         await db.SaveChangesAsync();
 
         await CriarCamposAsync(db);
@@ -266,7 +273,7 @@ public sealed class Cenario
                 EmpresaId = origem.EmpresaId, Perfil = origem.Base, PerfilAcessoId = perfil.Id, Entidade = o.Entidade,
                 PodeVer = o.PodeVer, PodeCriar = o.PodeCriar, PodeEditar = o.PodeEditar, PodeExcluir = o.PodeExcluir,
                 Escopo = o.Escopo, EscopoEditar = o.EscopoEditar, EscopoExcluir = o.EscopoExcluir,
-                PodeGanharPerder = o.PodeGanharPerder, PodeReabrir = o.PodeReabrir,
+                PodeGanharPerder = o.PodeGanharPerder, PodeReabrir = o.PodeReabrir, PodeRemanejar = o.PodeRemanejar,
             };
             if (o.Entidade == CatalogoEntidades.Negocio) ajusteNegocio(p);
             db.PermissoesPerfil.Add(p);

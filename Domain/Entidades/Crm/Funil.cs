@@ -25,9 +25,38 @@ public class Funil : EntidadeBase
     /// <summary>Exige informar o motivo ao perder um negócio deste funil.</summary>
     public bool ExigirMotivoAoPerder { get; set; }
 
+    /// <summary>Só permite ganhar negócios que estão na última etapa do funil.</summary>
+    public bool GanharSomenteUltimaEtapa { get; set; }
+
+    // Quem pode ver o funil e os negócios dele. As três listas vazias = todos veem.
+    // Fora da lista, a pessoa continua vendo os negócios em que é responsável ou colaboradora.
+    // O administrador sempre vê.
+    public List<long> UsuariosPermitidos { get; set; } = [];
+    public List<long> EquipesPermitidas { get; set; } = [];
+    public List<long> PerfisPermitidos { get; set; } = [];
+
+    /// <summary>Para quais funis os negócios deste funil podem ser remanejados.</summary>
+    public ModoRemanejamento Remanejamento { get; set; } = ModoRemanejamento.Todos;
+
+    /// <summary>Funis de destino permitidos quando <see cref="Remanejamento"/> é Lista.</summary>
+    public List<long> FunisDestino { get; set; } = [];
+
+    /// <summary>Restringe quem vê o funil (alguma das listas preenchida)?</summary>
+    public bool TemRestricaoDeAcesso() => UsuariosPermitidos.Count + EquipesPermitidas.Count + PerfisPermitidos.Count > 0;
+
     public ICollection<EtapaFunil> Etapas { get; set; } = [];
     public ICollection<Negocio> Negocios { get; set; } = [];
     public ICollection<ValorCampo> OutrasPropriedades { get; set; } = [];
+}
+
+public enum ModoRemanejamento
+{
+    /// <summary>Pode ir para qualquer funil.</summary>
+    Todos = 0,
+    /// <summary>Não pode sair deste funil.</summary>
+    Nenhum = 1,
+    /// <summary>Só para os funis em <see cref="Funil.FunisDestino"/>.</summary>
+    Lista = 2,
 }
 
 

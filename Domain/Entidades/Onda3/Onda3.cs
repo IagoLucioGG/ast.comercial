@@ -35,6 +35,8 @@ public class PermissaoPerfil : EntidadeBase
     public bool PodeGanharPerder { get; set; } = true;
     /// <summary>Negócios: pode reabrir ganhos e perdidos.</summary>
     public bool PodeReabrir { get; set; } = true;
+    /// <summary>Negócios: pode remanejar para outro funil.</summary>
+    public bool PodeRemanejar { get; set; } = true;
 }
 
 // ===== Itens do negócio =====

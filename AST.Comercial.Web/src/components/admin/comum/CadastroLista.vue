@@ -45,6 +45,7 @@ const filtrados = computed(() => {
 function textoCelula(c: CampoCadastro, item: Record<string, unknown>): string {
   const v = item[c.chave]
   if (c.formatar) return c.formatar(v, item)
+  if (c.tipo === 'multi') return Array.isArray(v) && v.length ? v.map((x) => c.opcoes?.find((o) => String(o.valor) === String(x))?.rotulo ?? String(x)).join(', ') : (c.textoVazio ?? '-')
   if (v === null || v === undefined || v === '') return '-'
   if (c.tipo === 'select') return c.opcoes?.find((o) => String(o.valor) === String(v))?.rotulo ?? String(v)
   if (c.tipo === 'checkbox') return v ? 'Sim' : 'Não'
@@ -76,7 +77,7 @@ function abrirNovo() {
   editandoId.value = null
   const d: Record<string, unknown> = {}
   for (const c of camposAtuais.value) {
-    d[c.chave] = c.valorPadrao ?? (c.tipo === 'checkbox' ? false : c.tipo === 'numero' ? 0 : c.tipo === 'select' ? '' : '')
+    d[c.chave] = c.valorPadrao ?? (c.tipo === 'multi' ? [] : c.tipo === 'checkbox' ? false : c.tipo === 'numero' ? 0 : c.tipo === 'select' ? '' : '')
   }
   dados.value = d
   erros.value = {}
@@ -88,7 +89,7 @@ function abrirEdicao(item: Record<string, unknown>) {
   const d: Record<string, unknown> = {}
   for (const c of camposAtuais.value) {
     const v = item[c.chave]
-    d[c.chave] = v ?? (c.tipo === 'checkbox' ? false : c.tipo === 'numero' ? 0 : '')
+    d[c.chave] = c.tipo === 'multi' ? (Array.isArray(v) ? [...v] : []) : v ?? (c.tipo === 'checkbox' ? false : c.tipo === 'numero' ? 0 : '')
   }
   dados.value = d
   erros.value = {}
@@ -229,6 +230,14 @@ const nomeExcluindo = computed(() => String(excluindo.value?.nome ?? excluindo.v
             <option value="">(nenhum)</option>
             <option v-for="o in c.opcoes" :key="String(o.valor)" :value="o.valor">{{ o.rotulo }}</option>
           </select>
+          <fieldset v-else-if="c.tipo === 'multi'" :id="`cad-${c.chave}`" class="adm-multi" :aria-label="c.rotulo">
+            <label v-for="o in c.opcoes" :key="String(o.valor)" class="adm-check">
+              <input type="checkbox" :checked="(dados[c.chave] as unknown[]).includes(o.valor)"
+                @change="dados[c.chave] = (($event.target as HTMLInputElement).checked ? [...(dados[c.chave] as unknown[]), o.valor] : (dados[c.chave] as unknown[]).filter((x) => x !== o.valor))" />
+              {{ o.rotulo }}
+            </label>
+            <span v-if="!c.opcoes?.length" class="adm-ajuda">Nenhuma opção cadastrada.</span>
+          </fieldset>
           <label v-else-if="c.tipo === 'checkbox'" class="adm-check"><input :id="`cad-${c.chave}`" v-model="dados[c.chave]" type="checkbox" /> Sim</label>
           <div v-else-if="c.tipo === 'cor'" style="display:flex;gap:8px;align-items:center">
             <input :id="`cad-${c.chave}`" v-model="(dados[c.chave] as string)" class="adm-input" placeholder="#RRGGBB" maxlength="7" />
@@ -256,6 +265,7 @@ const nomeExcluindo = computed(() => String(excluindo.value?.nome ?? excluindo.v
 </template>
 
 <style scoped>
+.adm-multi { display: flex; flex-wrap: wrap; gap: 6px 16px; border: 0; margin: 0; padding: 2px 0; min-width: 0; }
 .adm-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); text-transform: none; letter-spacing: 0; font-weight: 400; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 p { font-size: 14px; color: var(--text-secondary); line-height: 1.5; }

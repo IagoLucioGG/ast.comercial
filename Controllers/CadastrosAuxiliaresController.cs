@@ -30,6 +30,8 @@ public partial class CadastrosAuxiliaresController(AppDbContext db) : Controller
         public string? TipoBase { get; set; }
         /// <summary>GrupoProduto: família (0 limpa o vínculo no PATCH).</summary>
         public long? FamiliaProdutoId { get; set; }
+        /// <summary>MotivoPerda: funis em que o motivo vale (vazio = todos).</summary>
+        public List<long>? Funis { get; set; }
         public bool Ativo { get; set; } = true;
     }
 
@@ -59,7 +61,7 @@ public partial class CadastrosAuxiliaresController(AppDbContext db) : Controller
             "status-cliente" => Ok(await db.StatusClientes.AsNoTracking().OrderBy(x => x.Ordem).ThenBy(x => x.Nome)
                 .Select(x => new CadastroDto { Id = x.Id, Nome = x.Nome, Ordem = x.Ordem, Cor = x.Cor, Padrao = x.Padrao, Ativo = x.Ativo }).ToListAsync(ct)),
             "motivos-perda" => Ok(await db.MotivosPerda.AsNoTracking().OrderBy(x => x.Ordem).ThenBy(x => x.Nome)
-                .Select(x => new CadastroDto { Id = x.Id, Nome = x.Nome, Ordem = x.Ordem, Ativo = x.Ativo }).ToListAsync(ct)),
+                .Select(x => new CadastroDto { Id = x.Id, Nome = x.Nome, Ordem = x.Ordem, Funis = x.Funis, Ativo = x.Ativo }).ToListAsync(ct)),
             "status-negocio" => Ok((await db.StatusNegocios.AsNoTracking().OrderBy(x => x.Ordem).ThenBy(x => x.Nome).ToListAsync(ct))
                 .Select(x => new CadastroDto { Id = x.Id, Nome = x.Nome, Ordem = x.Ordem, Cor = x.Cor, Padrao = x.Padrao, TipoBase = x.TipoBase.ToString(), Ativo = x.Ativo })),
             "familias-produto" => Ok(await db.FamiliasProduto.AsNoTracking().OrderBy(x => x.Ordem).ThenBy(x => x.Nome)
@@ -96,8 +98,8 @@ public partial class CadastrosAuxiliaresController(AppDbContext db) : Controller
                 db.StatusClientes.Add(sc); await db.SaveChangesAsync(ct);
                 return Ok(new CadastroDto { Id = sc.Id, Nome = sc.Nome, Ordem = sc.Ordem, Cor = sc.Cor, Padrao = sc.Padrao, Ativo = true });
             case "motivos-perda":
-                var m = new MotivoPerda { EmpresaId = empresaId, Nome = nome, Ordem = ordem };
-                db.MotivosPerda.Add(m); await db.SaveChangesAsync(ct); return Ok(Simples(m.Id, m.Nome, m.Ordem));
+                var m = new MotivoPerda { EmpresaId = empresaId, Nome = nome, Ordem = ordem, Funis = await ValidarFunisAsync(dto.Funis, ct) };
+                db.MotivosPerda.Add(m); await db.SaveChangesAsync(ct); return Ok(new CadastroDto { Id = m.Id, Nome = m.Nome, Ordem = m.Ordem, Funis = m.Funis, Ativo = true });
             case "status-negocio":
                 var sn = new StatusNegocio { EmpresaId = empresaId, Nome = nome, Ordem = ordem, Cor = cor, Padrao = dto.Padrao ?? false, TipoBase = ParseTipoBase(dto.TipoBase, TipoStatusNegocio.Aberto) };
                 if (sn.Padrao) await DesmarcarPadraoAsync(db.StatusNegocios, 0, ct);
@@ -149,7 +151,8 @@ public partial class CadastrosAuxiliaresController(AppDbContext db) : Controller
             case "motivos-perda":
                 var m = await db.MotivosPerda.FirstOrDefaultAsync(x => x.Id == id, ct); if (m is null) return NotFound();
                 if (nome is not null) m.Nome = nome; if (ordem is not null) m.Ordem = ordem.Value;
-                m.AtualizadoEm = agora; await db.SaveChangesAsync(ct); return Ok(Simples(m.Id, m.Nome, m.Ordem));
+                if (dto.Funis is not null) m.Funis = await ValidarFunisAsync(dto.Funis, ct);
+                m.AtualizadoEm = agora; await db.SaveChangesAsync(ct); return Ok(new CadastroDto { Id = m.Id, Nome = m.Nome, Ordem = m.Ordem, Funis = m.Funis, Ativo = m.Ativo });
             case "status-negocio":
                 var sn = await db.StatusNegocios.FirstOrDefaultAsync(x => x.Id == id, ct); if (sn is null) return NotFound();
                 if (nome is not null) sn.Nome = nome; if (ordem is not null) sn.Ordem = ordem.Value;
@@ -242,6 +245,15 @@ public partial class CadastrosAuxiliaresController(AppDbContext db) : Controller
         if (string.IsNullOrWhiteSpace(valor)) return padrao;
         if (Enum.TryParse<TipoStatusNegocio>(valor.Trim(), true, out var t) && Enum.IsDefined(t)) return t;
         throw new AST.Comercial.Application.RegraNegocioException("Tipo base inválido. Use Aberto, Ganho ou Perdido.");
+    }
+
+    /// <summary>Funis do motivo de perda: sem repetidos e todos da empresa. Nulo ou vazio = vale para todos.</summary>
+    private async Task<List<long>> ValidarFunisAsync(List<long>? funis, CancellationToken ct)
+    {
+        var ids = (funis ?? []).Distinct().ToList();
+        if (ids.Count > 0 && await db.Funis.CountAsync(f => ids.Contains(f.Id), ct) != ids.Count)
+            throw new AST.Comercial.Application.RegraNegocioException("Algum funil informado não existe.");
+        return ids;
     }
 
     private async Task<long?> ValidarFamiliaAsync(long? familiaId, CancellationToken ct)

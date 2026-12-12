@@ -125,7 +125,7 @@ defineExpose({
       @mais="kanban.carregarMaisGanhos()" @abrir="abrir" @reabrir="reabrir" @recarregar="kanban.carregarTudo()"
     />
   </div>
-  <PerderNegocioModal v-model="perderAberto" :negocio-id="perdendo?.id ?? null" :titulo="perdendo?.titulo" @perdido="aposFechamento" />
+  <PerderNegocioModal v-model="perderAberto" :negocio-id="perdendo?.id ?? null" :titulo="perdendo?.titulo" :funil-id="funilId" @perdido="aposFechamento" />
   <GanharNegocioModal v-model="ganharAberto" :negocio-id="ganhando?.id ?? null" :titulo="ganhando?.titulo" @ganho="aposFechamento" />
 </template>
 

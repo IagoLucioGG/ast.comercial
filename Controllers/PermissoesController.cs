@@ -10,7 +10,7 @@ namespace AST.Comercial.Controllers;
 
 public record PermissaoItemDto(
     long PerfilId, string Entidade, bool PodeVer, bool PodeCriar, bool PodeEditar, bool PodeExcluir,
-    string Escopo, string? EscopoEditar = null, string? EscopoExcluir = null, bool? PodeGanharPerder = null, bool? PodeReabrir = null);
+    string Escopo, string? EscopoEditar = null, string? EscopoExcluir = null, bool? PodeGanharPerder = null, bool? PodeReabrir = null, bool? PodeRemanejar = null);
 
 public record SalvarPermissoesRequest(List<PermissaoItemDto>? Permissoes);
 
@@ -91,13 +91,13 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
             {
                 (linha.PodeVer, linha.PodeCriar, linha.PodeEditar, linha.PodeExcluir) = (true, true, true, true);
                 (linha.Escopo, linha.EscopoEditar, linha.EscopoExcluir) = (EscopoVisibilidade.Todos, EscopoVisibilidade.Todos, EscopoVisibilidade.Todos);
-                (linha.PodeGanharPerder, linha.PodeReabrir) = (true, true);
+                (linha.PodeGanharPerder, linha.PodeReabrir, linha.PodeRemanejar) = (true, true, true);
             }
             else if (origem is not null)
             {
                 (linha.PodeVer, linha.PodeCriar, linha.PodeEditar, linha.PodeExcluir) = (origem.PodeVer, origem.PodeCriar, origem.PodeEditar, origem.PodeExcluir);
                 (linha.Escopo, linha.EscopoEditar, linha.EscopoExcluir) = (origem.Escopo, origem.EscopoEditar, origem.EscopoExcluir);
-                (linha.PodeGanharPerder, linha.PodeReabrir) = (origem.PodeGanharPerder, origem.PodeReabrir);
+                (linha.PodeGanharPerder, linha.PodeReabrir, linha.PodeRemanejar) = (origem.PodeGanharPerder, origem.PodeReabrir, origem.PodeRemanejar);
             }
             db.PermissoesPerfil.Add(linha);
         }
@@ -176,12 +176,12 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
             foreach (var entidade in CatalogoEntidades.Todas)
             {
                 if (perfil.Administrador)
-                    itens.Add(new(perfil.Id, entidade.Chave, true, true, true, true, "Todos", "Todos", "Todos", true, true));
+                    itens.Add(new(perfil.Id, entidade.Chave, true, true, true, true, "Todos", "Todos", "Todos", true, true, true));
                 else if (porChave.TryGetValue((perfil.Id, entidade.Chave), out var p))
                     itens.Add(new(perfil.Id, entidade.Chave, p.PodeVer, p.PodeCriar, p.PodeEditar, p.PodeExcluir,
-                        p.Escopo.ToString(), p.EscopoEditar.ToString(), p.EscopoExcluir.ToString(), p.PodeGanharPerder, p.PodeReabrir));
+                        p.Escopo.ToString(), p.EscopoEditar.ToString(), p.EscopoExcluir.ToString(), p.PodeGanharPerder, p.PodeReabrir, p.PodeRemanejar));
                 else
-                    itens.Add(new(perfil.Id, entidade.Chave, false, false, false, false, "Todos", "Todos", "Todos", false, false));
+                    itens.Add(new(perfil.Id, entidade.Chave, false, false, false, false, "Todos", "Todos", "Todos", false, false, false));
             }
 
         return Ok(new { permissoes = itens });
@@ -238,6 +238,7 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
             linha.EscopoExcluir = excluir;
             linha.PodeGanharPerder = item.PodeGanharPerder ?? linha.PodeGanharPerder;
             linha.PodeReabrir = item.PodeReabrir ?? linha.PodeReabrir;
+            linha.PodeRemanejar = item.PodeRemanejar ?? linha.PodeRemanejar;
         }
 
         await db.SaveChangesAsync(ct);
@@ -273,6 +274,7 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
                 escopoExcluir = p.EscopoExcluir.ToString(),
                 podeGanharPerder = p.Ver && p.GanharPerder,
                 podeReabrir = p.Ver && p.Reabrir,
+                podeRemanejar = p.Ver && p.Remanejar,
             };
         });
 

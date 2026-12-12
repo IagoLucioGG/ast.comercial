@@ -6,6 +6,13 @@ import { useToast } from '@/composables/useToast'
 export interface MotivoPerdaItem {
   id: number
   nome: string
+  /** Funis em que o motivo vale (vazio = todos). */
+  funis: number[]
+}
+
+/** Motivos que valem para o funil do negócio (sem funil informado: todos). */
+export function motivosDoFunil(motivos: MotivoPerdaItem[], funilId: number | null | undefined): MotivoPerdaItem[] {
+  return funilId == null ? motivos : motivos.filter((m) => !m.funis.length || m.funis.includes(funilId))
 }
 
 /**
@@ -63,9 +70,10 @@ export function useAcoesNegocio() {
           id: Number(lerCampo(m, 'Id')),
           nome: String(lerCampo(m, 'Nome') ?? ''),
           ordem: Number(lerCampo(m, 'Ordem') ?? 0),
+          funis: (lerCampo<unknown[]>(m, 'Funis') ?? []).map(Number),
         }))
         .sort((a, b) => a.ordem - b.ordem)
-        .map(({ id, nome }) => ({ id, nome }))
+        .map(({ id, nome, funis }) => ({ id, nome, funis }))
     } catch (e) {
       toast.error(mensagem(e, 'Não foi possível carregar os motivos de perda.'))
     } finally {

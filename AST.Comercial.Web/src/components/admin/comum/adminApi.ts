@@ -7,7 +7,8 @@ export function msgErro(e: unknown, padrao = 'Não foi possível concluir a oper
   return padrao
 }
 
-export type TipoCampo = 'texto' | 'textarea' | 'numero' | 'cor' | 'select' | 'checkbox'
+/** multi: vários valores das opções (lista de ids); vazio é gravado como lista vazia. */
+export type TipoCampo = 'texto' | 'textarea' | 'numero' | 'cor' | 'select' | 'checkbox' | 'multi'
 
 export interface OpcaoCampo { valor: string | number; rotulo: string }
 
@@ -24,6 +25,8 @@ export interface CampoCadastro {
   /** Formata o valor na lista. */
   formatar?: (valor: unknown, item: Record<string, unknown>) => string
   valorPadrao?: unknown
+  /** Texto na lista quando o campo multi está vazio. */
+  textoVazio?: string
   /** Ocupa a linha inteira no formulário. */
   largo?: boolean
 }

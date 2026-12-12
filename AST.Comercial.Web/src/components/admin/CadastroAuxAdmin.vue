@@ -20,7 +20,10 @@ const configs: Record<Tipo, Config> = {
   ramos: { singular: 'Ramo de atividade', artigo: 'o', vazio: 'Nenhum ramo cadastrado.', campos: () => [nome(), ordem] },
   portes: { singular: 'Porte', artigo: 'o', vazio: 'Nenhum porte cadastrado.', campos: () => [nome(), ordem] },
   'status-cliente': { singular: 'Status de cliente', artigo: 'o', vazio: 'Nenhum status cadastrado.', campos: () => [nome(), cor, ordem, padrao] },
-  'motivos-perda': { singular: 'Motivo de perda', artigo: 'o', vazio: 'Nenhum motivo cadastrado.', campos: () => [nome(), ordem] },
+  'motivos-perda': {
+    singular: 'Motivo de perda', artigo: 'o', vazio: 'Nenhum motivo cadastrado.',
+    campos: () => [nome(), { chave: 'funis', rotulo: 'Vale para os funis', tipo: 'multi', lista: true, largo: true, opcoes: funis.value, textoVazio: 'Todos os funis', ajuda: 'Nenhum marcado: vale para todos os funis. Ao perder um negócio, só aparecem os motivos do funil dele.' }, ordem],
+  },
   'status-negocio': {
     singular: 'Status de negócio', artigo: 'o', vazio: 'Nenhum status cadastrado.',
     campos: () => [
@@ -40,7 +43,15 @@ const configs: Record<Tipo, Config> = {
 import { ref, onMounted } from 'vue'
 import { odataRequest } from '@/services/api'
 const familias = ref<{ valor: number; rotulo: string }[]>([])
+const funis = ref<{ valor: number; rotulo: string }[]>([])
 onMounted(async () => {
+  if (props.tipo === 'motivos-perda') {
+    try {
+      const r = await odataRequest<{ value: { Id: number; Nome: string }[] }>('GET', 'Funis?$select=Id,Nome&$orderby=Ordem asc,Id asc&$top=100')
+      funis.value = r.value.map((f) => ({ valor: f.Id, rotulo: f.Nome }))
+    } catch { /* sem funis, o motivo vale para todos */ }
+    return
+  }
   if (props.tipo !== 'grupos-produto') return
   try {
     const r = await odataRequest<{ id: number; nome: string }[]>('GET', 'AdminCadastros/familias-produto')

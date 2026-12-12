@@ -9,7 +9,8 @@ using AST.Comercial.Application.Negocios;
 
 namespace AST.Comercial.Application.Servicos;
 
-public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador, IIntegracaoEventoPublicador integracaoPublicador, IChecklistServico checklists) : INegocioServico
+public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador, IIntegracaoEventoPublicador integracaoPublicador,
+    IChecklistServico checklists, IPermissaoServico permissoes) : INegocioServico
 {
     public IQueryable<Negocio> ObterTodos()
         => db.Negocios.AsNoTracking();
@@ -30,6 +31,8 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         var etapaValida = await db.EtapasFunil.AnyAsync(e => e.Id == negocio.EtapaId && e.FunilId == negocio.FunilId, ct);
         if (!etapaValida)
             throw new RegraNegocioException("A etapa informada não pertence ao funil selecionado.");
+        if (db.FunisOcultosAtual.Contains(negocio.FunilId))
+            throw new AcessoNegadoException("Você não tem acesso a este funil.");
 
         // Sem status informado, assume o status padrão (tipo Aberto)
         if (negocio.StatusId is null)
@@ -108,6 +111,7 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         {
             try
             {
+                if (negocio.FunilId != funilAnteriorId) await ValidarRemanejamentoAsync(negocio, funilAnteriorId, ct);
                 await ValidarMudancaDeEtapaAsync(negocio, etapaAnteriorId, funilAnteriorId, ct);
                 await ValidarChecklistAoSairAsync(negocio, etapaAnteriorId, funilAnteriorId, ct);
             }
@@ -188,6 +192,14 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         var itens = await db.ItensNegocio.CountAsync(i => i.NegocioId == id, ct);
         var pendencias = ValidadorGanharNegocio.Pendencias(funil, cliente, negocio.PessoaContatoId is not null, itens).ToList();
 
+        if (funil.GanharSomenteUltimaEtapa)
+        {
+            var ultima = await db.EtapasFunil.AsNoTracking().Where(e => e.FunilId == funil.Id)
+                .OrderByDescending(e => e.Ordem).ThenByDescending(e => e.Id).FirstOrDefaultAsync(ct);
+            if (ultima is not null && ultima.Id != negocio.EtapaId)
+                pendencias.Add($"Este funil só permite ganhar na última etapa (\"{ultima.Nome}\").");
+        }
+
         // Itens obrigatórios do checklist da etapa atual também impedem o ganho.
         try { await checklists.ValidarObrigatoriosAsync(id, negocio.EtapaId, ct); }
         catch (RegraNegocioException ex) { pendencias.Add(ex.Message); }
@@ -232,8 +244,13 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
             .Where(f => f.Id == negocio.FunilId).Select(f => f.ExigirMotivoAoPerder).FirstOrDefaultAsync(ct);
         var bloqueio = RegrasFechamentoNegocio.ValidarPerder(await ObterSituacaoAsync(negocio, ct), motivoPerdaId, exigeMotivo);
         if (bloqueio is not null) throw new RegraNegocioException(bloqueio);
-        if (motivoPerdaId is not null && !await db.MotivosPerda.AnyAsync(m => m.Id == motivoPerdaId, ct))
-            throw new RegraNegocioException("O motivo de perda informado não existe.");
+        if (motivoPerdaId is not null)
+        {
+            var motivo = await db.MotivosPerda.AsNoTracking().FirstOrDefaultAsync(m => m.Id == motivoPerdaId, ct)
+                ?? throw new RegraNegocioException("O motivo de perda informado não existe.");
+            if (!motivo.ValeParaFunil(negocio.FunilId))
+                throw new RegraNegocioException($"O motivo \"{motivo.Nome}\" não vale para o funil deste negócio.");
+        }
         negocio.FechadoEm = DateTime.UtcNow;
         negocio.MotivoPerdaId = motivoPerdaId;
         negocio.StatusId = await ObterStatusPorTipoAsync(TipoStatusNegocio.Perdido, negocio.StatusId, ct);
@@ -422,8 +439,40 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         return true;
     }
 
+    /// <summary>Funis do seletor do kanban: os restritos que o usuário não pode ver ficam de fora.</summary>
     public IQueryable<Funil> ObterFunis()
-        => db.Funis.AsNoTracking();
+    {
+        var ocultos = db.FunisOcultosAtual;
+        return db.Funis.AsNoTracking().Where(f => !ocultos.Contains(f.Id));
+    }
+
+    /// <summary>
+    /// Remanejamento (negócio indo para outro funil): o perfil precisa da permissão "remanejar" (o administrador
+    /// sempre pode), o funil de origem precisa permitir o destino e o destino precisa ser visível para o usuário.
+    /// </summary>
+    private async Task ValidarRemanejamentoAsync(Negocio negocio, long funilAnteriorId, CancellationToken ct)
+    {
+        if (db.PerfilAtual is { } perfil && perfil != PerfilUsuario.Administrador && db.PerfilAcessoIdAtual is { } perfilId)
+        {
+            var matriz = await permissoes.ObterMatrizAsync(db.EmpresaIdAtual, perfilId, ct);
+            if (!matriz.TryGetValue(Domain.Autorizacao.CatalogoEntidades.Negocio, out var p) || !p.Remanejar)
+                throw new AcessoNegadoException("Seu perfil não pode remanejar negócios para outro funil.");
+        }
+        if (db.FunisOcultosAtual.Contains(negocio.FunilId))
+            throw new AcessoNegadoException("Você não tem acesso ao funil de destino.");
+
+        var origem = await db.Funis.AsNoTracking().FirstOrDefaultAsync(f => f.Id == funilAnteriorId, ct);
+        if (origem is null) return;
+        if (origem.Remanejamento == ModoRemanejamento.Nenhum)
+            throw new RegraNegocioException($"O funil \"{origem.Nome}\" não permite remanejar negócios para outro funil.");
+        if (origem.Remanejamento == ModoRemanejamento.Lista && !origem.FunisDestino.Contains(negocio.FunilId))
+        {
+            var destinos = origem.FunisDestino;
+            var nomes = await db.Funis.AsNoTracking().Where(f => destinos.Contains(f.Id)).OrderBy(f => f.Ordem).Select(f => f.Nome).ToListAsync(ct);
+            throw new RegraNegocioException(
+                $"O funil \"{origem.Nome}\" só permite remanejar negócios para: {string.Join(", ", nomes)}.");
+        }
+    }
 
     public IQueryable<EtapaFunil> ObterEtapas()
         => db.EtapasFunil.AsNoTracking();

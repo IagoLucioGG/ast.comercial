@@ -25,11 +25,11 @@ Fonte: `templates-ptbr/app/Submodules/Pipeline/pipelinesWrapper/pipelinePage/pip
 | 1.2 | Criar, renomear, excluir e reordenar etapas | ✅ (reordena com setas; Ploomes arrasta) | P3 | P |
 | 1.3 | Proibido voltar de etapa (`ForbiddenStageReturn`) | ✅ | | |
 | 1.4 | Passagem por todas as etapas obrigatória (`MustPassAllStages`) | ✅ | | |
-| 1.5 | **Quem pode ver o funil**: usuários, equipes e perfis (`AllowedUsers`, `AllowedTeams`) | ❌ | P1 | M |
-| 1.6 | **Ganhar só na última etapa** (`WinDealOnLastStage`) | ❌ | P1 | P |
+| 1.5 | **Quem pode ver o funil**: usuários, equipes e perfis (`AllowedUsers`, `AllowedTeams`) | ✅ (lista vazia = todos; admin sempre vê; responsável e colaboradores continuam vendo o negócio) | P1 | M |
+| 1.6 | **Ganhar só na última etapa** (`WinDealOnLastStage`) | ✅ (aparece como pendência no modal de ganhar) | P1 | P |
 | 1.7 | Pode ganhar / pode perder negócios neste funil (`MayWinDeals`, `MayLoseDeals`) | ❌ | P2 | P |
-| 1.8 | Para quais funis o negócio pode ser remanejado (todos, nenhum, lista) | ❌ (hoje move para qualquer funil) | P1 | P |
-| 1.9 | **Motivos de perda por funil** (`LossReasons` do funil) | 🟡 (motivos são globais) | P1 | P |
+| 1.8 | Para quais funis o negócio pode ser remanejado (todos, nenhum, lista) | ✅ (tela "Mover para outro funil" no negócio + permissão de perfil "Remanejar para outro funil") | P1 | P |
+| 1.9 | **Motivos de perda por funil** (`LossReasons` do funil) | ✅ ("Vale para os funis"; sem funil marcado vale para todos) | P1 | P |
 | 1.10 | **Status do negócio por funil** (andamento: atualizado por registro de interação, campo ou botão) | 🟡 (`StatusNegocio` global; `StatusNegocioConfig` por funil existe e não é usado) | P2 | M |
 | 1.11 | **Formulário de novo negócio e formulário mini por funil** (`FormId`, `QuickFormId`) | ❌ | P1 | M |
 | 1.12 | Pode gerar propostas, vendas e documentos neste funil (`MayCreateQuotes/Orders/Documents`) | ❌ | P2 | P |
@@ -92,7 +92,7 @@ Fonte: `templates-ptbr/app/Modules/Administration/Users/Profiles/*` (perfil com 
 | 3.4 | **Escopo aplicado em todas as entidades** (clientes, contatos, propostas, pedidos) | 🟡 (negócios, atividades, clientes, contatos e propostas; falta pedidos) | P1 | M |
 | 3.5 | **Colaboradores** no negócio e no cliente ("sob sua responsabilidade ou colaboração") | ✅ (ver, editar e excluir; contatos seguem os colaboradores do cliente) | P1 | M |
 | 3.6 | Incluir clientes e contatos quando estão em negócios de membros da equipe | ❌ | P2 | P |
-| 3.7 | Permissões de ação: pode ganhar/perder, pode reabrir, pode mesclar, pode criar | 🟡 (ganhar/perder e reabrir próprios; falta mesclar, que ainda não existe no sistema) | P1 | P |
+| 3.7 | Permissões de ação: pode ganhar/perder, pode reabrir, pode mesclar, pode criar | 🟡 (ganhar/perder, reabrir próprios e remanejar para outro funil; falta mesclar, que ainda não existe no sistema) | P1 | P |
 | 3.8 | Permissões gerais: criar abas e alterar colunas, configurar marcadores, exportar (Excel/Power BI), importar planilha, ver atividades de todos | ❌ | P2 | P |
 | 3.9 | Acesso por módulo (tarefas, e-mails, chat, relatórios...) | 🟡 (via "Ver" da entidade) | P2 | P |
 | 3.10 | Usuário: foto, inativar e reativar, lista de inativos, transferir carteira ao inativar | 🟡 (confirmar inativação; falta transferir carteira) | P2 | M |

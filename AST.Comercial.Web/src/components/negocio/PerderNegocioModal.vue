@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import UiModal from '@/components/ui/UiModal.vue'
-import { useAcoesNegocio } from '@/composables/useAcoesNegocio'
+import { motivosDoFunil, useAcoesNegocio } from '@/composables/useAcoesNegocio'
 
-const props = defineProps<{ modelValue: boolean; negocioId: number | null; titulo?: string }>()
+/** funilId: só aparecem os motivos que valem para o funil do negócio. */
+const props = defineProps<{ modelValue: boolean; negocioId: number | null; titulo?: string; funilId?: number | null }>()
 const emit = defineEmits<{ 'update:modelValue': [v: boolean]; perdido: [id: number] }>()
 
-const { motivos, carregandoMotivos, processando, carregarMotivos, perder } = useAcoesNegocio()
+const { motivos: todosMotivos, carregandoMotivos, processando, carregarMotivos, perder } = useAcoesNegocio()
+const motivos = computed(() => motivosDoFunil(todosMotivos.value, props.funilId))
 const motivoId = ref<number | null>(null)
 const tentou = ref(false)
 

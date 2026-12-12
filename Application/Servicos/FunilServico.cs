@@ -6,11 +6,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AST.Comercial.Application.Servicos;
 
-public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador) : IFunilServico
+public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador, IPermissaoServico permissoes) : IFunilServico
 {
     // Retorna a entidade (e não DTO) para casar com o EDM "Funis" e permitir $expand/$select/$count.
+    // Funis restritos que o usuário não pode ver ficam de fora (o administrador vê todos).
     public IQueryable<Funil> ObterTodos()
-        => db.Funis.AsNoTracking();
+    {
+        var ocultos = db.FunisOcultosAtual;
+        return db.Funis.AsNoTracking().Where(f => !ocultos.Contains(f.Id));
+    }
 
     public async Task<Funil?> ObterPorIdAsync(long id, CancellationToken ct = default)
         => await db.Funis.AsNoTracking().FirstOrDefaultAsync(f => f.Id == id, ct);
@@ -22,11 +26,13 @@ public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador) 
         delta.Patch(funil);
         funil.EmpresaId = db.EmpresaIdAtual;
         ValidarNomeFunil(funil);
+        await ValidarAcessoERemanejamentoAsync(funil, ct);
         if (!alterados.Contains(nameof(Funil.Ordem)))
             funil.Ordem = ((await db.Funis.MaxAsync(f => (int?)f.Ordem, ct)) ?? -1) + 1;
 
         db.Funis.Add(funil);
         await db.SaveChangesAsync(ct);
+        permissoes.InvalidarEmpresa(db.EmpresaIdAtual); // quem vê o funil entra no contexto do usuário (em cache)
 
         await publicador.PublicarEventoAsync(new EventoAutomacao
         {
@@ -49,7 +55,9 @@ public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador) 
         delta.Patch(funil);
         funil.EmpresaId = empresaId;
         ValidarNomeFunil(funil);
+        await ValidarAcessoERemanejamentoAsync(funil, ct);
         await db.SaveChangesAsync(ct);
+        permissoes.InvalidarEmpresa(db.EmpresaIdAtual);
 
         await publicador.PublicarEventoAsync(new EventoAutomacao
         {
@@ -159,6 +167,35 @@ public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador) 
             restante.Ordem = ordem++;
 
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Listas de acesso e de funis de destino: sem repetidos, só com registros ativos da empresa.
+    /// Remanejar "para alguns funis" exige ao menos um destino.
+    /// </summary>
+    private async Task ValidarAcessoERemanejamentoAsync(Funil funil, CancellationToken ct)
+    {
+        funil.UsuariosPermitidos = [.. funil.UsuariosPermitidos.Distinct()];
+        funil.EquipesPermitidas = [.. funil.EquipesPermitidas.Distinct()];
+        funil.PerfisPermitidos = [.. funil.PerfisPermitidos.Distinct()];
+        funil.FunisDestino = [.. funil.FunisDestino.Where(id => id != funil.Id).Distinct()];
+
+        var usuarios = funil.UsuariosPermitidos;
+        if (usuarios.Count > 0 && await db.Usuarios.CountAsync(u => usuarios.Contains(u.Id), ct) != usuarios.Count)
+            throw new RegraNegocioException("Algum usuário informado em \"quem pode ver\" não existe ou está inativo.");
+        var equipes = funil.EquipesPermitidas;
+        if (equipes.Count > 0 && await db.Equipes.CountAsync(e => equipes.Contains(e.Id), ct) != equipes.Count)
+            throw new RegraNegocioException("Alguma equipe informada em \"quem pode ver\" não existe.");
+        var perfis = funil.PerfisPermitidos;
+        if (perfis.Count > 0 && await db.PerfisAcesso.CountAsync(p => perfis.Contains(p.Id), ct) != perfis.Count)
+            throw new RegraNegocioException("Algum perfil informado em \"quem pode ver\" não existe.");
+
+        if (funil.Remanejamento != ModoRemanejamento.Lista) { funil.FunisDestino = []; return; }
+        var destinos = funil.FunisDestino;
+        if (destinos.Count == 0)
+            throw new RegraNegocioException("Escolha ao menos um funil de destino para o remanejamento.");
+        if (await db.Funis.CountAsync(f => destinos.Contains(f.Id), ct) != destinos.Count)
+            throw new RegraNegocioException("Algum funil de destino informado não existe.");
     }
 
     private static void ValidarNomeFunil(Funil funil)

@@ -10,7 +10,7 @@ import {
   type EntidadeCatalogo, type LinhaPermissao, type EscopoChave, type PerfilAcesso,
 } from './permissoesApi'
 
-type CampoAcao = 'podeVer' | 'podeCriar' | 'podeEditar' | 'podeExcluir' | 'podeGanharPerder' | 'podeReabrir'
+type CampoAcao = 'podeVer' | 'podeCriar' | 'podeEditar' | 'podeExcluir' | 'podeGanharPerder' | 'podeReabrir' | 'podeRemanejar'
 type CampoEscopo = 'escopo' | 'escopoEditar' | 'escopoExcluir'
 
 const toast = useToast()
@@ -44,7 +44,7 @@ function igual(a: LinhaPermissao | undefined, b: LinhaPermissao | undefined): bo
   if (!a || !b) return a === b
   return a.podeVer === b.podeVer && a.podeCriar === b.podeCriar && a.podeEditar === b.podeEditar
     && a.podeExcluir === b.podeExcluir && a.escopo === b.escopo && a.escopoEditar === b.escopoEditar
-    && a.escopoExcluir === b.escopoExcluir && a.podeGanharPerder === b.podeGanharPerder && a.podeReabrir === b.podeReabrir
+    && a.escopoExcluir === b.escopoExcluir && a.podeGanharPerder === b.podeGanharPerder && a.podeReabrir === b.podeReabrir && a.podeRemanejar === b.podeRemanejar
 }
 
 function mudou(entidade: string): boolean {
@@ -77,6 +77,7 @@ function alternar(entidade: string, campo: CampoAcao, valor: boolean) {
     l.podeExcluir = false
     l.podeGanharPerder = false
     l.podeReabrir = false
+    l.podeRemanejar = false
   } else if (campo !== 'podeVer' && valor) {
     l.podeVer = true
   }
@@ -363,6 +364,11 @@ onMounted(carregar)
                         <input type="checkbox" :checked="linha(e.chave)?.podeReabrir ?? false" :disabled="somenteLeitura"
                                @change="alternar(e.chave, 'podeReabrir', ($event.target as HTMLInputElement).checked)" />
                         Reabrir ganhos e perdidos
+                      </label>
+                      <label class="perm-toggle">
+                        <input type="checkbox" :checked="linha(e.chave)?.podeRemanejar ?? false" :disabled="somenteLeitura"
+                               @change="alternar(e.chave, 'podeRemanejar', ($event.target as HTMLInputElement).checked)" />
+                        Remanejar para outro funil
                       </label>
                     </td>
                   </tr>

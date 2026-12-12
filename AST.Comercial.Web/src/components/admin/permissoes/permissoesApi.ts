@@ -35,6 +35,8 @@ export interface LinhaPermissao {
   escopoExcluir: EscopoChave
   podeGanharPerder: boolean
   podeReabrir: boolean
+  /** Negócio: pode mover para outro funil. */
+  podeRemanejar: boolean
 }
 
 export const ESCOPOS: { chave: EscopoChave; rotulo: string }[] = [

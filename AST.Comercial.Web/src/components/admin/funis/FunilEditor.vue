@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { montarQuery, odataRequest } from '@/services/api'
+import { apiRequest, montarQuery, odataRequest } from '@/services/api'
 import { campo, lista, mensagemErro, type Registro } from '@/composables/useEntidadeDetalhe'
 import { useToast } from '@/composables/useToast'
 import ChecklistEtapaEditor from '@/components/admin/funis/ChecklistEtapaEditor.vue'
+import ListaMarcavel, { type ItemMarcavel } from '@/components/shared/ListaMarcavel.vue'
 
 export interface FunilReg {
   id: number; nome: string; descricao: string; proibirRetorno: boolean; exigirTodas: boolean
   exigirContato: boolean; exigirItens: boolean; exigirDadosCliente: boolean; exigirMotivoPerda: boolean
+  ganharUltima: boolean
+  usuarios: number[]; equipes: number[]; perfis: number[]
+  remanejamento: 'Todos' | 'Nenhum' | 'Lista'; funisDestino: number[]
 }
 
-const props = defineProps<{ funil: FunilReg }>()
+/** todosFunis: os demais funis, para a escolha dos destinos do remanejamento. */
+const props = defineProps<{ funil: FunilReg; todosFunis?: ItemMarcavel[] }>()
 const emit = defineEmits<{ alterado: []; arquivado: [] }>()
 
 interface Etapa { id: number; nome: string; ordem: number; dias: number | null; salvando: boolean }
@@ -24,6 +29,32 @@ const exigirContato = ref(false)
 const exigirItens = ref(false)
 const exigirDadosCliente = ref(false)
 const exigirMotivoPerda = ref(false)
+const ganharUltima = ref(false)
+const usuarios = ref<number[]>([])
+const equipes = ref<number[]>([])
+const perfis = ref<number[]>([])
+const remanejamento = ref<FunilReg['remanejamento']>('Todos')
+const funisDestino = ref<number[]>([])
+
+// Opções das listas de acesso (carregadas ao abrir o editor).
+const opcoesUsuarios = ref<ItemMarcavel[]>([])
+const opcoesEquipes = ref<ItemMarcavel[]>([])
+const opcoesPerfis = ref<ItemMarcavel[]>([])
+const outrosFunis = computed(() => (props.todosFunis ?? []).filter((f) => f.id !== props.funil.id))
+const restrito = computed(() => usuarios.value.length + equipes.value.length + perfis.value.length > 0)
+
+const mesmaLista = (a: number[], b: number[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join()
+
+async function carregarOpcoesAcesso() {
+  const [u, e, p] = await Promise.allSettled([
+    odataRequest<unknown>('GET', `Usuarios${montarQuery({ $select: 'Id,Nome,Tipo', $orderby: 'Nome asc', $top: 100 })}`),
+    odataRequest<unknown>('GET', `Equipes${montarQuery({ $select: 'Id,Nome', $orderby: 'Nome asc', $top: 100 })}`),
+    apiRequest<{ id: number; nome: string }[]>('GET', '/api/permissoes/perfis'),
+  ])
+  if (u.status === 'fulfilled') opcoesUsuarios.value = lista<Registro>(u.value).filter((x) => campo(x, 'Tipo') !== 'Integracao').map((x) => ({ id: Number(campo(x, 'Id')), nome: String(campo(x, 'Nome') ?? '') }))
+  if (e.status === 'fulfilled') opcoesEquipes.value = lista<Registro>(e.value).map((x) => ({ id: Number(campo(x, 'Id')), nome: String(campo(x, 'Nome') ?? '') }))
+  if (p.status === 'fulfilled') opcoesPerfis.value = p.value.map((x) => ({ id: x.id, nome: x.nome }))
+}
 const salvandoFunil = ref(false)
 
 const etapas = ref<Etapa[]>([])
@@ -37,7 +68,10 @@ const sujo = computed(() =>
   nome.value.trim() !== props.funil.nome || descricao.value.trim() !== props.funil.descricao
   || proibirRetorno.value !== props.funil.proibirRetorno || exigirTodas.value !== props.funil.exigirTodas
   || exigirContato.value !== props.funil.exigirContato || exigirItens.value !== props.funil.exigirItens
-  || exigirDadosCliente.value !== props.funil.exigirDadosCliente || exigirMotivoPerda.value !== props.funil.exigirMotivoPerda)
+  || exigirDadosCliente.value !== props.funil.exigirDadosCliente || exigirMotivoPerda.value !== props.funil.exigirMotivoPerda
+  || ganharUltima.value !== props.funil.ganharUltima || remanejamento.value !== props.funil.remanejamento
+  || !mesmaLista(usuarios.value, props.funil.usuarios) || !mesmaLista(equipes.value, props.funil.equipes)
+  || !mesmaLista(perfis.value, props.funil.perfis) || !mesmaLista(funisDestino.value, props.funil.funisDestino))
 
 function preencher() {
   nome.value = props.funil.nome
@@ -48,6 +82,12 @@ function preencher() {
   exigirItens.value = props.funil.exigirItens
   exigirDadosCliente.value = props.funil.exigirDadosCliente
   exigirMotivoPerda.value = props.funil.exigirMotivoPerda
+  ganharUltima.value = props.funil.ganharUltima
+  usuarios.value = [...props.funil.usuarios]
+  equipes.value = [...props.funil.equipes]
+  perfis.value = [...props.funil.perfis]
+  remanejamento.value = props.funil.remanejamento
+  funisDestino.value = [...props.funil.funisDestino]
 }
 
 async function carregarEtapas() {
@@ -69,12 +109,15 @@ async function carregarEtapas() {
 async function salvarFunil() {
   const n = nome.value.trim()
   if (!n) { toast.error('Informe o nome do funil.'); return }
+  if (remanejamento.value === 'Lista' && !funisDestino.value.length) { toast.error('Escolha ao menos um funil de destino para o remanejamento.'); return }
   salvandoFunil.value = true
   try {
     await odataRequest('PATCH', `Funis(${props.funil.id})`, {
       Nome: n, Descricao: descricao.value.trim() || null, ProibirRetornoEtapa: proibirRetorno.value, ExigirTodasEtapas: exigirTodas.value,
       ExigirContatoAoGanhar: exigirContato.value, ExigirItensAoGanhar: exigirItens.value, ExigirDadosClienteAoGanhar: exigirDadosCliente.value,
-      ExigirMotivoAoPerder: exigirMotivoPerda.value,
+      ExigirMotivoAoPerder: exigirMotivoPerda.value, GanharSomenteUltimaEtapa: ganharUltima.value,
+      UsuariosPermitidos: usuarios.value, EquipesPermitidas: equipes.value, PerfisPermitidos: perfis.value,
+      Remanejamento: remanejamento.value, FunisDestino: remanejamento.value === 'Lista' ? funisDestino.value : [],
     })
     toast.success('Funil salvo.')
     emit('alterado')
@@ -171,8 +214,10 @@ function alternarChecklist(id: number) { expandida.value = expandida.value === i
 watch(() => props.funil.id, () => { expandida.value = null; preencher(); carregarEtapas() })
 // Só reenche o formulário se os valores gravados mudarem (um refresh da lista não apaga edição em andamento)
 watch(() => [props.funil.nome, props.funil.descricao, props.funil.proibirRetorno, props.funil.exigirTodas,
-  props.funil.exigirContato, props.funil.exigirItens, props.funil.exigirDadosCliente, props.funil.exigirMotivoPerda], preencher)
-onMounted(() => { preencher(); carregarEtapas() })
+  props.funil.exigirContato, props.funil.exigirItens, props.funil.exigirDadosCliente, props.funil.exigirMotivoPerda,
+  props.funil.ganharUltima, props.funil.remanejamento, props.funil.usuarios.join(), props.funil.equipes.join(), props.funil.perfis.join(),
+  props.funil.funisDestino.join()], preencher)
+onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso() })
 </script>
 
 <template>
@@ -214,6 +259,10 @@ onMounted(() => { preencher(); carregarEtapas() })
           <input v-model="exigirDadosCliente" type="checkbox" />
           <span><strong>Exigir dados completos do cliente</strong><small>CNPJ/CPF válido, endereço, cidade, estado e CEP.</small></span>
         </label>
+        <label class="fe-check">
+          <input v-model="ganharUltima" type="checkbox" />
+          <span><strong>Ganhar só na última etapa</strong><small>O negócio precisa estar na última etapa do funil para ser ganho.</small></span>
+        </label>
       </fieldset>
       <fieldset class="fe-regras">
         <legend>Para perder um negócio</legend>
@@ -221,6 +270,27 @@ onMounted(() => { preencher(); carregarEtapas() })
           <input v-model="exigirMotivoPerda" type="checkbox" />
           <span><strong>Exigir motivo da perda</strong><small>O negócio só é marcado como perdido com um motivo escolhido.</small></span>
         </label>
+      </fieldset>
+      <fieldset class="fe-regras">
+        <legend>Quem pode ver este funil</legend>
+        <p class="fe-ajuda">{{ restrito
+          ? 'Só quem está marcado abaixo (por usuário, equipe ou perfil) vê o funil e os negócios dele. Quem é responsável ou colaborador de um negócio continua vendo esse negócio. Administradores veem sempre.'
+          : 'Ninguém marcado: todos os usuários veem este funil.' }}</p>
+        <div class="fe-acesso">
+          <ListaMarcavel v-model="usuarios" rotulo="Usuários" :itens="opcoesUsuarios" />
+          <ListaMarcavel v-model="equipes" rotulo="Equipes" :itens="opcoesEquipes" vazio="Nenhuma equipe cadastrada." />
+          <ListaMarcavel v-model="perfis" rotulo="Perfis" :itens="opcoesPerfis" />
+        </div>
+      </fieldset>
+      <fieldset class="fe-regras">
+        <legend>Remanejamento para outros funis</legend>
+        <div class="fe-opcoes" role="radiogroup" aria-label="Para quais funis os negócios podem ser remanejados">
+          <label class="fe-check"><input v-model="remanejamento" type="radio" value="Todos" /><span><strong>Para qualquer funil</strong></span></label>
+          <label class="fe-check"><input v-model="remanejamento" type="radio" value="Lista" /><span><strong>Só para alguns funis</strong></span></label>
+          <label class="fe-check"><input v-model="remanejamento" type="radio" value="Nenhum" /><span><strong>Não permitir remanejar</strong><small>Os negócios ficam neste funil.</small></span></label>
+        </div>
+        <ListaMarcavel v-if="remanejamento === 'Lista'" v-model="funisDestino" rotulo="Funis de destino" :itens="outrosFunis" vazio="Não há outros funis." />
+        <p class="fe-ajuda">Quem pode remanejar é definido no perfil (Configurações › Perfis de usuário).</p>
       </fieldset>
       <div class="fe-rodape">
         <button type="button" class="fe-btn fe-primario" :disabled="!sujo || salvandoFunil" @click="salvarFunil">
@@ -264,6 +334,9 @@ onMounted(() => { preencher(); carregarEtapas() })
 </template>
 
 <style scoped>
+.fe-acesso { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.fe-opcoes { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.fe-ajuda { margin: 2px 0 8px; font-size: 12px; color: var(--text-secondary); }
 .fe { display: flex; flex-direction: column; gap: 16px; }
 .fe-card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
 .fe-card h3 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--text-muted); margin: 0 0 12px; }

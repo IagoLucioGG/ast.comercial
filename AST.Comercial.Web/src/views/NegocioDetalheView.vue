@@ -21,6 +21,7 @@ import ProdutosNegocio from '@/components/negocio/ProdutosNegocio.vue'
 import ChecklistNegocio from '@/components/negocio/ChecklistNegocio.vue'
 import { usePermissoes } from '@/composables/usePermissoes'
 import ColaboradoresRegistro from '@/components/detalhe/ColaboradoresRegistro.vue'
+import RemanejarNegocioModal from '@/components/negocio/RemanejarNegocioModal.vue'
 
 const route = useRoute()
 const toast = useToast()
@@ -59,6 +60,7 @@ const salvandoResp = ref(false)
 const contatos = ref<{ id: number; nome: string }[]>([])
 const movendo = ref<number | null>(null)
 const perderAberto = ref(false)
+const remanejarAberto = ref(false)
 const ganharAberto = ref(false)
 const abaAtiva = ref('dados')
 const chaveTimeline = ref(0)
@@ -256,7 +258,7 @@ onMounted(iniciar)
                 <button type="button" class="nd-resp-btn" aria-label="Cancelar troca de responsável" :disabled="salvandoResp" @click="editandoResp = false"><i class="mdi mdi-close"></i></button>
               </dd>
             </div>
-            <div><dt>Funil</dt><dd>{{ campo(campo(negocio, 'Funil'), 'Nome') ?? '-' }}</dd></div>
+            <div><dt>Funil</dt><dd>{{ campo(campo(negocio, 'Funil'), 'Nome') ?? '-' }}<button v-if="!fechado && pode('Negocio', 'editar') && pode('Negocio', 'remanejar')" type="button" class="nd-resp-btn" aria-label="Mover para outro funil" title="Mover para outro funil" @click="remanejarAberto = true"><i class="mdi mdi-swap-horizontal" aria-hidden="true"></i></button></dd></div>
             <div><dt>Previsão</dt><dd>{{ formatarData(campo(negocio, 'PrevisaoFechamento')) }}</dd></div>
             <div v-if="tipoStatus === 'perdido' && campo(negocio, 'MotivoPerda')"><dt>Motivo da perda</dt><dd>{{ campo(campo(negocio, 'MotivoPerda'), 'Nome') }}</dd></div>
           </dl>
@@ -302,7 +304,8 @@ onMounted(iniciar)
           <TimelineEntidade v-else :key="chaveTimeline" entidade="Negocio" endpoint="Negocios" :registro-id="id" :nomes="nomesTimeline" />
         </section>
 
-        <PerderNegocioModal v-model="perderAberto" :negocio-id="id" :titulo="campo(negocio, 'Titulo')" @perdido="aoPerder" />
+        <RemanejarNegocioModal v-model="remanejarAberto" :negocio-id="id" :funil-atual-id="campo(negocio, 'FunilId') ?? null" @movido="iniciar" />
+    <PerderNegocioModal v-model="perderAberto" :negocio-id="id" :titulo="campo(negocio, 'Titulo')" :funil-id="campo(negocio, 'FunilId') ?? null" @perdido="aoPerder" />
         <GanharNegocioModal v-model="ganharAberto" :negocio-id="id" :titulo="campo(negocio, 'Titulo')" @ganho="aoGanhar" />
       </template>
     </DetalheEstado>

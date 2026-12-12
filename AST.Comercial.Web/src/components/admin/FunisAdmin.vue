@@ -16,7 +16,9 @@ const campoNovo = ref<HTMLInputElement | null>(null)
 
 const selecionado = computed(() => funis.value.find((f) => f.id === selecionadoId.value) ?? null)
 
-const SELECT_FUNIL = 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas,ExigirContatoAoGanhar,ExigirItensAoGanhar,ExigirDadosClienteAoGanhar,ExigirMotivoAoPerder'
+const SELECT_FUNIL = 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas,ExigirContatoAoGanhar,ExigirItensAoGanhar,ExigirDadosClienteAoGanhar,ExigirMotivoAoPerder,GanharSomenteUltimaEtapa,UsuariosPermitidos,EquipesPermitidas,PerfisPermitidos,Remanejamento,FunisDestino'
+
+const ids = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number) : [])
 
 function paraFunil(r: Registro): FunilReg {
   return {
@@ -29,6 +31,12 @@ function paraFunil(r: Registro): FunilReg {
     exigirItens: !!campo(r, 'ExigirItensAoGanhar'),
     exigirDadosCliente: !!campo(r, 'ExigirDadosClienteAoGanhar'),
     exigirMotivoPerda: !!campo(r, 'ExigirMotivoAoPerder'),
+    ganharUltima: !!campo(r, 'GanharSomenteUltimaEtapa'),
+    usuarios: ids(campo(r, 'UsuariosPermitidos')),
+    equipes: ids(campo(r, 'EquipesPermitidas')),
+    perfis: ids(campo(r, 'PerfisPermitidos')),
+    remanejamento: (['Todos', 'Nenhum', 'Lista'] as const).find((m) => m === campo(r, 'Remanejamento')) ?? 'Todos',
+    funisDestino: ids(campo(r, 'FunisDestino')),
   }
 }
 
@@ -105,7 +113,7 @@ onMounted(() => carregar())
     </aside>
 
     <section class="fa-editor" aria-live="polite">
-      <FunilEditor v-if="selecionado" :key="selecionado.id" :funil="selecionado" @alterado="atualizarLista" @arquivado="aoArquivar" />
+      <FunilEditor v-if="selecionado" :key="selecionado.id" :funil="selecionado" :todos-funis="funis.map((f) => ({ id: f.id, nome: f.nome }))" @alterado="atualizarLista" @arquivado="aoArquivar" />
       <div v-else-if="!carregando && !erro" class="fa-vazio">
         <i class="mdi mdi-filter-variant-plus" aria-hidden="true"></i>
         <p>Selecione um funil para editar suas etapas, regras e checklists.</p>

@@ -83,6 +83,7 @@ public class TenantMiddleware(RequestDelegate next)
 
                     db.PerfilAtual = contexto.Perfil;
                     db.PerfilAcessoIdAtual = contexto.PerfilAcessoId;
+                    db.FunisOcultosAtual = contexto.FunisOcultos ?? [];
                     await PreencherEscopoAsync(db, permissoes, contexto);
                 }
             }

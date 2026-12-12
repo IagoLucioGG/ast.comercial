@@ -53,7 +53,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     /// <summary>Usuários que compartilham equipe com o usuário atual (para o escopo Equipe).</summary>
     public long[] UsuariosDaEquipeAtual { get; set; } = [];
 
+    /// <summary>
+    /// Funis com acesso restrito que o usuário não pode ver: os negócios deles somem, exceto aqueles em que o
+    /// usuário é responsável ou colaborador. Vazio = sem restrição (administrador, serviços de fundo).
+    /// </summary>
+    public long[] FunisOcultosAtual { get; set; } = [];
+
     // Propriedades lidas pelos filtros globais (o EF as avalia por consulta, como EmpresaIdAtual).
+    public bool RestringirFunis => FunisOcultosAtual.Length > 0;
     public bool RestringirNegocios => EscopoNegocio != EscopoVisibilidade.Todos;
     public bool RestringirAtividades => EscopoAtividade != EscopoVisibilidade.Todos;
     public bool RestringirClientes => EscopoCliente != EscopoVisibilidade.Todos;
@@ -176,6 +183,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     private sealed class ConversorUtcNulavel() : Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTime?, DateTime?>(
         v => v.HasValue ? ParaUtc(v.Value) : v, v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
 
+    /// <summary>Troca o parâmetro de uma expressão escrita em C# pelo parâmetro do filtro montado dinamicamente.</summary>
+    private sealed class TrocaParametro(System.Linq.Expressions.ParameterExpression de, System.Linq.Expressions.ParameterExpression para)
+        : System.Linq.Expressions.ExpressionVisitor
+    {
+        protected override System.Linq.Expressions.Expression VisitParameter(System.Linq.Expressions.ParameterExpression node)
+            => node == de ? para : base.VisitParameter(node);
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -218,8 +233,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 // Visibilidade por dono (escopo Próprios/Equipe) para as entidades que têm ResponsavelId.
                 // Negócios, clientes e contatos (pelo cliente) também alcançam quem é colaborador.
                 if (entityType.ClrType == typeof(Negocio))
+                {
                     filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirNegocios), nameof(ResponsaveisVisiveisNegocios),
                         caminhoColaboradores: [nameof(Negocio.Colaboradores)]);
+                    // Funil restrito: só os negócios em que o usuário é responsável ou colaborador.
+                    System.Linq.Expressions.Expression<Func<Negocio, bool>> funilVisivel = n =>
+                        !RestringirFunis || !FunisOcultosAtual.Contains(n.FunilId)
+                        || n.ResponsavelId == UsuarioIdAtual || n.Colaboradores.Any(c => (long?)c.UsuarioId == UsuarioIdAtual);
+                    filtroCompleto = System.Linq.Expressions.Expression.AndAlso(filtroCompleto,
+                        new TrocaParametro(funilVisivel.Parameters[0], parameter).Visit(funilVisivel.Body));
+                }
                 else if (entityType.ClrType == typeof(Atividade))
                     filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirAtividades), nameof(ResponsaveisVisiveisAtividades));
                 else if (entityType.ClrType == typeof(Cliente))

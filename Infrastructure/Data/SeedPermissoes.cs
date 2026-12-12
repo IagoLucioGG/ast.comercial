@@ -93,6 +93,7 @@ public static class SeedPermissoes
             EscopoExcluir = escopo,
             PodeGanharPerder = !ehNegocio || editar,
             PodeReabrir = !ehNegocio || perfil.Base is PerfilUsuario.Administrador or PerfilUsuario.Gerente,
+            PodeRemanejar = !ehNegocio || editar,
         };
     }
 

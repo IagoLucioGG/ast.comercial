@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 
-/** ganharPerder e reabrir valem só para Negócio. */
-export type AcaoPermissao = 'ver' | 'criar' | 'editar' | 'excluir' | 'ganharPerder' | 'reabrir'
+/** ganharPerder, reabrir e remanejar valem só para Negócio. */
+export type AcaoPermissao = 'ver' | 'criar' | 'editar' | 'excluir' | 'ganharPerder' | 'reabrir' | 'remanejar'
 export type EscopoVisibilidade = 'Todos' | 'Equipe' | 'Proprios'
 
 /** Chaves do catálogo de entidades do servidor (Domain/Autorizacao/CatalogoEntidades.cs). */
@@ -22,6 +22,7 @@ export interface PermissaoEntidade {
   escopoExcluir?: EscopoVisibilidade
   podeGanharPerder?: boolean
   podeReabrir?: boolean
+  podeRemanejar?: boolean
 }
 
 /** Módulos da empresa. Com as vendas integradas ao ERP, Pedidos fica desativado para todos os perfis. */
@@ -143,6 +144,7 @@ export function usePermissoes() {
       case 'excluir': return p.podeExcluir
       case 'ganharPerder': return p.podeGanharPerder ?? p.podeEditar
       case 'reabrir': return p.podeReabrir ?? p.podeEditar
+      case 'remanejar': return p.podeRemanejar ?? p.podeEditar
     }
   }
 

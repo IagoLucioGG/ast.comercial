@@ -17,7 +17,7 @@ Atualizado a cada bloco entregue. Commits só locais, na branch `feature/regras-
 | 2 | Colaboradores em negócio e cliente | 3.5 | ✅ | `225cbca` |
 | 3 | Funil: quem vê, ganhar só na última etapa, remanejamento, motivos de perda por funil | 1.5, 1.6, 1.8, 1.9 | ✅ | `c328068` |
 | 4 | Tipos de atividade configuráveis | 7.2 | ✅ | `e20e0e8` |
-| 5 | Campos: obrigatório aplicado, MultiLista, referência a entidade, permissão por campo | 2.3, 2.9, 2.12, 2.6 | ✅ | `d5caa80`, `COMMIT5B` |
+| 5 | Campos: obrigatório aplicado, MultiLista, referência a entidade, permissão por campo | 2.3, 2.9, 2.12, 2.6 | ✅ | `d5caa80`, `90fb383` |
 | 6 | Formulários renderizados nas telas e formulário por funil | 2.7, 1.11 | ⏳ | |
 | 7 | Fórmulas e regras de campo executadas, checklist com campos | 2.4, 2.5, 1.19 | 🟡 fórmulas e condicionais prontas; falta `RegraCampo` e checklist com campos | `da2a478`, `1d55539`, `2f9421f` |
 | 8 | Listas de preço no admin, visões compartilhadas, bug da meta | 8.2, 10.2, 9.4 | 🟡 bug da meta corrigido; faltam os outros dois | `d794b94` |

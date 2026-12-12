@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
-import type { CampoDef } from '@/composables/useValoresCampo'
+import { ehReferencia, type CampoDef } from '@/composables/useValoresCampo'
+import CampoReferencia from './CampoReferencia.vue'
 
 /** Um campo do formulário dinâmico: campo do sistema (texto) ou campo personalizado (conforme o tipo). */
 export interface CampoDoFormularioDados {
@@ -34,13 +35,20 @@ const tipoInput = computed(() => {
 
 function atualizar(valor: unknown) { emit('update:modelValue', valor) }
 
+// MultiLista: lista de ids das opções marcadas.
+const marcadas = computed<number[]>(() => (Array.isArray(props.modelValue) ? (props.modelValue as number[]) : []))
+function alternar(id: number, marcado: boolean) {
+  const atual = marcadas.value.filter((x) => x !== id)
+  atualizar(marcado ? [...atual, id] : atual)
+}
+
 // Liga o rótulo ao controle (leitor de tela e clique no rótulo).
 const idControle = `cf-${useId()}`
 </script>
 
 <template>
   <div class="cf-campo">
-    <label :for="tipo === 'Booleano' ? undefined : idControle" :class="{ obrig: obrigatorio }">{{ rotulo }}</label>
+    <label v-if="tipo !== 'MultiLista'" :for="tipo === 'Booleano' ? undefined : idControle" :class="{ obrig: obrigatorio }">{{ rotulo }}</label>
 
     <textarea
       v-if="tipo === 'TextoLongo' || tipo === 'Html'" :id="idControle" rows="3" :value="(modelValue as string) ?? ''"
@@ -55,6 +63,18 @@ const idControle = `cf-${useId()}`
       <option value="">Selecione</option>
       <option v-for="o in def?.Opcoes ?? []" :key="o.Id" :value="o.Id">{{ o.Rotulo }}</option>
     </select>
+
+    <fieldset v-else-if="tipo === 'MultiLista'" class="cf-multi" :disabled="campo.SomenteLeitura">
+      <legend :class="{ obrig: obrigatorio }">{{ rotulo }}</legend>
+      <label v-for="o in def?.Opcoes ?? []" :key="o.Id" class="cf-check">
+        <input type="checkbox" :checked="marcadas.includes(o.Id)" @change="alternar(o.Id, ($event.target as HTMLInputElement).checked)" />
+        <span>{{ o.Rotulo }}</span>
+      </label>
+      <span v-if="!def?.Opcoes?.length" class="cf-dica">Nenhuma opção cadastrada.</span>
+    </fieldset>
+
+    <CampoReferencia v-else-if="tipo === 'Referencia'" :id-controle="idControle" :rotulo="rotulo" :entidade="def?.EntidadeReferencia"
+      :model-value="ehReferencia(modelValue) ? modelValue : null" :disabled="campo.SomenteLeitura" @update:model-value="atualizar" />
 
     <label v-else-if="tipo === 'Booleano'" class="cf-check">
       <input type="checkbox" :aria-label="rotulo" :checked="modelValue === true" :disabled="campo.SomenteLeitura" @change="atualizar(($event.target as HTMLInputElement).checked)" />
@@ -82,4 +102,7 @@ const idControle = `cf-${useId()}`
 .cf-campo input:focus, .cf-campo select:focus, .cf-campo textarea:focus { outline: none; border-color: var(--accent); }
 .cf-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-primary); }
 .cf-dica { color: var(--text-muted); font-size: 11px; }
+.cf-multi { display: flex; flex-wrap: wrap; gap: 6px 16px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.cf-multi legend { width: 100%; padding: 0; margin-bottom: 4px; font-size: 12px; color: var(--text-secondary); }
+.cf-multi legend.obrig::after { content: ' *'; color: var(--danger); }
 </style>

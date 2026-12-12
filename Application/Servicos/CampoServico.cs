@@ -21,6 +21,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
         entidade.Nome = (entidade.Nome ?? "").Trim();
         if (entidade.Nome.Length == 0) throw new RegraNegocioException("Informe o nome do campo.");
         NormalizarFormulas(entidade);
+        NormalizarTipo(entidade);
 
         // Chave legível (Negocio_Comissao): é o nome do campo nas fórmulas ($campos.Comissao) e não muda ao renomear.
         var chaves = (await db.Campos.IgnoreQueryFilters().Where(c => c.EmpresaId == db.EmpresaIdAtual).Select(c => c.Chave).ToListAsync(ct))
@@ -38,6 +39,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
         var entidade = await db.Campos.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (entidade is null) return null;
         var (chave, entidadeAlvo, nativo, formulaAntes, tipoAntes) = (entidade.Chave, entidade.EntidadeAlvo, entidade.Nativo, entidade.Formula, entidade.Tipo);
+        var referenciaAntes = entidade.EntidadeReferencia;
         delta.Patch(entidade);
         // A chave identifica o campo nas fórmulas e nos valores gravados: não muda por PATCH.
         (entidade.Chave, entidade.EntidadeAlvo, entidade.Nativo) = (chave, entidadeAlvo, nativo);
@@ -51,6 +53,10 @@ public class CampoServico(AppDbContext db) : ICampoServico
                 throw new RegraNegocioException("Este campo já tem valores preenchidos e não pode mudar de tipo. Crie um campo novo com o tipo desejado.");
         }
         NormalizarFormulas(entidade);
+        NormalizarTipo(entidade);
+        if (entidade.EntidadeReferencia != referenciaAntes && entidade.Tipo == tipoAntes
+            && await db.ValoresCampo.AnyAsync(v => v.CampoId == id && v.Ativo, ct))
+            throw new RegraNegocioException("Este campo já tem valores preenchidos e não pode apontar para outro cadastro. Crie um campo novo.");
         await db.SaveChangesAsync(ct);
         if (entidade.Formula != formulaAntes || (entidade.Formula is not null && entidade.Tipo != tipoAntes))
             await RecalcularTodosAsync(entidade.EntidadeAlvo, ct);
@@ -86,6 +92,20 @@ public class CampoServico(AppDbContext db) : ICampoServico
             throw new RegraNegocioException("Este tipo de campo não aceita fórmula de cálculo (listas e imagens são escolhidas pelo usuário).");
         c.SomenteLeitura = true;
         c.Obrigatorio = false; // o valor vem da fórmula; exigir preenchimento travaria o cadastro
+    }
+
+    /// <summary>Referência exige o cadastro apontado; nos outros tipos ele fica vazio. Lista múltipla é o tipo MultiLista.</summary>
+    private static void NormalizarTipo(Campo c)
+    {
+        if (!Enum.IsDefined(c.Tipo)) throw new RegraNegocioException("Tipo de campo inválido.");
+        if (c.Tipo == TipoCampo.Referencia)
+        {
+            if (c.EntidadeReferencia is not { } alvo || !Campo.EntidadesReferenciaveis.Contains(alvo))
+                throw new RegraNegocioException("Escolha o cadastro do campo de referência: cliente, contato, negócio, produto ou usuário.");
+        }
+        else c.EntidadeReferencia = null;
+        // Flag legado: espelha o tipo (lista de várias opções = MultiLista).
+        c.PermiteMultiplosValores = c.Tipo == TipoCampo.MultiLista;
     }
 
     /// <summary>Recalcula os campos com fórmula de todos os registros da entidade (ao criar ou mudar uma fórmula).</summary>
@@ -145,7 +165,18 @@ public class CampoServico(AppDbContext db) : ICampoServico
         await db.SaveChangesAsync(ct);
         // Os valores guardam o nome da opção (usado em fórmulas e exportações): acompanha a renomeação.
         if (entidade.Rotulo != rotuloAntes)
+        {
             await db.ValoresCampo.Where(v => v.OpcaoValorId == id).ExecuteUpdateAsync(s => s.SetProperty(v => v.OpcaoValorNome, entidade.Rotulo), ct);
+            // MultiLista: refaz a lista de nomes dos valores que têm a opção.
+            var multi = await db.ValoresCampo.Where(v => v.CampoId == campoId && v.OpcoesValorIds.Contains(id)).ToListAsync(ct);
+            if (multi.Count > 0)
+            {
+                var rotulos = await db.OpcoesCampo.Where(o => o.CampoId == campoId).ToDictionaryAsync(o => o.Id, o => o.Rotulo, ct);
+                foreach (var v in multi)
+                    v.ValorTextoGrande = Campos.ConversorValorCampo.RotulosJson(v.OpcoesValorIds.Where(rotulos.ContainsKey).Select(o => rotulos[o]));
+                await db.SaveChangesAsync(ct);
+            }
+        }
         return entidade;
     }
 

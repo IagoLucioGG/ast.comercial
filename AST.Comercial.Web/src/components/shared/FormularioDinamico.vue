@@ -79,7 +79,7 @@ async function carregarDados() {
   } catch {}
 }
 
-const vazio = (v: unknown) => v === undefined || v === '' || v === null
+const vazio = (v: unknown) => v === undefined || v === '' || v === null || (Array.isArray(v) && v.length === 0)
 
 async function salvar() {
   salvando.value = true; erro.value = ''

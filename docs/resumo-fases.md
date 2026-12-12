@@ -1,0 +1,90 @@
+# Resumo por fases
+
+Acompanha a execução do plano de paridade com a Ploomes (`docs/paridade-configuracao-ploomes.md`).
+Atualizado a cada bloco entregue. Commits só locais, na branch `feature/regras-fechamento-negocio`.
+
+**Legenda:** ✅ entregue · 🟡 parcial · 🔄 em andamento · ⏳ a fazer
+
+Última atualização: 12/12/2026.
+
+---
+
+## Fase 1: o que o vendedor e o gestor sentem todo dia (P1)
+
+| # | Bloco | Itens | Situação | Commits |
+|---|---|---|---|---|
+| 1 | Perfis personalizados, escopo por ação e permissões de ação | 3.2, 3.3, 3.4, 3.7 | 🟡 falta escopo em pedidos (módulo pausado) e "mesclar" (não existe mesclagem) | `bcf703e`, `2237d66` |
+| 2 | Colaboradores em negócio e cliente | 3.5 | ✅ | `225cbca` |
+| 3 | Funil: quem vê, ganhar só na última etapa, remanejamento, motivos de perda por funil | 1.5, 1.6, 1.8, 1.9 | ✅ | `c328068` |
+| 4 | Tipos de atividade configuráveis | 7.2 | ✅ | `e20e0e8` |
+| 5 | Campos: obrigatório aplicado, MultiLista, referência a entidade, permissão por campo | 2.3, 2.9, 2.12, 2.6 | 🔄 MultiLista e referência prontas (5a); obrigatório e permissão em andamento (5b) | `COMMIT5A` |
+| 6 | Formulários renderizados nas telas e formulário por funil | 2.7, 1.11 | ⏳ | |
+| 7 | Fórmulas e regras de campo executadas, checklist com campos | 2.4, 2.5, 1.19 | 🟡 fórmulas e condicionais prontas; falta `RegraCampo` e checklist com campos | `da2a478`, `1d55539`, `2f9421f` |
+| 8 | Listas de preço no admin, visões compartilhadas, bug da meta | 8.2, 10.2, 9.4 | 🟡 bug da meta corrigido; faltam os outros dois | `d794b94` |
+| 9 | Regras de negócio e aprovação para negócio e venda | 4.2 | ⏳ | |
+| 10 | Senha forte e MFA | 6.4, 6.5 | ⏳ | |
+| 11 | Auditoria das ações de automação | 5.2 | ⏳ | |
+
+### O que cada bloco entregou
+
+**1. Perfis e permissões.** Perfis criados do zero ou duplicados, renomear, excluir transferindo os usuários.
+Escopo separado para ver, editar e excluir (todos, equipe, próprios, nenhum) em negócios, atividades,
+clientes, contatos e propostas. Permissões próprias para ganhar/perder e reabrir.
+
+**2. Colaboradores.** Negócio e cliente aceitam colaboradores, que entram no escopo "próprios/equipe"
+para ver, editar e excluir. Contatos seguem os colaboradores do cliente.
+
+**3. Funil.**
+- Funil visível só para usuários, equipes ou perfis escolhidos (lista vazia = todos; admin sempre vê).
+  Responsável e colaboradores continuam vendo o negócio.
+- "Ganhar só na última etapa" aparece como pendência no modal de ganhar.
+- Remanejamento por funil (todos, nenhum ou lista), tela "Mover para outro funil" no negócio e
+  permissão de perfil "Remanejar para outro funil".
+- Motivos de perda com "Vale para os funis".
+
+**4. Tipos de atividade.** Cadastro por empresa (nome, ícone, cor, ordem, padrão) no lugar do enum fixo.
+Usado no formulário, filtros, calendário, painel, linha do tempo, relatórios e na ação "Criar tarefa".
+Exclusão bloqueada para o padrão e para tipo em uso. A migração converteu os dados existentes
+(conferida numa cópia do banco de desenvolvimento).
+
+**5a. MultiLista e referência.** Tipo "Lista de múltipla escolha" (várias opções; as listas antigas marcadas como
+múltiplas foram convertidas com o valor já escolhido) e tipo "Referência a cadastro" (cliente, contato, negócio,
+produto ou usuário, com busca no cadastro e o nome exibido). O servidor confere as opções e se o registro apontado
+é da empresa. Fórmulas recebem a lista de nomes da MultiLista e o id da referência; a integração recebe os nomes.
+
+**7. Fórmulas e condicionais (parte).** Fórmulas JavaScript isoladas no servidor (Jint): valor calculado
+gravado ao salvar, e regras de ocultar, obrigar e bloquear avaliadas na aba Dados e na gravação.
+
+**8. Meta (parte).** Negócio sem moeda passa a contar na moeda padrão (a meta marcava R$ 0 realizado).
+
+---
+
+## Trabalho transversal: testes automatizados
+
+Pedido para não lançar sem cobertura. Tudo roda localmente (CI no GitLab fica para depois).
+
+| Camada | Ferramenta | Testes hoje | Commits |
+|---|---|---|---|
+| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 340 | `d808010`, `1aaaf73` |
+| Unitários do front | Vitest | 76 | `b3e5a86` |
+| Ponta a ponta (telas) | Playwright, build de produção | 58 | `b3e5a86`, `554519a`, `a827421` |
+
+Telas cobertas: login, negócios, funis, campos personalizados, clientes, atividades e tipos, propostas (com link público),
+automações, produtos e listas de preço, relatórios, configurações e permissões.
+
+Correções que os testes revelaram: isolamento entre empresas nas chaves estrangeiras, índice de campo por
+empresa, sanitização de texto, cache de permissões, escape nos filtros, tempo limite das requisições,
+recarga do roteador, `.trim()` em números (automações e listas de preço), navegação de "Nova proposta",
+acessibilidade e botões conforme a permissão.
+
+---
+
+## Fase 2 (P2) e Fase 3 (P3)
+
+Não iniciadas. Escopo em `docs/paridade-configuracao-ploomes.md`, seção "Ordem sugerida".
+
+## Pendências conhecidas
+
+- Automação "Mover etapa" e importação ainda não respeitam as regras de remanejamento do funil.
+- Condição de automação sobre o tipo da atividade pede o id do tipo (sem lista).
+- `npm audit` do front aponta vulnerabilidades em vite, vue e monaco.

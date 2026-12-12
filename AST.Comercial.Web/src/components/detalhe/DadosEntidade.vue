@@ -6,7 +6,7 @@ import { useToast } from '@/composables/useToast'
 import DetalheEstado from './DetalheEstado.vue'
 import CampoMoeda from './CampoMoeda.vue'
 import CampoDoFormulario from '@/components/shared/CampoDoFormulario.vue'
-import { lerValores, salvarValores, type CampoDef as DefPersonalizado, type ValorSimples } from '@/composables/useValoresCampo'
+import { ehReferencia, lerValores, mesmoValor, paraEnvio, salvarValores, type CampoDef as DefPersonalizado, type ValorSimples } from '@/composables/useValoresCampo'
 
 /**
  * Aba "Dados": mostra e edita os campos do registro.
@@ -163,7 +163,8 @@ function reavaliarEmEdicao() {
   temporizadorEstado = setTimeout(async () => {
     const atual = ++versaoEstado
     const r = await apiRequest<Record<string, EstadoCampo>>('POST', `/api/formulas/estado/${props.entidade}/${props.registro.Id}`, {
-      nativos: alterados.value, personalizados: personalizadosAlterados.value,
+      nativos: alterados.value,
+      personalizados: Object.fromEntries(Object.entries(personalizadosAlterados.value).map(([k, v]) => [k, paraEnvio(v)])),
     }).catch(() => null)
     if (r && atual === versaoEstado && editando.value) estados.value = r
   }, 400)
@@ -180,7 +181,7 @@ const personalizadosVisiveis = computed(() => personalizados.value.filter((c) =>
 async function carregarPersonalizados() {
   const q = montarQuery({
     $filter: `EntidadeAlvo eq '${lit(props.entidade)}' and Nativo eq false and Visivel eq true`,
-    $select: 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,Descricao,SomenteLeitura,Formula,Visivel,Ordem',
+    $select: 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,Descricao,SomenteLeitura,Formula,Visivel,Ordem,EntidadeReferencia',
     $expand: 'Opcoes($select=Id,Rotulo,Ordem;$orderby=Ordem)',
     $orderby: 'Ordem asc,Id asc',
   })
@@ -197,7 +198,10 @@ async function carregarValoresPersonalizados() {
 function exibirPersonalizado(c: Personalizado): string {
   const v = valoresPersonalizados.value[String(c.Id)]
   if (c.Tipo === 'Booleano') return v === true ? 'Sim' : v === false ? 'Não' : '-'
-  if (v === null || v === undefined || v === '') return '-'
+  if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return '-'
+  if (c.Tipo === 'MultiLista' && Array.isArray(v))
+    return (c.Opcoes ?? []).filter((o) => v.includes(o.Id)).map((o) => o.Rotulo).join(', ') || '-'
+  if (c.Tipo === 'Referencia') return ehReferencia(v) ? v.nome : '-'
   switch (c.Tipo) {
     case 'Moeda': return formatarValorMoeda(Number(v), moedaAtual.value?.simbolo, moedaAtual.value?.codigo)
     case 'Percentagem': return `${Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%`
@@ -224,7 +228,7 @@ const personalizadosAlterados = computed(() => {
     const k = String(c.Id)
     const novo = edicaoPersonalizados.value[k] ?? null
     const antigo = valoresPersonalizados.value[k] ?? null
-    if (String(novo ?? '') !== String(antigo ?? '')) dif[k] = novo === '' ? null : novo
+    if (!mesmoValor(novo, antigo)) dif[k] = novo === '' ? null : novo
   }
   return dif
 })
@@ -293,7 +297,7 @@ async function salvar() {
   }
   for (const c of personalizados.value) {
     const v = edicaoPersonalizados.value[String(c.Id)]
-    if (obrigPers(c) && !bloqPers(c) && (v === '' || v === null || v === undefined)) {
+    if (obrigPers(c) && !bloqPers(c) && (v === '' || v === null || v === undefined || (Array.isArray(v) && !v.length))) {
       toast.error(`Preencha o campo "${c.Nome}".`)
       return
     }

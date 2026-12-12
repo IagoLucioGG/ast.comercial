@@ -66,7 +66,11 @@ public sealed class MontadorContextoFormula(AppDbContext db)
         TipoCampo.Decimal or TipoCampo.Moeda or TipoCampo.Percentagem => v.ValorDecimal,
         TipoCampo.Data or TipoCampo.DataHora => v.ValorDataHora,
         TipoCampo.Booleano => v.ValorBooleano,
-        TipoCampo.Lista or TipoCampo.MultiLista => v.OpcaoValorNome,
+        TipoCampo.Lista => v.OpcaoValorNome,
+        // MultiLista: lista com os nomes das opções (.X.includes('Opção')).
+        TipoCampo.MultiLista => Application.Campos.ConversorValorCampo.LerRotulos(v),
+        // Referência: id do registro apontado.
+        TipoCampo.Referencia => v.ReferenciaValorId,
         _ => v.ValorTexto,
     };
 

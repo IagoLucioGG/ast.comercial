@@ -14,6 +14,7 @@ interface Campo {
   Obrigatorio: boolean; Visivel: boolean; SomenteLeitura: boolean; Ordem: number; Ativo: boolean
   Descricao: string | null; TamanhoMinimo: number | null; TamanhoMaximo: number | null
   ValorMinimo: number | null; ValorMaximo: number | null; Nativo: boolean; PermiteMultiplosValores: boolean
+  EntidadeReferencia?: string | null
 }
 
 const tiposCampo = [
@@ -24,6 +25,7 @@ const tiposCampo = [
   { valor: 'Moeda', label: 'Moeda', icone: 'mdi-currency-usd' },
   { valor: 'Percentagem', label: 'Percentagem', icone: 'mdi-percent' },
   { valor: 'Lista', label: 'Lista de opções', icone: 'mdi-format-list-bulleted' },
+  { valor: 'MultiLista', label: 'Lista de múltipla escolha', icone: 'mdi-format-list-checks' },
   { valor: 'Data', label: 'Data', icone: 'mdi-calendar' },
   { valor: 'DataHora', label: 'Data e hora', icone: 'mdi-clock-outline' },
   { valor: 'Booleano', label: 'Checkbox', icone: 'mdi-checkbox-marked-outline' },
@@ -35,7 +37,15 @@ const tiposCampo = [
   { valor: 'Endereco', label: 'Endereço', icone: 'mdi-home-outline' },
   { valor: 'Imagem', label: 'Imagem', icone: 'mdi-image-outline' },
   { valor: 'Html', label: 'HTML / Editor rico', icone: 'mdi-code-tags' },
+  { valor: 'Referencia', label: 'Referência a cadastro', icone: 'mdi-link-variant' },
 ]
+
+/** Cadastros que um campo do tipo Referência pode apontar. */
+const entidadesReferencia = [
+  { valor: 'Cliente', label: 'Cliente' }, { valor: 'PessoaContato', label: 'Contato' }, { valor: 'Negocio', label: 'Negócio' },
+  { valor: 'Produto', label: 'Produto' }, { valor: 'Usuario', label: 'Usuário' },
+]
+const ehLista = (t: string) => t === 'Lista' || t === 'MultiLista'
 
 // Só as entidades em que um campo personalizado aparece e é preenchido nas telas (ValorCampoRegistroServico).
 const entidades = ['Negocio', 'Cliente', 'PessoaContato', 'Atividade', 'Produto', 'Proposta']
@@ -57,7 +67,7 @@ const colunasTabela: ColunaConfig[] = [
 
 const camposEstaticosTabela: CampoEstaticoConfig[] = [
   { nome: 'Nome', tipo: 'string' },
-  { nome: 'Tipo', tipo: 'enum:Texto|TextoLongo|Numero|Decimal|Moeda|Data|DataHora|Booleano|Lista|Email|Telefone|Cpf|Cnpj|Cep|Percentagem|Endereco|Imagem|Html' },
+  { nome: 'Tipo', tipo: 'enum:Texto|TextoLongo|Numero|Decimal|Moeda|Data|DataHora|Booleano|Lista|Email|Telefone|Cpf|Cnpj|Cep|Percentagem|Endereco|Imagem|Html|MultiLista|Referencia' },
   { nome: 'Obrigatorio', tipo: 'boolean' },
   { nome: 'Visivel', tipo: 'boolean' },
   { nome: 'Ativo', tipo: 'boolean' },
@@ -67,7 +77,7 @@ const modalAberto = ref(false)
 const modoEdicao = ref(false)
 const campoEditando = ref<Campo | null>(null)
 const ehNativo = computed(() => campoEditando.value?.Nativo ?? false)
-const form = ref({ Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, PermiteMultiplosValores: false, TamanhoMinimo: null as number | null, TamanhoMaximo: null as number | null, ValorMinimo: null as number | null, ValorMaximo: null as number | null, Mascara: '', Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '' })
+const form = ref({ Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, EntidadeReferencia: '', TamanhoMinimo: null as number | null, TamanhoMaximo: null as number | null, ValorMinimo: null as number | null, ValorMaximo: null as number | null, Mascara: '', Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '' })
 const secoes = ref<Record<string, boolean>>({ basicas: true, avancadas: false, obrigatoriedade: false, edicao: false, visualizacao: false })
 
 const formulaEditando = ref<string | null>(null)
@@ -119,7 +129,7 @@ async function sincronizarOpcoes(campoId: number) {
   }
 }
 /** Cálculo automático: só campos personalizados e tipos que a fórmula consegue preencher. */
-const aceitaCalculo = computed(() => !ehNativo.value && !['Lista', 'Imagem'].includes(form.value.TipoCampo))
+const aceitaCalculo = computed(() => !ehNativo.value && !['Lista', 'MultiLista', 'Imagem', 'Referencia'].includes(form.value.TipoCampo))
 const calculado = computed(() => aceitaCalculo.value && !!form.value.Formula?.trim())
 const TITULOS_FORMULA: Record<string, string> = {
   Formula: 'Cálculo automático', FormulaObrigatoriedade: 'Tornar obrigatório quando…',
@@ -175,7 +185,7 @@ function selecionarEntidade(e: string) {
 
 function abrirNovo() {
   modoEdicao.value = false; campoEditando.value = null
-  form.value = { Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, PermiteMultiplosValores: false, TamanhoMinimo: null, TamanhoMaximo: null, ValorMinimo: null, ValorMaximo: null, Mascara: '', Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '' }
+  form.value = { Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, EntidadeReferencia: '', TamanhoMinimo: null, TamanhoMaximo: null, ValorMinimo: null, ValorMaximo: null, Mascara: '', Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '' }
   secoes.value = { basicas: true, avancadas: false, obrigatoriedade: false, edicao: false, visualizacao: false }
   erroCampo.value = ''
   opcoes.value = []
@@ -185,14 +195,14 @@ function abrirNovo() {
 
 function abrirEditar(campo: Campo) {
   modoEdicao.value = true; campoEditando.value = campo
-  form.value = { Nome: campo.Nome, Descricao: campo.Descricao ?? '', TipoCampo: campo.Tipo, Obrigatorio: campo.Obrigatorio, Visivel: campo.Visivel, SomenteLeitura: campo.SomenteLeitura, PermiteMultiplosValores: campo.PermiteMultiplosValores ?? false, TamanhoMinimo: campo.TamanhoMinimo, TamanhoMaximo: campo.TamanhoMaximo, ValorMinimo: campo.ValorMinimo, ValorMaximo: campo.ValorMaximo, Mascara: (campo as any).Mascara ?? '', Formula: (campo as any).Formula ?? '', FormulaVisibilidade: (campo as any).FormulaVisibilidade ?? '', FormulaObrigatoriedade: (campo as any).FormulaObrigatoriedade ?? '', FormulaSomenteLeitura: (campo as any).FormulaSomenteLeitura ?? '' }
+  form.value = { Nome: campo.Nome, Descricao: campo.Descricao ?? '', TipoCampo: campo.Tipo, Obrigatorio: campo.Obrigatorio, Visivel: campo.Visivel, SomenteLeitura: campo.SomenteLeitura, EntidadeReferencia: campo.EntidadeReferencia ?? '', TamanhoMinimo: campo.TamanhoMinimo, TamanhoMaximo: campo.TamanhoMaximo, ValorMinimo: campo.ValorMinimo, ValorMaximo: campo.ValorMaximo, Mascara: (campo as any).Mascara ?? '', Formula: (campo as any).Formula ?? '', FormulaVisibilidade: (campo as any).FormulaVisibilidade ?? '', FormulaObrigatoriedade: (campo as any).FormulaObrigatoriedade ?? '', FormulaSomenteLeitura: (campo as any).FormulaSomenteLeitura ?? '' }
   // Abre já as seções que têm fórmula, para a regra configurada ficar à vista.
   const f = form.value
   secoes.value = { basicas: true, avancadas: !!f.Formula, obrigatoriedade: !!f.FormulaObrigatoriedade, edicao: !!f.FormulaSomenteLeitura, visualizacao: !!f.FormulaVisibilidade }
   erroCampo.value = ''
   opcoes.value = []
   novaOpcao.value = ''
-  if (campo.Tipo === 'Lista') void carregarOpcoes(campo.Id)
+  if (ehLista(campo.Tipo)) void carregarOpcoes(campo.Id)
   modalAberto.value = true
 }
 
@@ -207,7 +217,7 @@ const tabelaCamposRef = ref<InstanceType<typeof TabelaEntidade> | null>(null)
 
 async function salvar() {
   if (!form.value.Nome.trim()) return
-  const payload: any = { Nome: form.value.Nome, Descricao: form.value.Descricao || null, Tipo: form.value.TipoCampo, EntidadeAlvo: entidadeSelecionada.value, Obrigatorio: form.value.Obrigatorio, Visivel: form.value.Visivel, SomenteLeitura: form.value.SomenteLeitura, PermiteMultiplosValores: form.value.PermiteMultiplosValores }
+  const payload: any = { Nome: form.value.Nome, Descricao: form.value.Descricao || null, Tipo: form.value.TipoCampo, EntidadeAlvo: entidadeSelecionada.value, Obrigatorio: form.value.Obrigatorio, Visivel: form.value.Visivel, SomenteLeitura: form.value.SomenteLeitura, EntidadeReferencia: form.value.TipoCampo === 'Referencia' ? form.value.EntidadeReferencia || null : null }
   if (form.value.TamanhoMinimo != null) payload.TamanhoMinimo = form.value.TamanhoMinimo
   if (form.value.TamanhoMaximo != null) payload.TamanhoMaximo = form.value.TamanhoMaximo
   if (form.value.ValorMinimo != null) payload.ValorMinimo = form.value.ValorMinimo
@@ -218,7 +228,12 @@ async function salvar() {
   payload.FormulaVisibilidade = form.value.FormulaVisibilidade || null
   payload.FormulaObrigatoriedade = form.value.FormulaObrigatoriedade || null
   payload.FormulaSomenteLeitura = form.value.FormulaSomenteLeitura || null
-  if (form.value.TipoCampo === 'Lista' && !opcoesVisiveis.value.some((o) => o.Rotulo.trim())) {
+  if (form.value.TipoCampo === 'Referencia' && !form.value.EntidadeReferencia) {
+    erroCampo.value = 'Escolha o cadastro que o campo vai apontar.'
+    secoes.value.basicas = true
+    return
+  }
+  if (ehLista(form.value.TipoCampo) && !opcoesVisiveis.value.some((o) => o.Rotulo.trim())) {
     erroCampo.value = 'Cadastre ao menos uma opção para a lista.'
     secoes.value.basicas = true
     return
@@ -236,7 +251,7 @@ async function salvar() {
       // Se algo falhar depois (opções), o próximo "Salvar" edita este campo em vez de criar outro.
       modoEdicao.value = true; campoEditando.value = criado
     }
-    if (form.value.TipoCampo === 'Lista') await sincronizarOpcoes(campoId)
+    if (ehLista(form.value.TipoCampo)) await sincronizarOpcoes(campoId)
     toast.success(payload.Formula ? 'Campo salvo. Os valores calculados dos registros foram atualizados.' : 'Campo salvo.')
     modalAberto.value = false; tabelaCamposRef.value?.carregar()
   } catch (e) {
@@ -351,20 +366,28 @@ onMounted(carregarContagens)
 
     <!-- Modal criar/editar -->
     <div v-if="modalAberto" class="cf-overlay" @click.self="modalAberto = false">
-      <div class="cf-modal">
-        <div class="cf-modal-head"><h3>{{ modoEdicao ? 'Editar campo' : 'Novo campo' }}</h3><button @click="modalAberto = false"><i class="mdi mdi-close"></i></button></div>
+      <div class="cf-modal" role="dialog" aria-modal="true" :aria-label="modoEdicao ? 'Editar campo' : 'Novo campo'">
+        <div class="cf-modal-head"><h3>{{ modoEdicao ? 'Editar campo' : 'Novo campo' }}</h3><button aria-label="Fechar" @click="modalAberto = false"><i class="mdi mdi-close" aria-hidden="true"></i></button></div>
         <div class="cf-modal-body">
           <div class="cf-tipos">
             <p class="cf-tipos-title">Tipo do campo</p>
             <p v-if="ehNativo" class="cf-nativo"><i class="mdi mdi-lock-outline"></i> Campo do sistema: o tipo não muda. Dá para renomear, ajustar as regras e ocultar.</p>
-            <button v-for="t in tiposCampo" :key="t.valor" class="cf-tipo" :class="{ active: form.TipoCampo === t.valor }" :disabled="ehNativo && form.TipoCampo !== t.valor" @click="form.TipoCampo = t.valor"><i class="mdi" :class="t.icone"></i><span>{{ t.label }}</span></button>
+            <button v-for="t in tiposCampo" :key="t.valor" type="button" class="cf-tipo" :aria-pressed="form.TipoCampo === t.valor" :class="{ active: form.TipoCampo === t.valor }" :disabled="ehNativo && form.TipoCampo !== t.valor" @click="form.TipoCampo = t.valor"><i class="mdi" :class="t.icone"></i><span>{{ t.label }}</span></button>
           </div>
           <div class="cf-config">
             <button class="cf-sec-head cf-sec-blue" @click="secoes.basicas = !secoes.basicas"><span>Configurações básicas</span><i class="mdi" :class="secoes.basicas ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
             <div v-if="secoes.basicas" class="cf-sec-body">
-              <div class="cf-field"><div class="cf-field-top"><label>Título do campo</label><span>{{ tituloContador }}</span></div><input v-model="form.Nome" maxlength="80" placeholder="Nome do campo" /></div>
+              <div class="cf-field"><div class="cf-field-top"><label for="cf-nome">Título do campo</label><span>{{ tituloContador }}</span></div><input id="cf-nome" v-model="form.Nome" maxlength="80" placeholder="Nome do campo" /></div>
               <div class="cf-field"><div class="cf-field-top"><label>Texto informativo do campo</label><span>{{ descContador }}</span></div><textarea v-model="form.Descricao" maxlength="250" rows="3" placeholder="Escreva um texto informativo para os usuários..."></textarea></div>
-              <div v-if="form.TipoCampo === 'Lista'" class="cf-field">
+              <div v-if="form.TipoCampo === 'Referencia'" class="cf-field">
+                <div class="cf-field-top"><label for="cf-entidade-ref">Cadastro de referência</label></div>
+                <select id="cf-entidade-ref" v-model="form.EntidadeReferencia" :disabled="modoEdicao && !!campoEditando?.EntidadeReferencia">
+                  <option value="">Escolha...</option>
+                  <option v-for="e in entidadesReferencia" :key="e.valor" :value="e.valor">{{ e.label }}</option>
+                </select>
+                <small class="cf-field-desc">O campo mostra uma busca nesse cadastro. Depois de criado, não muda de cadastro.</small>
+              </div>
+              <div v-if="ehLista(form.TipoCampo)" class="cf-field">
                 <div class="cf-field-top"><label>Opções da lista</label><span>{{ opcoesVisiveis.length }}</span></div>
                 <ul v-if="opcoesVisiveis.length" class="cf-opcoes">
                   <li v-for="(o, i) in opcoesVisiveis" :key="o.Id ?? `nova-${i}`">
@@ -380,7 +403,6 @@ onMounted(carregarContagens)
                 </div>
                 <small class="cf-field-desc">Renomear uma opção atualiza os registros que já a usam. Remover tira a opção da lista para novos preenchimentos.</small>
               </div>
-              <div v-if="form.TipoCampo === 'Lista'" class="cf-toggle"><div><span class="cf-tl">Permite múltipla seleção</span><span class="cf-td">Permite selecionar mais de uma opção ao mesmo tempo</span></div><label class="cf-sw"><input type="checkbox" v-model="form.PermiteMultiplosValores" /><span></span></label></div>
             </div>
             <button class="cf-sec-head cf-sec-cyan" @click="secoes.avancadas = !secoes.avancadas"><span>Configurações avançadas</span><i class="mdi" :class="secoes.avancadas ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
             <div v-if="secoes.avancadas" class="cf-sec-body">

@@ -25,7 +25,7 @@ public sealed class RecalculadorFormulas(AppDbContext db)
 
     /// <summary>Tipos de campo que uma fórmula consegue preencher.</summary>
     public static bool TipoAceitaFormula(TipoCampo tipo)
-        => tipo is not (TipoCampo.Lista or TipoCampo.MultiLista or TipoCampo.Imagem);
+        => tipo is not (TipoCampo.Lista or TipoCampo.MultiLista or TipoCampo.Imagem or TipoCampo.Referencia);
 
     private const int Lote = 200;
 

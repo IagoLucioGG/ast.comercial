@@ -28,6 +28,12 @@ public class ValorCampo : EntidadeBase
     public long? OpcaoValorId { get; set; }
     public string? OpcaoValorNome { get; set; }
 
+    /// <summary>MultiLista: ids das opções escolhidas (os rótulos ficam em ValorTextoGrande, como lista JSON).</summary>
+    public List<long> OpcoesValorIds { get; set; } = [];
+
+    /// <summary>Referencia: id do registro apontado (o cadastro está em Campo.EntidadeReferencia).</summary>
+    public long? ReferenciaValorId { get; set; }
+
     // Referência a usuário
     public long? UsuarioValorId { get; set; }
     public string? UsuarioValorNome { get; set; }

@@ -14,6 +14,7 @@ public static class ConversorValorCampo
     {
         JsonValueKind.Null or JsonValueKind.Undefined => true,
         JsonValueKind.String => string.IsNullOrWhiteSpace(valor.GetString()),
+        JsonValueKind.Array => valor.GetArrayLength() == 0,
         _ => false
     };
 
@@ -28,6 +29,8 @@ public static class ConversorValorCampo
         vc.ValorBooleano = null;
         vc.OpcaoValorId = null;
         vc.OpcaoValorNome = null;
+        vc.OpcoesValorIds = [];
+        vc.ReferenciaValorId = null;
     }
 
     /// <summary>Grava o valor na coluna correspondente ao tipo do campo. Lança RegraNegocioException se for inválido.</summary>
@@ -63,6 +66,16 @@ public static class ConversorValorCampo
                 vc.OpcaoValorId = opcao.Id;
                 vc.OpcaoValorNome = opcao.Rotulo;
                 break;
+            case TipoCampo.MultiLista:
+                var escolhidas = Opcoes(campo, valor, opcoes);
+                vc.OpcoesValorIds = [.. escolhidas.Select(o => o.Id)];
+                vc.ValorTextoGrande = RotulosJson(escolhidas.Select(o => o.Rotulo));
+                break;
+            case TipoCampo.Referencia:
+                // A existência do registro (na empresa) é conferida por quem chama: aqui não há banco.
+                vc.ReferenciaValorId = Id(valor) is > 0 and var refId ? refId
+                    : throw new RegraNegocioException($"Escolha um registro válido para o campo \"{campo.Nome}\".");
+                break;
             default:
                 throw new RegraNegocioException($"O tipo do campo \"{campo.Nome}\" ainda não pode ser preenchido por esta tela.");
         }
@@ -78,6 +91,8 @@ public static class ConversorValorCampo
         TipoCampo.DataHora => vc.ValorDataHora,
         TipoCampo.Booleano => vc.ValorBooleano,
         TipoCampo.Lista => vc.OpcaoValorId,
+        TipoCampo.MultiLista => vc.OpcoesValorIds.ToArray(),
+        TipoCampo.Referencia => vc.ReferenciaValorId,
         _ => vc.ValorTexto
     };
 
@@ -123,11 +138,36 @@ public static class ConversorValorCampo
         _ => throw new RegraNegocioException($"O campo \"{campo.Nome}\" precisa ser verdadeiro ou falso.")
     };
 
+    private static long? Id(JsonElement valor)
+        => valor.ValueKind == JsonValueKind.Number && valor.TryGetInt64(out var n) ? n
+         : valor.ValueKind == JsonValueKind.String && long.TryParse(valor.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s) ? s
+         : null;
+
+    /// <summary>Rótulos da MultiLista como lista JSON (lidos por fórmulas e integrações).</summary>
+    public static string RotulosJson(IEnumerable<string> rotulos) => JsonSerializer.Serialize(rotulos.ToArray());
+
+    public static string[] LerRotulos(ValorCampo vc)
+    {
+        if (string.IsNullOrWhiteSpace(vc.ValorTextoGrande)) return [];
+        try { return JsonSerializer.Deserialize<string[]>(vc.ValorTextoGrande) ?? []; }
+        catch (JsonException) { return []; }
+    }
+
+    /// <summary>MultiLista: lista de ids (sem repetidos), todas opções ativas do próprio campo, na ordem das opções.</summary>
+    private static List<OpcaoCampo> Opcoes(Campo campo, JsonElement valor, IEnumerable<OpcaoCampo> opcoes)
+    {
+        var erro = new RegraNegocioException($"Escolha opções válidas para o campo \"{campo.Nome}\".");
+        if (valor.ValueKind != JsonValueKind.Array || valor.GetArrayLength() > 200) throw erro;
+        var ids = new HashSet<long>();
+        foreach (var item in valor.EnumerateArray()) ids.Add(Id(item) ?? throw erro);
+        var validas = opcoes.Where(o => o.Ativo && ids.Contains(o.Id)).OrderBy(o => o.Ordem).ThenBy(o => o.Id).ToList();
+        if (validas.Count != ids.Count) throw erro;
+        return validas;
+    }
+
     private static OpcaoCampo Opcao(Campo campo, JsonElement valor, IEnumerable<OpcaoCampo> opcoes)
     {
-        long? id = valor.ValueKind == JsonValueKind.Number && valor.TryGetInt64(out var n) ? n
-                 : valor.ValueKind == JsonValueKind.String && long.TryParse(valor.GetString(), out var s) ? s
-                 : null;
+        var id = Id(valor);
         var opcao = id is null ? null : opcoes.FirstOrDefault(o => o.Id == id && o.Ativo);
         return opcao ?? throw new RegraNegocioException($"Escolha uma opção válida para o campo \"{campo.Nome}\".");
     }

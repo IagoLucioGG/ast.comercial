@@ -306,6 +306,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("EntidadeReferencia")
+                        .HasColumnType("text");
+
                     b.Property<long?>("EtapaFunilId")
                         .HasColumnType("bigint");
 
@@ -4664,6 +4667,10 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.PrimitiveCollection<List<long>>("OpcoesValorIds")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
                     b.Property<long?>("ParcelaPropostaId")
                         .HasColumnType("bigint");
 
@@ -4681,6 +4688,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.Property<long?>("PropostaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ReferenciaValorId")
                         .HasColumnType("bigint");
 
                     b.Property<long>("RegistroId")
@@ -4754,6 +4764,8 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.HasIndex("ProdutoId");
 
                     b.HasIndex("PropostaId");
+
+                    b.HasIndex("ReferenciaValorId");
 
                     b.HasIndex("SecaoPropostaId");
 

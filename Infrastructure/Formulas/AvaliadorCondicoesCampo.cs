@@ -79,10 +79,18 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
             {
                 var c = personalizados.FirstOrDefault(x => x.Id == campoId);
                 if (c is null) continue;
+                if (c.Tipo == TipoCampo.MultiLista)
+                {
+                    var ids = bruto is JsonElement { ValueKind: JsonValueKind.Array } arr
+                        ? arr.EnumerateArray().Select(e => Convert.ToString(Simples(e), Invariante)).ToHashSet() : [];
+                    campos[c.ObterApelido()] = c.Opcoes.Where(o => ids.Contains(o.Id.ToString(Invariante))).OrderBy(o => o.Ordem).Select(o => o.Rotulo).ToArray();
+                    continue;
+                }
                 var v = Simples(bruto);
                 campos[c.ObterApelido()] = c.Tipo switch
                 {
-                    TipoCampo.Lista or TipoCampo.MultiLista => c.Opcoes.FirstOrDefault(o => o.Id.ToString(Invariante) == Convert.ToString(v, Invariante))?.Rotulo,
+                    TipoCampo.Referencia => Numero(v) is { } refId ? (object?)(long)refId : null,
+                    TipoCampo.Lista => c.Opcoes.FirstOrDefault(o => o.Id.ToString(Invariante) == Convert.ToString(v, Invariante))?.Rotulo,
                     TipoCampo.Numero or TipoCampo.Decimal or TipoCampo.Moeda or TipoCampo.Percentagem => Numero(v),
                     TipoCampo.Data or TipoCampo.DataHora => Data(v),
                     TipoCampo.Booleano => v is bool b ? b : v is string s ? s.Equals("true", StringComparison.OrdinalIgnoreCase) : null,

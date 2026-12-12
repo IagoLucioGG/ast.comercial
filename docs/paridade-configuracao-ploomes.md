@@ -62,10 +62,10 @@ Fonte: `templates-ptbr/app/Modules/FormConfig/FieldConfig/fieldConfig.directive.
 | 2.6 | **Permissão por campo**: quem é afetado pela obrigatoriedade, quem pode editar, quem pode ver (usuários, equipes, perfis) | ❌ | P1 | M |
 | 2.7 | **Formulários renderizados nas telas** (seções, ordem, largura) para cliente, contato, negócio, produto | 🟡 (o editor existe; confirmar que as telas usam) | P1 | M |
 | 2.8 | Seção de formulário com permissão de visualização | ❌ | P2 | P |
-| 2.9 | **MultiLista** preenchível (hoje dá erro "ainda não pode ser preenchido") | 🟡 | P1 | P |
+| 2.9 | **MultiLista** preenchível | ✅ (tipo "Lista de múltipla escolha"; listas marcadas como múltiplas foram convertidas; fórmulas recebem a lista de nomes) | P1 | P |
 | 2.10 | Campo múltiplo (vários valores no mesmo campo) | 🟡 (`PermiteMultiplosValores` não aplicado) | P2 | M |
 | 2.11 | Campo chave (valor único, base para duplicidade) | ❌ | P2 | M |
-| 2.12 | Tipo **referência a outra entidade** (cliente, contato, usuário, produto) | ❌ | P1 | M |
+| 2.12 | Tipo **referência a outra entidade** (cliente, contato, usuário, produto) | ✅ (cliente, contato, negócio, produto e usuário; busca no cadastro e mostra o nome; só registros da empresa) | P1 | M |
 | 2.13 | Tipo **anexo/arquivo** | ❌ | P2 | M |
 | 2.14 | Tipo **acumulador** (soma/contagem de outra entidade com filtro) | ❌ | P2 | G |
 | 2.15 | Tipos duração, cor, data relativa, consentimento, assinatura | ❌ | P3 | M |

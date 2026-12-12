@@ -34,6 +34,8 @@ public class ValorCampoConfiguracao : IEntityTypeConfiguration<ValorCampo>
         builder.HasIndex(v => v.ValorTexto);
         builder.HasIndex(v => v.ValorInteiro);
         builder.HasIndex(v => v.ValorDataHora);
+        // "Quais registros apontam para o cliente X" (campos de referência).
+        builder.HasIndex(v => v.ReferenciaValorId);
     }
 }
 

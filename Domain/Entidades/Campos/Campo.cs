@@ -58,9 +58,17 @@ public class Campo : EntidadeBase
     public bool Nativo { get; set; }
 
     /// <summary>
-    /// Para campos do tipo Lista: permite selecionar mais de uma opção
+    /// Legado: listas com várias opções agora são do tipo <see cref="TipoCampo.MultiLista"/>.
+    /// A migração TiposCampoMultiListaEReferencia converteu os campos marcados.
     /// </summary>
     public bool PermiteMultiplosValores { get; set; }
+
+    /// <summary>Campo do tipo Referencia: cadastro escolhido (Cliente, PessoaContato, Negocio, Produto ou Usuario).</summary>
+    public EntidadeAlvo? EntidadeReferencia { get; set; }
+
+    /// <summary>Cadastros que um campo de referência pode apontar.</summary>
+    public static readonly EntidadeAlvo[] EntidadesReferenciaveis =
+        [EntidadeAlvo.Cliente, EntidadeAlvo.PessoaContato, EntidadeAlvo.Negocio, EntidadeAlvo.Produto, EntidadeAlvo.Usuario];
 
     // Valor padrão (JSON)
     public JsonElement? ValorPadrao { get; set; }
@@ -114,7 +122,9 @@ public enum TipoCampo
     Cep = 15,
     Percentagem = 16,
     Imagem = 17,
-    Html = 18
+    Html = 18,
+    /// <summary>Aponta para um registro de outro cadastro (ver <see cref="Campo.EntidadeReferencia"/>).</summary>
+    Referencia = 19
 }
 
 /// <summary>

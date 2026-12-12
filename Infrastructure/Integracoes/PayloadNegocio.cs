@@ -83,7 +83,12 @@ public static class PayloadNegocio
 
     /// <summary>Valor de um campo personalizado como o ERP o enxerga: lista devolve o texto da opção.</summary>
     public static object? ValorDoCampo(ValorCampo v, TipoCampo tipo)
-        => tipo == TipoCampo.Lista ? v.OpcaoValorNome : ConversorValorCampo.Ler(v, tipo);
+        => tipo switch
+        {
+            TipoCampo.Lista => v.OpcaoValorNome,
+            TipoCampo.MultiLista => ConversorValorCampo.LerRotulos(v),
+            _ => ConversorValorCampo.Ler(v, tipo),
+        };
 
     public static string? SomenteDigitos(string? texto)
         => string.IsNullOrWhiteSpace(texto) ? null : new string(texto.Where(char.IsDigit).ToArray());

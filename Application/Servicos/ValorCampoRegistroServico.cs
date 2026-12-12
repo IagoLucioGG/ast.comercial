@@ -16,8 +16,20 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
             .Include(v => v.Campo)
             .Where(v => v.EntidadeAlvo == entidade && v.RegistroId == registroId)
             .ToListAsync(ct);
-        return valores.ToDictionary(v => v.CampoId, v => ConversorValorCampo.Ler(v, v.Campo.Tipo));
+        var resultado = valores.ToDictionary(v => v.CampoId, v => ConversorValorCampo.Ler(v, v.Campo.Tipo));
+
+        // Referência volta como { id, nome } para a tela mostrar o nome sem outra consulta.
+        foreach (var grupo in valores.Where(v => v.Campo.Tipo == TipoCampo.Referencia && v.Campo.EntidadeReferencia is not null && v.ReferenciaValorId is not null)
+                     .GroupBy(v => v.Campo.EntidadeReferencia!.Value))
+        {
+            var nomes = await ReferenciasCampo.NomesAsync(db, grupo.Key, grupo.Select(v => v.ReferenciaValorId!.Value).Distinct().ToList(), ct);
+            foreach (var v in grupo)
+                resultado[v.CampoId] = new ReferenciaValor(v.ReferenciaValorId!.Value, nomes.GetValueOrDefault(v.ReferenciaValorId.Value, $"#{v.ReferenciaValorId}"));
+        }
+        return resultado;
     }
+
+    public sealed record ReferenciaValor(long Id, string Nome);
 
     public async Task SalvarAsync(EntidadeAlvo entidade, long registroId, IReadOnlyDictionary<long, JsonElement> valores, CancellationToken ct = default)
     {
@@ -64,6 +76,13 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
                 db.ValoresCampo.Add(vc);
             }
             ConversorValorCampo.Aplicar(vc, campo, valor, campo.Opcoes);
+            if (campo.Tipo == TipoCampo.Referencia)
+            {
+                if (campo.EntidadeReferencia is not { } alvo)
+                    throw new RegraNegocioException($"O campo \"{campo.Nome}\" não tem o cadastro de referência configurado.");
+                if (!await ReferenciasCampo.ExisteAsync(db, alvo, vc.ReferenciaValorId!.Value, ct))
+                    throw new RegraNegocioException($"O registro escolhido no campo \"{campo.Nome}\" não existe.");
+            }
             vc.Ativo = true;
             vc.AtualizadoEm = DateTime.UtcNow;
         }
@@ -75,8 +94,13 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
     private static bool MesmoValor(ValorCampo? vc, Campo campo, JsonElement valor)
     {
         var atual = vc is { Ativo: true } ? ConversorValorCampo.Ler(vc, campo.Tipo) : null;
+        if (atual is long[] { Length: 0 }) atual = null;
         if (ConversorValorCampo.EhVazio(valor)) return atual is null or "";
         if (atual is null) return false;
+        if (atual is long[] ids)
+            return valor.ValueKind == JsonValueKind.Array
+                && valor.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out var x) ? x : long.TryParse(e.ToString(), out var y) ? y : -1)
+                    .ToHashSet().SetEquals(ids);
         var novo = valor.ValueKind == JsonValueKind.String ? valor.GetString() : valor.ToString();
         return string.Equals(Convert.ToString(atual, System.Globalization.CultureInfo.InvariantCulture), novo?.Trim(), StringComparison.OrdinalIgnoreCase)
             || (decimal.TryParse(novo, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var n)

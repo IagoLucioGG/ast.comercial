@@ -5,6 +5,7 @@ import { campo, mensagemErro, type Registro, type MoedaInfo } from '@/composable
 import { useToast } from '@/composables/useToast'
 import { usePermissoes } from '@/composables/usePermissoes'
 import { CATEGORIAS, numeroOuNulo, type Opcao } from './tiposProduto'
+import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 
 /** Aba "Dados" do produto: edita os campos reais de Produto.cs. */
 const props = defineProps<{
@@ -17,6 +18,10 @@ const emit = defineEmits<{ salvo: [] }>()
 const toast = useToast()
 
 const salvando = ref(false)
+// Esta tela edita todos os campos do sistema do produto; do formulário vêm os personalizados.
+const FIXOS = ['Nome', 'Codigo', 'Descricao', 'Unidade', 'Categoria', 'Preco', 'PrecoCusto', 'MoedaId', 'FamiliaProdutoId', 'GrupoProdutoId', 'Disponivel']
+const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
+const idProduto = computed(() => Number(campo(props.produto, 'Id')))
 const erros = reactive<Record<string, string>>({})
 const form = reactive({
   Nome: '', Codigo: '', Descricao: '', Unidade: '', Categoria: 'Produto',
@@ -69,7 +74,8 @@ const podeEditar = computed(() => usePermissoes().pode('Produto', 'editar'))
 
 async function salvar() {
   if (!podeEditar.value) return
-  if (!validar()) return
+  const extrasOk = extrasRef.value?.validar() ?? true
+  if (!validar() || !extrasOk) return
   salvando.value = true
   try {
     await odataRequest('PATCH', `Produtos(${campo(props.produto, 'Id')})`, {
@@ -85,6 +91,7 @@ async function salvar() {
       GrupoProdutoId: numeroOuNulo(form.GrupoProdutoId),
       Disponivel: form.Disponivel,
     })
+    await extrasRef.value?.salvar(idProduto.value)
     toast.success('Produto salvo.')
     emit('salvo')
   } catch (e) {
@@ -146,9 +153,11 @@ async function salvar() {
         <span>Descrição</span>
         <textarea v-model="form.Descricao" rows="4" maxlength="2000"></textarea>
       </label>
+      <CamposExtrasFormulario ref="extrasRef" class="pd-total" entidade="Produto" :fixos="FIXOS" :colunas="2"
+        :registro-id="idProduto" :registro="produto" :somente-leitura="!podeEditar" />
     </fieldset>
     <div v-if="podeEditar" class="pd-acoes">
-      <button type="button" class="pd-btn" :disabled="salvando" @click="preencher">Descartar alterações</button>
+      <button type="button" class="pd-btn" :disabled="salvando" @click="preencher(); extrasRef?.recarregar()">Descartar alterações</button>
       <button type="submit" class="pd-btn pd-prim" :disabled="salvando">
         <i class="mdi" :class="salvando ? 'mdi-loading mdi-spin' : 'mdi-content-save-outline'"></i> Salvar
       </button>

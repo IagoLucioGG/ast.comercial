@@ -13,7 +13,7 @@ public class FormulariosTests(ApiFixture api) : TesteApi(api)
     public async Task Marcar_um_formulario_como_padrao_desmarca_o_anterior_da_mesma_entidade()
     {
         using var admin = await ComoAsync(Cenario.EmailAdminA);
-        // Proposta não tem formulário padrão no seed: não interfere nas telas dos outros testes.
+        // Proposta: nenhum outro teste de API depende do formulário padrão dela.
         var primeiro = await NovoFormularioAsync(admin, "Proposta", padrao: true);
         var segundo = await NovoFormularioAsync(admin, "Proposta", padrao: true);
         var outraEntidade = await NovoFormularioAsync(admin, "Atividade");
@@ -39,6 +39,16 @@ public class FormulariosTests(ApiFixture api) : TesteApi(api)
         await EsperarAsync(await admin.PostAsync("/odata/Formularios", Json(new { Nome = "  ", EntidadeAlvo = "Proposta" })), HttpStatusCode.UnprocessableEntity);
         // Mesmo nome em outra entidade é permitido.
         await NovoFormularioAsync(admin, "Produto", nome: nome);
+    }
+
+    [Fact]
+    public async Task Empresa_nova_ganha_o_formulario_de_propostas()
+    {
+        var propostas = await Api.NoBancoAsync(C.EmpresaB, db => db.Formularios.AsNoTracking()
+            .Where(f => f.EntidadeAlvo == Domain.Entidades.EntidadeAlvo.Proposta).Include(f => f.Campos).ToListAsync());
+        var padrao = Assert.Single(propostas, f => f.Padrao);
+        Assert.Equal("Propostas", padrao.Nome);
+        Assert.Contains(padrao.Campos, c => c.NomeCampoFixo == "DataExpiracao");
     }
 
     [Fact]

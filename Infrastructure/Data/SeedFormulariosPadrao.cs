@@ -33,12 +33,25 @@ public static class SeedFormulariosPadrao
         // Migrar: criar seção Localização e mover campos de endereço
         if (!temLocalizacao) await CriarSecoesParaFormulariosExistentesAsync(db, empresaId);
 
-        // Formulários de negócio (vieram depois): só se a empresa nunca teve nenhum, nem excluído (o nome é único).
-        if (!await db.Formularios.IgnoreQueryFilters().AnyAsync(f => f.EmpresaId == empresaId && f.EntidadeAlvo == EntidadeAlvo.Negocio))
+        // Formulários que vieram depois (negócio, proposta): só se a empresa nunca teve nenhum da entidade, nem excluído.
+        foreach (var (entidade, criar) in new (EntidadeAlvo, Func<IEnumerable<Formulario>>)[]
+                 {
+                     (EntidadeAlvo.Negocio, () => FormulariosDeNegocio(empresaId, 100)),
+                     (EntidadeAlvo.Proposta, () => FormulariosDeProposta(empresaId, 110)),
+                 })
         {
-            db.Formularios.AddRange(FormulariosDeNegocio(empresaId, 100));
+            if (await db.Formularios.IgnoreQueryFilters().AnyAsync(f => f.EmpresaId == empresaId && f.EntidadeAlvo == entidade)) continue;
+            db.Formularios.AddRange(criar());
             await db.SaveChangesAsync();
         }
+    }
+
+    /// <summary>"Propostas" (padrão): título fica fixo na criação; validade e observações vêm do formulário.</summary>
+    internal static IEnumerable<Formulario> FormulariosDeProposta(long empresaId, int ordem)
+    {
+        yield return CriarFormulario(empresaId, EntidadeAlvo.Proposta, "Propostas", ordem, true,
+            [],
+            camposSoltos: [("Título", "Titulo", true), ("Validade", "DataExpiracao", false), ("Observações", "Observacoes", false)]);
     }
 
     /// <summary>
@@ -256,6 +269,7 @@ public static class SeedFormulariosPadrao
         // === NEGÓCIO ===
         lista.AddRange(FormulariosDeNegocio(empresaId, ordem));
         ordem += 2;
+        lista.AddRange(FormulariosDeProposta(empresaId, ordem++));
 
         // === REGISTRO DE INTERAÇÃO (Atividade) ===
         lista.Add(CriarFormulario(empresaId, EntidadeAlvo.Atividade, "Registro de interação", ordem++, true,

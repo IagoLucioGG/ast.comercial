@@ -6,6 +6,7 @@ import { odataRequest, odataQuery, ApiError } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { paraInputData, paraInputHora, type Atividade } from './atividades'
 import { useTiposAtividade } from '@/composables/useTiposAtividade'
+import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 
 const props = defineProps<{
   modelValue: boolean
@@ -21,6 +22,10 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+// Campos do formulário de atividades além dos desta tela (personalizados e outros do sistema).
+const FIXOS = ['Titulo', 'Descricao', 'TipoAtividadeId', 'DataVencimento', 'ConcluidaEm', 'Concluida', 'ClienteId', 'PessoaContatoId', 'NegocioId', 'ResponsavelId']
+const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
+const abertura = ref(0)
 const { tipos, padrao } = useTiposAtividade()
 // A lista pode chegar depois de abrir o formulário: a atividade nova assume o tipo padrão.
 watch(padrao, (p) => { if (p && !props.atividade && form.tipo === null) form.tipo = p.id })
@@ -55,6 +60,7 @@ function estadoVazio(): FormState {
 
 watch(() => props.modelValue, (aberto) => {
   if (!aberto) return
+  abertura.value++
   erroTitulo.value = false
   confirmarExclusao.value = false
   if (props.atividade) carregarDe(props.atividade)
@@ -154,6 +160,7 @@ function montarVencimento(): string | null {
 
 async function salvar() {
   if (!form.titulo.trim()) { erroTitulo.value = true; return }
+  if (extrasRef.value && !extrasRef.value.validar()) return
   salvando.value = true
   const corpo: Record<string, unknown> = {
     Titulo: form.titulo.trim(),
@@ -163,11 +170,14 @@ async function salvar() {
     ClienteId: form.vinculo === 'cliente' ? form.vinculoId : null,
     PessoaContatoId: form.vinculo === 'contato' ? form.vinculoId : null,
     NegocioId: form.vinculo === 'negocio' ? form.vinculoId : null,
+    ...(extrasRef.value?.nativos() ?? {}),
   }
   try {
     const r = props.atividade
       ? await odataRequest<Record<string, any>>('PATCH', `Atividades(${props.atividade.Id})`, corpo)
       : await odataRequest<Record<string, any>>('POST', 'Atividades', corpo)
+    try { await extrasRef.value?.salvar(Number(r.Id ?? props.atividade?.Id)) }
+    catch (e) { toast.error(e instanceof ApiError ? `Atividade salva, mas os campos personalizados não foram salvos: ${e.message}` : 'Atividade salva, mas os campos personalizados não foram salvos.') }
     toast.success(props.atividade ? 'Atividade atualizada.' : 'Atividade criada.')
     const salva: Atividade = {
       Id: r.Id ?? props.atividade?.Id ?? 0,
@@ -283,6 +293,9 @@ const placeholderVinculo = computed(() => ({
         <span>Descrição</span>
         <textarea v-model="form.descricao" rows="4" placeholder="Detalhes da atividade…"></textarea>
       </label>
+
+      <CamposExtrasFormulario v-if="modelValue" ref="extrasRef" :key="abertura" entidade="Atividade" :fixos="FIXOS"
+        :registro-id="atividade?.Id ?? null" :registro="(atividade as unknown as Record<string, unknown>) ?? null" />
     </form>
 
     <template #rodape>

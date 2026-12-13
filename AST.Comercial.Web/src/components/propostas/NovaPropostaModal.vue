@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import BuscaAssincrona from './BuscaAssincrona.vue'
+import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import { odataRequest, montarQuery } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { buscarClientes, buscarNegocios, listar, type Proposta } from '@/composables/usePropostaApi'
@@ -23,6 +24,10 @@ const modeloId = ref<number | null>(null)
 const modelos = ref<{ Id: number; Nome: string }[]>([])
 const salvando = ref(false)
 const erro = ref('')
+// Campos do formulário de propostas além dos desta tela (ex.: validade, observações, personalizados).
+const FIXOS = ['Titulo', 'ClienteId', 'NegocioId', 'Data', 'Numero', 'Valor', 'Desconto']
+const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
+const abertura = ref(0)
 
 async function carregarModelos() {
   try {
@@ -61,6 +66,7 @@ watch(() => props.modelValue, (aberto) => {
   negocioId.value = null; negocioNome.value = ''
   modeloId.value = null
   erro.value = ''
+  abertura.value++
   carregarModelos()
   preencherDaRota()
 })
@@ -71,6 +77,7 @@ async function criar() {
   erro.value = ''
   if (!titulo.value.trim()) { erro.value = 'Informe o título.'; return }
   if (!clienteId.value) { erro.value = 'Selecione o cliente.'; return }
+  if (extrasRef.value && !extrasRef.value.validar()) { erro.value = `Preencha o campo \"${extrasRef.value.primeiroFaltando()}\".`; return }
   salvando.value = true
   try {
     const nova = await odataRequest<Proposta>('POST', 'Propostas', {
@@ -78,7 +85,10 @@ async function criar() {
       ClienteId: clienteId.value,
       NegocioId: negocioId.value ?? undefined,
       Data: new Date().toISOString(),
+      ...(extrasRef.value?.nativos() ?? {}),
     })
+    try { await extrasRef.value?.salvar(nova.Id) }
+    catch (e) { toast.error(e instanceof Error ? `Proposta criada, mas os campos personalizados não foram salvos: ${e.message}` : 'Proposta criada, mas os campos personalizados não foram salvos.') }
     // O servidor não gera o número: usa o Id (único por proposta) como Numero; exibido como PRO-000042
     if (!nova.Numero) {
       try { await odataRequest('PATCH', `Propostas(${nova.Id})`, { Numero: nova.Id }) } catch { /* o detalhe usa o Id como alternativa */ }
@@ -119,6 +129,7 @@ async function criar() {
           <option v-for="m in modelos" :key="m.Id" :value="m.Id">{{ m.Nome }}</option>
         </select>
       </label>
+      <CamposExtrasFormulario v-if="modelValue" ref="extrasRef" :key="abertura" entidade="Proposta" :fixos="FIXOS" />
       <p v-if="erro" class="erro" role="alert">{{ erro }}</p>
     </form>
     <template #rodape>

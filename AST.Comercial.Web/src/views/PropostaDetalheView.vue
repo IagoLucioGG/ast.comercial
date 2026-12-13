@@ -6,6 +6,7 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 import PropostaItensTab from '@/components/propostas/PropostaItensTab.vue'
 import PropostaParcelasTab from '@/components/propostas/PropostaParcelasTab.vue'
 import PropostaDocumentoTab from '@/components/propostas/PropostaDocumentoTab.vue'
+import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import GerarPedidoBotao from '@/components/pedidos/GerarPedidoBotao.vue'
 import PropostaAprovacaoBloco from '@/components/aprovacoes/PropostaAprovacaoBloco.vue'
 import DecisaoModal from '@/components/aprovacoes/DecisaoModal.vue'
@@ -270,8 +271,12 @@ function preencherForm(p: Proposta) {
 }
 
 const salvandoCondicoes = ref(false)
+// A aba Condições edita os campos do sistema da proposta; do formulário vêm os personalizados.
+const FIXOS_PROPOSTA = ['Titulo', 'ClienteId', 'NegocioId', 'Data', 'Numero', 'Valor', 'Desconto', 'CustoFrete', 'FormaPagamento', 'PrazoEntrega', 'ModalFrete', 'Observacoes', 'DataExpiracao', 'NumeroParcelas']
+const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
 async function salvarCondicoes() {
   if (!proposta.value) return
+  if (extrasRef.value && !extrasRef.value.validar()) { toast.error(`Preencha o campo \"${extrasRef.value.primeiroFaltando()}\".`); return }
   salvandoCondicoes.value = true
   try {
     const f = form.value
@@ -286,6 +291,7 @@ async function salvarCondicoes() {
       NumeroParcelas: f.NumeroParcelas === '' ? null : Number(f.NumeroParcelas),
     }
     await odataRequest('PATCH', `Propostas(${id.value})`, corpo)
+    await extrasRef.value?.salvar(id.value)
     Object.assign(proposta.value, corpo)
     toast.success('Condições salvas.')
     await recarregarAprovacao(true)
@@ -420,6 +426,7 @@ watch(id, carregar)
           </div>
           <label class="campo"><span>Observações</span>
             <textarea v-model="form.Observacoes" rows="4" maxlength="4000"></textarea></label>
+          <CamposExtrasFormulario ref="extrasRef" entidade="Proposta" :fixos="FIXOS_PROPOSTA" :colunas="2" :registro-id="id" :registro="(proposta as unknown as Record<string, unknown>)" />
 
           <dl class="resumo">
             <div><dt>Subtotal</dt><dd>{{ formatarMoeda(totais.subtotal.value, moeda) }}</dd></div>

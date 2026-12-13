@@ -4,6 +4,7 @@ import { odataRequest, montarQuery } from '@/services/api'
 import { campo, lista, mensagemErro, lit, type Registro } from '@/composables/useEntidadeDetalhe'
 import { useToast } from '@/composables/useToast'
 import UiModal from '@/components/ui/UiModal.vue'
+import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 
 /**
  * Criar/editar pessoa de contato. Se `clienteId` vier preenchido o cliente é fixo;
@@ -27,6 +28,14 @@ let timer: ReturnType<typeof setTimeout> | undefined
 
 const editando = () => !!props.contato
 
+// Campos do formulário de contatos além dos desta tela (personalizados e outros do sistema).
+const FIXOS = ['ClienteId', 'Nome', 'Email', 'Telefone', 'Cargo', 'Documento', 'Observacoes', 'Decisor']
+const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
+const obrigatoriosFixos = ref<string[]>([])
+const abertura = ref(0)
+const idContato = () => (props.contato ? Number(campo(props.contato, 'Id')) : null)
+const ROTULOS: Record<string, string> = { Email: 'E-mail', Telefone: 'Telefone', Cargo: 'Cargo', Documento: 'Documento (CPF)', Observacoes: 'Observações' }
+
 watch(() => props.modelValue, async (aberto) => {
   if (!aberto) return
   const c = props.contato
@@ -38,6 +47,8 @@ watch(() => props.modelValue, async (aberto) => {
   buscaCliente.value = ''
   resultados.value = []
   clienteEscolhido.value = null
+  obrigatoriosFixos.value = []
+  abertura.value++
   const idCliente = props.clienteId ?? campo<number>(c, 'ClienteId')
   if (idCliente) {
     try {
@@ -77,6 +88,10 @@ async function salvar() {
   if (!nome) { toast.error('Informe o nome do contato.'); return }
   const cliente = clienteEscolhido.value?.id ?? props.clienteId
   if (!cliente) { toast.error('Escolha o cliente do contato.'); return }
+  // Campos desta tela que o formulário marca como obrigatórios.
+  const faltaFixo = obrigatoriosFixos.value.find((p) => p in ROTULOS && !String((form.value as Record<string, unknown>)[p] ?? '').trim())
+  if (faltaFixo) { toast.error(`Preencha o campo \"${ROTULOS[faltaFixo]}\".`); return }
+  if (extrasRef.value && !extrasRef.value.validar()) { toast.error(`Preencha o campo \"${extrasRef.value.primeiroFaltando()}\".`); return }
   const vazioNulo = (s: string) => (s.trim() === '' ? null : s.trim())
   const corpo = {
     Nome: nome,
@@ -87,11 +102,15 @@ async function salvar() {
     Observacoes: vazioNulo(form.value.Observacoes),
     Decisor: form.value.Decisor,
     ClienteId: cliente,
+    ...(extrasRef.value?.nativos() ?? {}),
   }
   salvando.value = true
   try {
-    if (editando()) await odataRequest('PATCH', `PessoasContato(${campo(props.contato, 'Id')})`, corpo)
-    else await odataRequest('POST', 'PessoasContato', corpo)
+    let id = idContato()
+    if (id) await odataRequest('PATCH', `PessoasContato(${id})`, corpo)
+    else id = Number((await odataRequest<{ Id: number }>('POST', 'PessoasContato', corpo)).Id)
+    try { await extrasRef.value?.salvar(id) }
+    catch (e) { toast.error(mensagemErro(e, 'Contato salvo, mas os campos personalizados não foram salvos')) }
     toast.success(editando() ? 'Contato atualizado.' : 'Contato criado.')
     emit('salvo')
     fechar()
@@ -105,7 +124,7 @@ async function salvar() {
 
 <template>
   <UiModal :model-value="modelValue" :titulo="editando() ? 'Editar contato' : 'Novo contato'" largura="560px" @update:model-value="emit('update:modelValue', $event)">
-    <form id="form-contato" class="cf" @submit.prevent="salvar">
+    <form id="form-contato" class="cf" novalidate @submit.prevent="salvar">
       <div class="cf-campo cf-largo">
         <label for="cf-cliente">Cliente</label>
         <div v-if="clienteEscolhido" class="cf-cliente">
@@ -127,6 +146,8 @@ async function salvar() {
       <div class="cf-campo"><label for="cf-doc">Documento (CPF)</label><input id="cf-doc" v-model="form.Documento" type="text" /></div>
       <label class="cf-check cf-largo"><input v-model="form.Decisor" type="checkbox" /> Decisor</label>
       <div class="cf-campo cf-largo"><label for="cf-obs">Observações</label><textarea id="cf-obs" v-model="form.Observacoes" rows="3"></textarea></div>
+      <CamposExtrasFormulario v-if="modelValue" ref="extrasRef" :key="abertura" class="cf-largo" entidade="PessoaContato" :fixos="FIXOS" :colunas="2"
+        :registro-id="idContato()" :registro="contato ?? null" @obrigatorios-fixos="obrigatoriosFixos = $event" />
     </form>
     <template #rodape>
       <button class="cf-btn" type="button" :disabled="salvando" @click="fechar">Cancelar</button>

@@ -1,0 +1,200 @@
+<script setup lang="ts">
+// Campos do formulário configurado que a tela não trata com controle próprio ("fixos"): campos do sistema de valor
+// simples (data, número, sim/não, texto) e campos personalizados. Usado pelos cadastros com campos especiais
+// (negócio, contato, produto, atividade, proposta): a tela mantém os seus e este componente acrescenta o resto,
+// na ordem e com os rótulos do formulário, respeitando o estado do servidor (oculto, bloqueado, obrigatório).
+//
+// Uso: chame validar() antes de gravar, junte nativos() ao corpo do POST/PATCH e, com o id, chame salvar(id).
+import { computed, ref, watch } from 'vue'
+import { apiRequest, montarQuery, odataRequest } from '@/services/api'
+import CampoDoFormulario from './CampoDoFormulario.vue'
+import { carregarDefinicoes, lerValores, mesmoValor, salvarValores, type CampoDef, type ValorSimples } from '@/composables/useValoresCampo'
+import { extrairLista, lerCampo } from '@/composables/useFunilFormato'
+
+const props = withDefaults(defineProps<{
+  /** EntidadeAlvo (Negocio, PessoaContato, Produto, Atividade, Proposta...). */
+  entidade: string
+  /** Formulário a usar. Vazio = o padrão da entidade, se usarPadrao. */
+  formularioId?: number | null
+  usarPadrao?: boolean
+  /** Propriedades que a tela já mostra com controle próprio. */
+  fixos: string[]
+  /** Edição: id do registro (carrega valores e o estado do registro). */
+  registroId?: number | null
+  /** Edição: valores atuais dos campos do sistema. */
+  registro?: Record<string, unknown> | null
+  /** Colunas da grade. */
+  colunas?: number
+  somenteLeitura?: boolean
+}>(), { formularioId: null, usarPadrao: true, registroId: null, registro: null, colunas: 1, somenteLeitura: false })
+
+const emit = defineEmits<{
+  /** Propriedades fixas que o formulário marca como obrigatórias (ex.: Valor no formulário rápido do negócio). */
+  obrigatoriosFixos: [props: string[]]
+}>()
+
+interface CampoExtra {
+  chave: string
+  propriedade: string | null
+  campoId: number | null
+  rotulo: string
+  obrigatorio: boolean
+  bloqueado: boolean
+  def: CampoDef
+}
+interface EstadoCampo { oculto: boolean; obrigatorio: boolean; bloqueado: boolean }
+
+const TECNICOS = new Set(['Id', 'EmpresaId', 'CriadoEm', 'AtualizadoEm', 'Ativo', 'ChaveExterna'])
+const TIPO_NATIVO: Record<string, string> = { datetime: 'Data', number: 'Decimal', boolean: 'Booleano' }
+
+const campos = ref<CampoExtra[]>([])
+const valores = ref<Record<string, unknown>>({})
+const iniciais = ref<Record<string, unknown>>({})
+const tentou = ref(false)
+let seq = 0
+
+const vazio = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)
+const faltando = computed(() => new Set(campos.value.filter((c) => c.obrigatorio && !c.bloqueado && vazio(valores.value[c.chave])).map((c) => c.chave)))
+
+async function idDoFormulario(): Promise<number | null> {
+  if (props.formularioId) return props.formularioId
+  if (!props.usarPadrao) return null
+  const r = await odataRequest<unknown>('GET', `Formularios${montarQuery({ $filter: `EntidadeAlvo eq '${props.entidade}' and Padrao eq true`, $select: 'Id', $top: 1 })}`)
+  const id = Number(lerCampo(extrairLista(r)[0], 'Id'))
+  return id > 0 ? id : null
+}
+
+function paraEntrada(tipo: string, v: unknown): unknown {
+  if (v === undefined || v === null) return null
+  if (tipo === 'Data' && typeof v === 'string') return v.slice(0, 10)
+  return v
+}
+
+async function carregar() {
+  const meu = ++seq
+  tentou.value = false
+  try {
+    const formId = await idDoFormulario()
+    if (!formId) { if (meu === seq) { campos.value = []; emit('obrigatoriosFixos', []) } return }
+    const urlEstado = props.registroId ? `/api/formulas/estado/${props.entidade}/${props.registroId}` : `/api/formulas/estado/${props.entidade}`
+    const [rc, esquema, est, vals] = await Promise.all([
+      odataRequest<unknown>('GET', `CamposFormulario${montarQuery({ $filter: `FormularioId eq ${formId}`, $orderby: 'Ordem asc', $top: 100 })}`),
+      odataRequest<any>('GET', `Campos@Esquema(${props.entidade})`).catch(() => null),
+      apiRequest<Record<string, EstadoCampo>>('GET', urlEstado).catch(() => ({} as Record<string, EstadoCampo>)),
+      props.registroId ? lerValores(props.entidade, props.registroId).catch(() => ({} as Record<string, ValorSimples>)) : Promise.resolve({} as Record<string, ValorSimples>),
+    ])
+    if (meu !== seq) return
+    const tipos: Record<string, any> = esquema?.['$registro']?.propriedades ?? {}
+    const doForm = extrairLista(rc).filter((c) => lerCampo(c, 'Visivel') !== false)
+    const defs = await carregarDefinicoes(doForm.map((c) => Number(lerCampo(c, 'CampoId'))).filter((id) => id > 0))
+    if (meu !== seq) return
+
+    const fixos = new Set(props.fixos)
+    const obrigFixos: string[] = []
+    const lista: CampoExtra[] = []
+    const v: Record<string, unknown> = {}
+    for (const c of doForm) {
+      const prop = lerCampo<string | null>(c, 'NomeCampoFixo') ?? null
+      const campoId = Number(lerCampo(c, 'CampoId')) || null
+      const rotuloForm = lerCampo<string | null>(c, 'Rotulo') ?? null
+      const obrigForm = lerCampo(c, 'Obrigatorio') === true
+      const bloqForm = lerCampo(c, 'SomenteLeitura') === true
+      if (prop && fixos.has(prop)) { if (obrigForm) obrigFixos.push(prop); continue }
+      if (campoId) {
+        const def = defs[campoId]
+        const e = def ? est[def.Chave] : undefined
+        if (!def || e?.oculto || (def.Tipo === 'Referencia' && !def.EntidadeReferencia)) continue
+        const bloqueado = bloqForm || !!e?.bloqueado
+        if (bloqueado && !props.registroId) continue // no cadastro novo não há o que mostrar num campo travado
+        const chave = `c:${campoId}`
+        lista.push({ chave, propriedade: null, campoId, rotulo: rotuloForm || def.Nome, obrigatorio: obrigForm || !!e?.obrigatorio, bloqueado, def })
+        v[chave] = paraEntrada(def.Tipo, (vals as Record<string, unknown>)[String(campoId)])
+        continue
+      }
+      // Campo do sistema: só valores simples. Referências (…Id) têm controle próprio nas telas.
+      if (!prop || prop.endsWith('Id') || TECNICOS.has(prop) || !(prop in tipos)) continue
+      const e = est[`${props.entidade}_${prop}`]
+      if (e?.oculto) continue
+      const bloqueado = bloqForm || !!e?.bloqueado
+      if (bloqueado && !props.registroId) continue
+      const tipo = TIPO_NATIVO[String(tipos[prop]?.tipo ?? '')] ?? 'Texto'
+      const rotulo = rotuloForm || prop
+      lista.push({ chave: prop, propriedade: prop, campoId: null, rotulo, obrigatorio: obrigForm || !!e?.obrigatorio, bloqueado,
+        def: { Id: 0, Nome: rotulo, Chave: `${props.entidade}_${prop}`, Tipo: tipo, Nativo: true, Obrigatorio: false } })
+      v[prop] = paraEntrada(tipo, props.registro?.[prop])
+    }
+    campos.value = lista
+    valores.value = v
+    iniciais.value = { ...v }
+    emit('obrigatoriosFixos', obrigFixos)
+  } catch {
+    if (meu === seq) { campos.value = []; emit('obrigatoriosFixos', []) }
+  }
+}
+
+watch(() => [props.entidade, props.formularioId, props.usarPadrao, props.registroId, props.fixos.join()], carregar, { immediate: true })
+
+/** Confere os obrigatórios; mostra o aviso em cada campo que falta. */
+function validar(): boolean {
+  tentou.value = true
+  return faltando.value.size === 0
+}
+
+/** Primeiro campo obrigatório vazio (para mensagens). */
+function primeiroFaltando(): string | null {
+  const c = campos.value.find((x) => faltando.value.has(x.chave))
+  return c ? c.rotulo : null
+}
+
+function valorNativo(c: CampoExtra, v: unknown): unknown {
+  if (vazio(v)) return null
+  if (c.def.Tipo === 'Data') return `${v}T00:00:00Z`
+  if (c.def.Tipo === 'Decimal') return Number(String(v).replace(',', '.'))
+  return typeof v === 'string' ? v.trim() : v
+}
+
+/** Campos do sistema para o corpo do POST (só preenchidos) ou do PATCH (só os alterados; vazio = null). */
+function nativos(): Record<string, unknown> {
+  const corpo: Record<string, unknown> = {}
+  for (const c of campos.value) {
+    if (!c.propriedade || c.bloqueado) continue
+    const v = valores.value[c.chave]
+    if (props.registroId) { if (!mesmoValor(v as ValorSimples, iniciais.value[c.chave] as ValorSimples)) corpo[c.propriedade] = valorNativo(c, v) }
+    else if (!vazio(v)) corpo[c.propriedade] = valorNativo(c, v)
+  }
+  return corpo
+}
+
+/** Grava os campos personalizados do registro (depois de criado ou junto com a edição). */
+async function salvar(registroId: number): Promise<void> {
+  const corpo: Record<string, ValorSimples> = {}
+  for (const c of campos.value) {
+    if (!c.campoId || c.bloqueado) continue
+    const v = valores.value[c.chave] as ValorSimples
+    if (props.registroId) { if (!mesmoValor(v, iniciais.value[c.chave] as ValorSimples)) corpo[String(c.campoId)] = vazio(v) ? null : v }
+    else if (!vazio(v)) corpo[String(c.campoId)] = v
+  }
+  if (Object.keys(corpo).length) await salvarValores(props.entidade, registroId, corpo)
+  iniciais.value = { ...valores.value }
+}
+
+const temCampos = computed(() => campos.value.length > 0)
+defineExpose({ validar, primeiroFaltando, nativos, salvar, recarregar: carregar, temCampos })
+</script>
+
+<template>
+  <div v-if="campos.length" class="cef" :style="{ gridTemplateColumns: `repeat(${colunas}, minmax(0, 1fr))` }">
+    <div v-for="c in campos" :key="c.chave" class="cef-campo">
+      <CampoDoFormulario
+        :campo="{ Id: c.def.Id, NomeCampoFixo: c.propriedade, CampoId: c.campoId, Rotulo: c.rotulo, Placeholder: null, Dica: null, Obrigatorio: c.obrigatorio && !c.bloqueado, SomenteLeitura: c.bloqueado || somenteLeitura }"
+        :def="c.def" :model-value="valores[c.chave] ?? null" @update:model-value="valores[c.chave] = $event" />
+      <small v-if="tentou && faltando.has(c.chave)" class="cef-erro" role="alert">Preencha {{ c.rotulo }}.</small>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.cef { display: grid; gap: 12px 14px; }
+.cef-campo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cef-erro { color: var(--danger); font-size: 11px; }
+</style>

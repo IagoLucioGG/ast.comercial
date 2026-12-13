@@ -8,6 +8,7 @@ import { usePermissoes } from '@/composables/usePermissoes'
 import TabelaEntidade, { type ColunaConfig } from '@/components/shared/TabelaEntidade.vue'
 import UiTabs, { type AbaConfig } from '@/components/ui/UiTabs.vue'
 import UiModal from '@/components/ui/UiModal.vue'
+import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import ListasPrecoPainel from '@/components/produtos/ListasPrecoPainel.vue'
 import { numeroOuNulo } from '@/components/produtos/tiposProduto'
 
@@ -45,6 +46,10 @@ const criando = ref(false)
 const moedas = ref<MoedaInfo[]>([])
 const novo = reactive({ Nome: '', Codigo: '', Preco: '' as number | string, MoedaId: '' as number | string })
 const erros = reactive<Record<string, string>>({})
+// Campos do formulário de produtos além dos desta tela (ex.: descrição, custo, unidade, personalizados).
+const FIXOS_NOVO = ['Nome', 'Codigo', 'Preco', 'MoedaId', 'Disponivel']
+const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
+const aberturaNovo = ref(0)
 
 async function abrirNovo() {
   if (!usePermissoes().pode('Produto', 'criar')) return // atalho ?novo=1 sem permissão: não abre o formulário
@@ -52,6 +57,7 @@ async function abrirNovo() {
   Object.keys(erros).forEach((k) => delete erros[k])
   moedas.value = await carregarMoedas()
   novo.MoedaId = moedas.value.find((m) => m.codigo === 'BRL')?.id ?? ''
+  aberturaNovo.value++
   criarAberto.value = true
 }
 
@@ -60,7 +66,8 @@ async function criar() {
   if (!novo.Nome.trim()) erros.Nome = 'Informe o nome do produto.'
   const preco = novo.Preco === '' ? 0 : numeroOuNulo(novo.Preco)
   if (preco === null || preco < 0) erros.Preco = 'Informe um preço válido (zero ou maior).'
-  if (Object.keys(erros).length) return
+  const extrasOk = extrasRef.value?.validar() ?? true
+  if (Object.keys(erros).length || !extrasOk) return
   criando.value = true
   try {
     const criado = await odataRequest<Registro>('POST', 'Produtos', {
@@ -69,7 +76,10 @@ async function criar() {
       Preco: preco,
       MoedaId: numeroOuNulo(novo.MoedaId),
       Disponivel: true,
+      ...(extrasRef.value?.nativos() ?? {}),
     })
+    try { await extrasRef.value?.salvar(Number(campo(criado, 'Id'))) }
+    catch (e) { toast.error(mensagemErro(e, 'Produto criado, mas os campos personalizados não foram salvos')) }
     criarAberto.value = false
     toast.success('Produto criado.')
     router.push(`/produtos/${campo(criado, 'Id')}`)
@@ -136,6 +146,7 @@ onMounted(verificarNovo)
             <small v-if="erros.Preco" class="pv-erro" role="alert">{{ erros.Preco }}</small>
           </label>
         </div>
+        <CamposExtrasFormulario v-if="criarAberto" ref="extrasRef" :key="aberturaNovo" entidade="Produto" :fixos="FIXOS_NOVO" />
         <button type="submit" hidden>Criar</button>
       </form>
       <template #rodape>

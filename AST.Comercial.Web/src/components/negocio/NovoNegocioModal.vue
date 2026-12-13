@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import UiModal from '@/components/ui/UiModal.vue'
-import { apiRequest, odataRequest, montarQuery } from '@/services/api'
-import CampoDoFormulario from '@/components/shared/CampoDoFormulario.vue'
-import { carregarDefinicoes, salvarValores, type CampoDef, type ValorSimples } from '@/composables/useValoresCampo'
+import { odataRequest, montarQuery } from '@/services/api'
+import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import { useFunisStore } from '@/stores/funis'
 import { extrairLista, lerCampo, literalOData } from '@/composables/useFunilFormato'
 import { useToast } from '@/composables/useToast'
@@ -33,61 +32,14 @@ let seq = 0
 const etapas = computed(() => store.funilPorId(props.funilId)?.etapas ?? [])
 
 // ---- formulário rápido do funil: campos a mais além dos fixos (título, cliente, contato, valor, moeda, etapa)
-const FIXOS = new Set(['Titulo', 'ClienteId', 'PessoaContatoId', 'Valor', 'MoedaId', 'EtapaId', 'FunilId', 'StatusId'])
-interface CampoRapido { chave: string; propriedade: string | null; campoId: number | null; rotulo: string; obrigatorio: boolean; def: CampoDef }
-interface EstadoCampo { oculto: boolean; obrigatorio: boolean; bloqueado: boolean }
-const extras = ref<CampoRapido[]>([])
-const valoresExtras = ref<Record<string, unknown>>({})
-const obrigValor = ref(false)
-const obrigContato = ref(false)
-const TIPO_NATIVO: Record<string, string> = { datetime: 'Data', number: 'Decimal', boolean: 'Booleano' }
-
-async function carregarFormularioRapido() {
-  extras.value = []
-  valoresExtras.value = {}
-  obrigValor.value = false
-  obrigContato.value = false
-  const formId = store.funilPorId(props.funilId)?.formularioRapidoId
-  if (!formId) return
-  try {
-    const [rc, esquema, est] = await Promise.all([
-      odataRequest<unknown>('GET', `CamposFormulario${montarQuery({ $filter: `FormularioId eq ${formId}`, $orderby: 'Ordem asc', $top: 100 })}`),
-      odataRequest<any>('GET', 'Campos@Esquema(Negocio)').catch(() => null),
-      apiRequest<Record<string, EstadoCampo>>('GET', '/api/formulas/estado/Negocio').catch(() => ({} as Record<string, EstadoCampo>)),
-    ])
-    const tipos: Record<string, any> = esquema?.['$registro']?.propriedades ?? {}
-    const campos = extrairLista(rc).filter((c) => lerCampo(c, 'Visivel') !== false)
-    const defs = await carregarDefinicoes(campos.map((c) => Number(lerCampo(c, 'CampoId'))).filter((id) => id > 0))
-    const lista: CampoRapido[] = []
-    for (const c of campos) {
-      const prop = lerCampo<string | null>(c, 'NomeCampoFixo') ?? null
-      const campoId = Number(lerCampo(c, 'CampoId')) || null
-      const rotuloForm = lerCampo<string | null>(c, 'Rotulo') ?? null
-      const obrigForm = lerCampo(c, 'Obrigatorio') === true
-      if (prop === 'Valor') { obrigValor.value ||= obrigForm; continue }
-      if (prop === 'PessoaContatoId') { obrigContato.value ||= obrigForm; continue }
-      if (prop && FIXOS.has(prop)) continue
-      if (campoId) {
-        const def = defs[campoId]
-        const e = def ? est[def.Chave] : undefined
-        if (!def || e?.oculto || e?.bloqueado || def.Tipo === 'Referencia' && !def.EntidadeReferencia) continue
-        lista.push({ chave: `c:${campoId}`, propriedade: null, campoId, rotulo: rotuloForm || def.Nome, obrigatorio: obrigForm || !!e?.obrigatorio, def })
-        continue
-      }
-      // Campo do sistema: só os de valor simples (data, número, sim/não, texto); referências ficam para a aba Dados.
-      if (!prop || prop.endsWith('Id') || !(prop in tipos)) continue
-      const e = est[`Negocio_${prop}`]
-      if (e?.oculto || e?.bloqueado) continue
-      const tipo = TIPO_NATIVO[String(tipos[prop]?.tipo ?? '')] ?? 'Texto'
-      const rotulo = rotuloForm || prop
-      lista.push({ chave: prop, propriedade: prop, campoId: null, rotulo, obrigatorio: obrigForm || !!e?.obrigatorio,
-        def: { Id: 0, Nome: rotulo, Chave: `Negocio_${prop}`, Tipo: tipo, Nativo: true, Obrigatorio: false } })
-    }
-    extras.value = lista
-  } catch { extras.value = [] }
-}
-const vazio = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)
-const faltandoExtras = computed(() => new Set(extras.value.filter((c) => c.obrigatorio && vazio(valoresExtras.value[c.chave])).map((c) => c.chave)))
+const FIXOS = ['Titulo', 'ClienteId', 'PessoaContatoId', 'Valor', 'MoedaId', 'EtapaId', 'FunilId', 'StatusId']
+const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
+const formularioRapidoId = computed(() => store.funilPorId(props.funilId)?.formularioRapidoId ?? null)
+const obrigatoriosFixos = ref<string[]>([])
+const obrigValor = computed(() => obrigatoriosFixos.value.includes('Valor'))
+const obrigContato = computed(() => obrigatoriosFixos.value.includes('PessoaContatoId'))
+/** Muda a cada abertura: recria os campos extras vazios. */
+const abertura = ref(0)
 
 watch(() => props.modelValue, async (aberto) => {
   if (!aberto) return
@@ -100,7 +52,8 @@ watch(() => props.modelValue, async (aberto) => {
   resultados.value = []
   tentou.value = false
   etapaSel.value = props.etapaId ?? etapas.value[0]?.id ?? null
-  void carregarFormularioRapido()
+  obrigatoriosFixos.value = []
+  abertura.value++
   moedaId.value = (store.moedas.find((m) => m.padrao) ?? store.moedas.find((m) => m.codigo === 'BRL') ?? store.moedas[0])?.id ?? null
   if (statusAbertoId.value === null) {
     try {
@@ -166,12 +119,12 @@ const erros = computed(() => ({
   valor: obrigValor.value && valor.value.trim() === '',
   // Sem contatos no cliente não há o que escolher: a exigência fica para quando houver.
   contato: obrigContato.value && contatos.value.length > 0 && !contatoId.value,
-  extras: faltandoExtras.value.size > 0,
 }))
 
 async function salvar() {
   tentou.value = true
-  if (erros.value.titulo || erros.value.cliente || erros.value.etapa || erros.value.valor || erros.value.contato || erros.value.extras || !props.funilId) return
+  const extrasOk = extrasRef.value?.validar() ?? true
+  if (erros.value.titulo || erros.value.cliente || erros.value.etapa || erros.value.valor || erros.value.contato || !extrasOk || !props.funilId) return
   const numero = valor.value.trim() === '' ? null : Number(valor.value.replace(/\./g, '').replace(',', '.'))
   if (numero !== null && Number.isNaN(numero)) { toast.error('Valor inválido.'); return }
   salvando.value = true
@@ -186,18 +139,10 @@ async function salvar() {
     if (contatoId.value) corpo.PessoaContatoId = contatoId.value
     if (moedaId.value) corpo.MoedaId = moedaId.value
     if (statusAbertoId.value) corpo.StatusId = statusAbertoId.value
-    const personalizados: Record<string, ValorSimples> = {}
-    for (const c of extras.value) {
-      const v = valoresExtras.value[c.chave]
-      if (vazio(v)) continue
-      if (c.campoId) { personalizados[String(c.campoId)] = v as ValorSimples; continue }
-      corpo[c.propriedade!] = c.def.Tipo === 'Data' ? `${v}T00:00:00Z` : c.def.Tipo === 'Decimal' ? Number(String(v).replace(',', '.')) : v
-    }
+    Object.assign(corpo, extrasRef.value?.nativos() ?? {})
     const criado = await odataRequest<{ Id: number }>('POST', 'Negocios', corpo)
-    if (Object.keys(personalizados).length) {
-      try { await salvarValores('Negocio', criado.Id, personalizados) }
-      catch (e) { toast.error(`Negócio criado, mas os campos personalizados não foram salvos: ${e instanceof Error ? e.message : 'erro'}`) }
-    }
+    try { await extrasRef.value?.salvar(criado.Id) }
+    catch (e) { toast.error(`Negócio criado, mas os campos personalizados não foram salvos: ${e instanceof Error ? e.message : 'erro'}`) }
     toast.success('Negócio criado.')
     emit('criado', etapaSel.value!)
     emit('update:modelValue', false)
@@ -260,12 +205,8 @@ onBeforeUnmount(() => clearTimeout(timer))
         {{ erros.valor ? 'Informe o valor.' : 'Escolha o contato principal.' }}
       </div>
 
-      <div v-for="c in extras" :key="c.chave" class="nn-extra">
-        <CampoDoFormulario
-          :campo="{ Id: c.def.Id, NomeCampoFixo: c.propriedade, CampoId: c.campoId, Rotulo: c.rotulo, Placeholder: null, Dica: null, Obrigatorio: c.obrigatorio, SomenteLeitura: false }"
-          :def="c.def" :model-value="valoresExtras[c.chave] ?? null" @update:model-value="valoresExtras[c.chave] = $event" />
-        <small v-if="tentou && faltandoExtras.has(c.chave)" class="nn-erro" role="alert">Preencha {{ c.rotulo }}.</small>
-      </div>
+      <CamposExtrasFormulario v-if="formularioRapidoId" ref="extrasRef" :key="abertura" entidade="Negocio" :formulario-id="formularioRapidoId"
+        :usar-padrao="false" :fixos="FIXOS" @obrigatorios-fixos="obrigatoriosFixos = $event" />
 
       <label class="nn-campo">
         <span>Etapa *</span>
@@ -290,7 +231,6 @@ onBeforeUnmount(() => clearTimeout(timer))
 .nn-campo [aria-invalid='true'] { border-color: var(--danger); }
 .nn-linha { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .nn-erro { color: var(--danger); font-size: 11px; }
-.nn-extra { display: flex; flex-direction: column; gap: 4px; }
 .nn-dica { color: var(--text-muted); font-size: 11px; }
 .nn-lista { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; margin-top: 4px; list-style: none; padding: 4px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); max-height: 220px; overflow-y: auto; }
 .nn-lista button { width: 100%; text-align: left; padding: 8px 10px; border: 0; background: none; border-radius: 6px; color: var(--text-primary); font-size: 13px; cursor: pointer; }

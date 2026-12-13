@@ -10,9 +10,9 @@ import { ehReferencia, lerValores, mesmoValor, paraEnvio, salvarValores, type Ca
 
 /**
  * Aba "Dados": mostra e edita os campos do registro.
- * Segue o mesmo modelo do FormularioDinamico (Formulário padrão da entidade com
- * seções e campos), porém embutido na página. Quando não há formulário padrão
- * utilizável para a entidade, usa a lista de campos `padrao` informada pela tela.
+ * Segue o formulário da entidade (o do funil, para negócios, ou o padrão): seções, ordem, rótulos, largura,
+ * campos do sistema e personalizados. Campo marcado como oculto no formulário não aparece. Campos de `padrao`
+ * que o formulário não cita vão para "Outros dados"; sem formulário, a tela usa só `padrao`.
  */
 export interface CampoDef {
   nome: string
@@ -22,10 +22,14 @@ export interface CampoDef {
   opcoes?: { id: number; nome: string }[]
   somenteLeitura?: boolean
   obrigatorio?: boolean
+  /** Campo personalizado posicionado pelo formulário (o valor fica em api/valores-campo). */
+  campoId?: number
+  /** Colunas que o campo ocupa na grade da seção (do formulário). */
+  largura?: number | null
 }
 
 interface SecaoForm { Id: number; Nome: string; Ordem: number; Colunas: number; Colapsavel: boolean; IniciaColapsada: boolean }
-interface CampoForm { Id: number; NomeCampoFixo: string | null; Rotulo: string | null; Placeholder: string | null; Dica: string | null; Ordem: number; Obrigatorio: boolean; Visivel: boolean; SomenteLeitura: boolean; SecaoFormularioId: number | null }
+interface CampoForm { Id: number; NomeCampoFixo: string | null; CampoId: number | null; LarguraColunas: number | null; Rotulo: string | null; Placeholder: string | null; Dica: string | null; Ordem: number; Obrigatorio: boolean; Visivel: boolean; SomenteLeitura: boolean; SecaoFormularioId: number | null }
 interface SecaoView { id: number | null; nome: string; colunas: number; campos: CampoDef[]; dicas: Record<string, string> }
 
 const props = defineProps<{
@@ -33,6 +37,8 @@ const props = defineProps<{
   endpoint: 'Clientes' | 'Negocios'
   registro: Registro
   padrao: CampoDef[]
+  /** Formulário a usar (ex.: o do funil do negócio). Vazio = formulário padrão da entidade. */
+  formularioId?: number | null
   /** Ocultar a edição (ex.: sem permissão). */
   somenteLeitura?: boolean
   /** Moedas (odata/Moedas) para o símbolo dos campos monetários. */
@@ -49,6 +55,8 @@ const secoes = ref<SecaoView[]>([])
 const valores = ref<Record<string, any>>({})
 const tiposEsquema = ref<Record<string, string>>({})
 const colapsadas = ref<Set<number>>(new Set())
+/** Campos personalizados que o formulário posiciona (visíveis) ou esconde: não repetem na seção do fim. */
+const personalizadosNoForm = ref<Set<number>>(new Set())
 
 const BLOQUEADOS = new Set(['Id', 'EmpresaId', 'CriadoEm', 'AtualizadoEm', 'Ativo', 'ChaveExterna', 'SenhaHash'])
 
@@ -85,16 +93,29 @@ async function carregarLayout() {
     tiposEsquema.value = Object.fromEntries(Object.entries(prop).map(([k, v]: any) => [k, String(v?.tipo ?? '')]))
 
     let montado: SecaoView[] = []
-    const forms = lista<Registro>(await odataRequest<unknown>('GET', `Formularios${montarQuery({ $filter: `EntidadeAlvo eq '${lit(props.entidade)}' and Padrao eq true`, $top: 1 })}`).catch(() => null))
+    const filtro = props.formularioId ? `Id eq ${props.formularioId}` : `EntidadeAlvo eq '${lit(props.entidade)}' and Padrao eq true`
+    let forms = lista<Registro>(await odataRequest<unknown>('GET', `Formularios${montarQuery({ $filter: filtro, $top: 1 })}`).catch(() => null))
+    // Formulário do funil excluído: volta ao padrão da entidade.
+    if (!forms.length && props.formularioId)
+      forms = lista<Registro>(await odataRequest<unknown>('GET', `Formularios${montarQuery({ $filter: `EntidadeAlvo eq '${lit(props.entidade)}' and Padrao eq true`, $top: 1 })}`).catch(() => null))
     const formId = forms[0]?.Id as number | undefined
+    const ocultosNoForm = new Set<string>()
+    personalizadosNoForm.value = new Set()
     if (formId) {
       const [rs, rc] = await Promise.all([
         odataRequest<unknown>('GET', `SecoesFormulario${montarQuery({ $filter: `FormularioId eq ${formId}`, $orderby: 'Ordem asc', $top: 100 })}`),
         odataRequest<unknown>('GET', `CamposFormulario${montarQuery({ $filter: `FormularioId eq ${formId}`, $orderby: 'Ordem asc', $top: 100 })}`),
       ])
       const sec = lista<SecaoForm>(rs)
-      // Só campos que existem no registro como valor simples (o formulário padrão pode citar campos de outras origens).
-      const cps = lista<CampoForm>(rc).filter((c) => {
+      const todosDoForm = lista<CampoForm>(rc)
+      for (const c of todosDoForm) {
+        if (c.CampoId) personalizadosNoForm.value.add(c.CampoId)
+        else if (!c.Visivel && c.NomeCampoFixo) ocultosNoForm.add(c.NomeCampoFixo)
+      }
+      // Só campos que existem no registro como valor simples (o formulário pode citar campos de outras origens),
+      // e os personalizados (o valor vem de api/valores-campo).
+      const cps = todosDoForm.filter((c) => {
+        if (c.CampoId) return c.Visivel
         const n = c.NomeCampoFixo
         if (!c.Visivel || !n || !(n in props.registro) || BLOQUEADOS.has(n)) return false
         const v = props.registro[n]
@@ -108,9 +129,11 @@ async function carregarLayout() {
         const doGrupo = cps.filter((c) => (c.SecaoFormularioId ?? null) === g.id).sort((a, b) => a.Ordem - b.Ordem)
         if (!doGrupo.length) continue
         const dicas: Record<string, string> = {}
-        const campos = doGrupo.map((c) => {
+        const campos = doGrupo.map((c): CampoDef => {
+          if (c.CampoId)
+            return { nome: `c:${c.CampoId}`, rotulo: c.Rotulo ?? '', tipo: 'texto', campoId: c.CampoId, largura: c.LarguraColunas, somenteLeitura: c.SomenteLeitura, obrigatorio: c.Obrigatorio }
           if (c.Dica) dicas[c.NomeCampoFixo!] = c.Dica
-          return defDoNome(c.NomeCampoFixo!, c.Rotulo, c.SomenteLeitura, c.Obrigatorio)
+          return { ...defDoNome(c.NomeCampoFixo!, c.Rotulo, c.SomenteLeitura, c.Obrigatorio), largura: c.LarguraColunas }
         })
         montado.push({ id: g.id, nome: g.nome, colunas: g.colunas, campos, dicas })
         if (g.inicia && g.id !== null) colapsadas.value.add(g.id)
@@ -121,7 +144,7 @@ async function carregarLayout() {
     } else {
       // Campos importantes da entidade que o formulário padrão não cobre (ex.: status, origem).
       const usados = new Set(montado.flatMap((s) => s.campos.map((c) => c.nome)))
-      const restantes = props.padrao.filter((c) => !usados.has(c.nome))
+      const restantes = props.padrao.filter((c) => !usados.has(c.nome) && !ocultosNoForm.has(c.nome))
       if (restantes.length) montado.push({ id: null, nome: 'Outros dados', colunas: 2, campos: restantes, dicas: {} })
     }
     secoes.value = montado
@@ -133,8 +156,9 @@ async function carregarLayout() {
   }
 }
 
+/** Campos do sistema (os personalizados posicionados pelo formulário são tratados à parte). */
 function todosCampos(): CampoDef[] {
-  return secoes.value.flatMap((s) => s.campos)
+  return secoes.value.flatMap((s) => s.campos).filter((c) => !c.campoId)
 }
 
 // ---- campos personalizados (valores em api/valores-campo; calculados por fórmula ficam só leitura)
@@ -177,7 +201,11 @@ const bloqNativo = (c: CampoDef) => !!c.somenteLeitura || estados.value[chaveNat
 const ocultoPers = (c: Personalizado) => estados.value[c.Chave]?.oculto === true
 const obrigPers = (c: Personalizado) => { const e = estados.value[c.Chave]; return e ? e.obrigatorio : !ocultoPers(c) && c.Obrigatorio }
 const bloqPers = (c: Personalizado) => c.SomenteLeitura || calculado(c) || estados.value[c.Chave]?.bloqueado === true
-const personalizadosVisiveis = computed(() => personalizados.value.filter((c) => !ocultoPers(c)))
+const personalizadosVisiveis = computed(() => personalizados.value.filter((c) => !ocultoPers(c) && !personalizadosNoForm.value.has(c.Id)))
+const persPorId = (id: number | undefined) => personalizados.value.find((p) => p.Id === id)
+/** Posicionado pelo formulário: obrigatório pelo campo/estado ou pelo próprio formulário (se o usuário pode editar). */
+const obrigNoForm = (p: Personalizado, c: CampoDef) => obrigPers(p) || (!!c.obrigatorio && !bloqPers(p) && !ocultoPers(p))
+const estiloLargura = (c: CampoDef, colunas: number) => (c.largura && c.largura > 1 ? { gridColumn: `span ${Math.min(c.largura, colunas)}` } : undefined)
 
 async function carregarPersonalizados() {
   const q = montarQuery({
@@ -303,6 +331,15 @@ async function salvar() {
       return
     }
   }
+  for (const c of secoes.value.flatMap((s) => s.campos).filter((x) => x.campoId)) {
+    const p = persPorId(c.campoId)
+    if (!p || ocultoPers(p) || bloqPers(p) || !obrigNoForm(p, c)) continue
+    const v = edicaoPersonalizados.value[String(p.Id)]
+    if (v === '' || v === null || v === undefined || (Array.isArray(v) && !v.length)) {
+      toast.error(`Preencha o campo \"${c.rotulo || p.Nome}\".`)
+      return
+    }
+  }
   const payload = alterados.value
   const extras = personalizadosAlterados.value
   if (!Object.keys(payload).length && !Object.keys(extras).length) { editando.value = false; return }
@@ -327,6 +364,7 @@ watch(editando, (e) => { if (!e) { versaoEstado++; void carregarEstados() } })
 watch(() => props.registro, () => {
   if (!editando.value && secoes.value.length) { reiniciarValores(); void carregarValoresPersonalizados(); void carregarEstados() }
 })
+watch(() => props.formularioId, () => { if (!editando.value) void carregarLayout() })
 onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void carregarEstados() })
 </script>
 
@@ -355,7 +393,27 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
       </button>
       <h4 v-else-if="secoes.length > 1 || i === 0" class="dd-secao-titulo">{{ s.nome }}</h4>
       <div v-if="s.id === null || !colapsadas.has(s.id)" class="dd-grade" :style="{ gridTemplateColumns: `repeat(${s.colunas}, minmax(0, 1fr))` }">
-        <div v-for="c in s.campos.filter((x) => !ocultoNativo(x))" :key="c.nome" class="dd-campo" :class="{ largo: c.tipo === 'area' }">
+        <template v-for="c in s.campos.filter((x) => !ocultoNativo(x))" :key="c.nome">
+        <div v-if="c.campoId" v-show="persPorId(c.campoId) && !ocultoPers(persPorId(c.campoId)!)" class="dd-campo" :style="estiloLargura(c, s.colunas)">
+          <template v-if="persPorId(c.campoId)">
+            <template v-if="editando && !bloqPers(persPorId(c.campoId)!)">
+              <CampoDoFormulario
+                :campo="{ Id: c.campoId, NomeCampoFixo: null, CampoId: c.campoId, Rotulo: c.rotulo || persPorId(c.campoId)!.Nome, Placeholder: null, Dica: persPorId(c.campoId)!.Descricao ?? null, Obrigatorio: obrigNoForm(persPorId(c.campoId)!, c), SomenteLeitura: false }"
+                :def="persPorId(c.campoId)" :model-value="entradaPersonalizado(persPorId(c.campoId)!)"
+                @update:model-value="edicaoPersonalizados[String(c.campoId)] = $event as ValorSimples"
+              />
+            </template>
+            <template v-else>
+              <label>
+                {{ c.rotulo || persPorId(c.campoId)!.Nome }}
+                <span v-if="calculado(persPorId(c.campoId)!)" class="dd-calc" title="Calculado automaticamente pela fórmula do campo"><i class="mdi mdi-function-variant" aria-hidden="true"></i> calculado</span>
+                <i v-else-if="editando && bloqPers(persPorId(c.campoId)!)" class="mdi mdi-lock-outline dd-cadeado" title="Bloqueado para edição" aria-label="bloqueado"></i>
+              </label>
+              <div class="dd-valor">{{ exibirPersonalizado(persPorId(c.campoId)!) }}</div>
+            </template>
+          </template>
+        </div>
+        <div v-else class="dd-campo" :class="{ largo: c.tipo === 'area' }" :style="estiloLargura(c, s.colunas)">
           <label :for="`dd-${c.nome}`" :class="{ obrig: obrigNativo(c) && editando }">{{ c.rotulo }}<i v-if="editando && bloqNativo(c) && !c.somenteLeitura" class="mdi mdi-lock-outline dd-cadeado" title="Bloqueado por uma regra do campo" aria-label="bloqueado"></i></label>
           <template v-if="editando && !bloqNativo(c)">
             <textarea v-if="c.tipo === 'area'" :id="`dd-${c.nome}`" v-model="valores[c.nome]" rows="3"></textarea>
@@ -372,6 +430,7 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
           </template>
           <div v-else :id="`dd-${c.nome}`" class="dd-valor">{{ exibir(c) }}</div>
         </div>
+        </template>
       </div>
     </section>
 

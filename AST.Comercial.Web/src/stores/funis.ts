@@ -15,6 +15,10 @@ export interface FunilItem {
   nome: string
   ordem: number
   etapas: EtapaItem[]
+  /** Formulário da aba Dados dos negócios (nulo = padrão de Negócio). */
+  formularioId: number | null
+  /** Formulário rápido do "Novo negócio" (nulo = nenhum). */
+  formularioRapidoId: number | null
 }
 
 export interface UsuarioItem {
@@ -78,6 +82,8 @@ export const useFunisStore = defineStore('funis', () => {
           nome: String(lerCampo(f, 'Nome') ?? ''),
           ordem: Number(lerCampo(f, 'Ordem') ?? 0),
           etapas: etapas.filter((e) => e.funilId === id),
+          formularioId: (lerCampo<number | null>(f, 'FormularioId') ?? null),
+          formularioRapidoId: (lerCampo<number | null>(f, 'FormularioRapidoId') ?? null),
         }
       })
       .sort((a, b) => a.ordem - b.ordem || a.id - b.id)

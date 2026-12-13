@@ -17,6 +17,7 @@ public class FormularioServico(AppDbContext db) : IFormularioServico
     {
         var entidade = new Formulario { EmpresaId = db.EmpresaIdAtual };
         delta.Patch(entidade);
+        await NormalizarAsync(entidade, 0, ct);
         db.Formularios.Add(entidade);
         await db.SaveChangesAsync(ct);
         return entidade;
@@ -26,15 +27,40 @@ public class FormularioServico(AppDbContext db) : IFormularioServico
     {
         var entidade = await db.Formularios.FirstOrDefaultAsync(f => f.Id == id, ct);
         if (entidade is null) return null;
+        var alvoAntes = entidade.EntidadeAlvo;
         delta.Patch(entidade);
+        if (entidade.EntidadeAlvo != alvoAntes)
+        {
+            if (await EmUsoEmFunilAsync(id, ct) is { } funil)
+                throw new RegraNegocioException($"Este formulário está em uso no funil \"{funil}\" e precisa continuar sendo de negócio.");
+        }
+        await NormalizarAsync(entidade, id, ct);
         await db.SaveChangesAsync(ct);
         return entidade;
     }
+
+    /// <summary>Nome obrigatório; só um formulário padrão ("usado nas telas") por entidade: marcar um desmarca os outros.</summary>
+    private async Task NormalizarAsync(Formulario f, long id, CancellationToken ct)
+    {
+        f.Nome = (f.Nome ?? "").Trim();
+        if (f.Nome.Length == 0) throw new RegraNegocioException("Informe o nome do formulário.");
+        if (f.Nome.Length > 200) throw new RegraNegocioException("O nome do formulário pode ter até 200 caracteres.");
+        if (await db.Formularios.AnyAsync(x => x.Id != id && x.EntidadeAlvo == f.EntidadeAlvo && x.Nome == f.Nome, ct))
+            throw new ConflitoNegocioException("Já existe um formulário com este nome para esta entidade.");
+        if (!f.Padrao) return;
+        foreach (var outro in await db.Formularios.Where(x => x.Id != id && x.EntidadeAlvo == f.EntidadeAlvo && x.Padrao).ToListAsync(ct))
+            outro.Padrao = false;
+    }
+
+    private Task<string?> EmUsoEmFunilAsync(long formularioId, CancellationToken ct)
+        => db.Funis.Where(f => f.FormularioId == formularioId || f.FormularioRapidoId == formularioId).Select(f => f.Nome).FirstOrDefaultAsync(ct);
 
     public async Task<bool> RemoverAsync(long id, CancellationToken ct = default)
     {
         var entidade = await db.Formularios.FirstOrDefaultAsync(f => f.Id == id, ct);
         if (entidade is null) return false;
+        if (await EmUsoEmFunilAsync(id, ct) is { } funil)
+            throw new RegraNegocioException($"Este formulário está em uso no funil \"{funil}\". Troque o formulário do funil antes de excluir.");
         entidade.Ativo = false;
         await db.SaveChangesAsync(ct);
         return true;

@@ -12,6 +12,8 @@ export interface FunilReg {
   ganharUltima: boolean
   usuarios: number[]; equipes: number[]; perfis: number[]
   remanejamento: 'Todos' | 'Nenhum' | 'Lista'; funisDestino: number[]
+  /** Formulário da aba Dados dos negócios e formulário rápido do "Novo negócio" (vazio = padrão / nenhum). */
+  formularioId: number | null; formularioRapidoId: number | null
 }
 
 /** todosFunis: os demais funis, para a escolha dos destinos do remanejamento. */
@@ -35,6 +37,9 @@ const equipes = ref<number[]>([])
 const perfis = ref<number[]>([])
 const remanejamento = ref<FunilReg['remanejamento']>('Todos')
 const funisDestino = ref<number[]>([])
+const formularioId = ref<number | null>(null)
+const formularioRapidoId = ref<number | null>(null)
+const formulariosNegocio = ref<{ id: number; nome: string; padrao: boolean }[]>([])
 
 // Opções das listas de acesso (carregadas ao abrir o editor).
 const opcoesUsuarios = ref<ItemMarcavel[]>([])
@@ -55,6 +60,14 @@ async function carregarOpcoesAcesso() {
   if (e.status === 'fulfilled') opcoesEquipes.value = lista<Registro>(e.value).map((x) => ({ id: Number(campo(x, 'Id')), nome: String(campo(x, 'Nome') ?? '') }))
   if (p.status === 'fulfilled') opcoesPerfis.value = p.value.map((x) => ({ id: x.id, nome: x.nome }))
 }
+
+async function carregarFormularios() {
+  try {
+    const r = await odataRequest<unknown>('GET', `Formularios${montarQuery({ $filter: "EntidadeAlvo eq 'Negocio'", $select: 'Id,Nome,Padrao', $orderby: 'Nome asc', $top: 100 })}`)
+    formulariosNegocio.value = lista<Registro>(r).map((x) => ({ id: Number(campo(x, 'Id')), nome: String(campo(x, 'Nome') ?? ''), padrao: campo(x, 'Padrao') === true }))
+  } catch { formulariosNegocio.value = [] }
+}
+const nomePadrao = computed(() => formulariosNegocio.value.find((f) => f.padrao)?.nome)
 const salvandoFunil = ref(false)
 
 const etapas = ref<Etapa[]>([])
@@ -71,7 +84,8 @@ const sujo = computed(() =>
   || exigirDadosCliente.value !== props.funil.exigirDadosCliente || exigirMotivoPerda.value !== props.funil.exigirMotivoPerda
   || ganharUltima.value !== props.funil.ganharUltima || remanejamento.value !== props.funil.remanejamento
   || !mesmaLista(usuarios.value, props.funil.usuarios) || !mesmaLista(equipes.value, props.funil.equipes)
-  || !mesmaLista(perfis.value, props.funil.perfis) || !mesmaLista(funisDestino.value, props.funil.funisDestino))
+  || !mesmaLista(perfis.value, props.funil.perfis) || !mesmaLista(funisDestino.value, props.funil.funisDestino)
+  || formularioId.value !== props.funil.formularioId || formularioRapidoId.value !== props.funil.formularioRapidoId)
 
 function preencher() {
   nome.value = props.funil.nome
@@ -88,6 +102,8 @@ function preencher() {
   perfis.value = [...props.funil.perfis]
   remanejamento.value = props.funil.remanejamento
   funisDestino.value = [...props.funil.funisDestino]
+  formularioId.value = props.funil.formularioId
+  formularioRapidoId.value = props.funil.formularioRapidoId
 }
 
 async function carregarEtapas() {
@@ -118,6 +134,7 @@ async function salvarFunil() {
       ExigirMotivoAoPerder: exigirMotivoPerda.value, GanharSomenteUltimaEtapa: ganharUltima.value,
       UsuariosPermitidos: usuarios.value, EquipesPermitidas: equipes.value, PerfisPermitidos: perfis.value,
       Remanejamento: remanejamento.value, FunisDestino: remanejamento.value === 'Lista' ? funisDestino.value : [],
+      FormularioId: formularioId.value, FormularioRapidoId: formularioRapidoId.value,
     })
     toast.success('Funil salvo.')
     emit('alterado')
@@ -216,8 +233,8 @@ watch(() => props.funil.id, () => { expandida.value = null; preencher(); carrega
 watch(() => [props.funil.nome, props.funil.descricao, props.funil.proibirRetorno, props.funil.exigirTodas,
   props.funil.exigirContato, props.funil.exigirItens, props.funil.exigirDadosCliente, props.funil.exigirMotivoPerda,
   props.funil.ganharUltima, props.funil.remanejamento, props.funil.usuarios.join(), props.funil.equipes.join(), props.funil.perfis.join(),
-  props.funil.funisDestino.join()], preencher)
-onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso() })
+  props.funil.funisDestino.join(), props.funil.formularioId, props.funil.formularioRapidoId], preencher)
+onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso(); void carregarFormularios() })
 </script>
 
 <template>
@@ -292,6 +309,25 @@ onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso() })
         <ListaMarcavel v-if="remanejamento === 'Lista'" v-model="funisDestino" rotulo="Funis de destino" :itens="outrosFunis" vazio="Não há outros funis." />
         <p class="fe-ajuda">Quem pode remanejar é definido no perfil (Configurações › Perfis de usuário).</p>
       </fieldset>
+      <fieldset class="fe-regras">
+        <legend>Formulários deste funil</legend>
+        <label class="fe-form">
+          <span>Formulário do negócio</span>
+          <select v-model="formularioId">
+            <option :value="null">Padrão de negócios{{ nomePadrao ? ` (${nomePadrao})` : '' }}</option>
+            <option v-for="f in formulariosNegocio" :key="f.id" :value="f.id">{{ f.nome }}</option>
+          </select>
+          <small>Campos e seções da aba Dados dos negócios deste funil.</small>
+        </label>
+        <label class="fe-form">
+          <span>Formulário rápido (novo negócio)</span>
+          <select v-model="formularioRapidoId">
+            <option :value="null">Nenhum: só título, cliente, valor e etapa</option>
+            <option v-for="f in formulariosNegocio" :key="f.id" :value="f.id">{{ f.nome }}</option>
+          </select>
+          <small>Campos a mais pedidos ao criar um negócio neste funil. Os formulários ficam em Configurações › Campos e formulários.</small>
+        </label>
+      </fieldset>
       <div class="fe-rodape">
         <button type="button" class="fe-btn fe-primario" :disabled="!sujo || salvandoFunil" @click="salvarFunil">
           <i class="mdi" :class="salvandoFunil ? 'mdi-loading mdi-spin' : 'mdi-content-save-outline'" aria-hidden="true"></i> Salvar
@@ -336,6 +372,9 @@ onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso() })
 <style scoped>
 .fe-acesso { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
 .fe-opcoes { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.fe-form { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 10px; font-size: 12px; color: var(--text-secondary); }
+.fe-form select { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-primary); color: var(--text-primary); font-size: 13px; max-width: 420px; }
+.fe-form small { color: var(--text-muted); font-size: 11px; }
 .fe-ajuda { margin: 2px 0 8px; font-size: 12px; color: var(--text-secondary); }
 .fe { display: flex; flex-direction: column; gap: 16px; }
 .fe-card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }

@@ -31,7 +31,7 @@ Fonte: `templates-ptbr/app/Submodules/Pipeline/pipelinesWrapper/pipelinePage/pip
 | 1.8 | Para quais funis o negócio pode ser remanejado (todos, nenhum, lista) | ✅ (tela "Mover para outro funil" no negócio + permissão de perfil "Remanejar para outro funil") | P1 | P |
 | 1.9 | **Motivos de perda por funil** (`LossReasons` do funil) | ✅ ("Vale para os funis"; sem funil marcado vale para todos) | P1 | P |
 | 1.10 | **Status do negócio por funil** (andamento: atualizado por registro de interação, campo ou botão) | 🟡 (`StatusNegocio` global; `StatusNegocioConfig` por funil existe e não é usado) | P2 | M |
-| 1.11 | **Formulário de novo negócio e formulário mini por funil** (`FormId`, `QuickFormId`) | ❌ | P1 | M |
+| 1.11 | **Formulário de novo negócio e formulário mini por funil** (`FormId`, `QuickFormId`) | ✅ (formulário do negócio na aba Dados e formulário rápido no "Novo negócio", escolhidos no editor do funil) | P1 | M |
 | 1.12 | Pode gerar propostas, vendas e documentos neste funil (`MayCreateQuotes/Orders/Documents`) | ❌ | P2 | P |
 | 1.13 | Limitar modelos de proposta, venda e documento por funil, com modelo padrão | ❌ | P2 | M |
 | 1.14 | Visualizações disponíveis no funil: tabela e/ou kanban (`EnableTableViewMode`, `EnableFunnelViewMode`) | ❌ | P3 | P |
@@ -60,7 +60,7 @@ Fonte: `templates-ptbr/app/Modules/FormConfig/FieldConfig/fieldConfig.directive.
 | 2.4 | **Fórmulas executadas**: preenchimento, obrigatoriedade, edição (bloqueio) e visualização por fórmula | ✅ (JavaScript isolado no servidor; cálculo gravado ao salvar; condicionais na aba Dados e na gravação dos personalizados) | P1 | G |
 | 2.5 | **Regras de campo** (`RegraCampo`: mostrar, esconder, obrigar, bloquear, definir valor) executadas | 🟡 (gravadas, nunca avaliadas) | P1 | M |
 | 2.6 | **Permissão por campo**: quem é afetado pela obrigatoriedade, quem pode editar, quem pode ver (usuários, equipes, perfis) | ✅ (visível para, editável por e obrigatório para; o servidor aplica nos personalizados; nos do sistema, editar e obrigatório) | P1 | M |
-| 2.7 | **Formulários renderizados nas telas** (seções, ordem, largura) para cliente, contato, negócio, produto | 🟡 (o editor existe; confirmar que as telas usam) | P1 | M |
+| 2.7 | **Formulários renderizados nas telas** (seções, ordem, largura) para cliente, contato, negócio, produto | 🟡 (aba Dados de cliente e negócio e "Novo cliente" seguem o formulário: seções, ordem, rótulos, largura, campos personalizados e ocultos; faltam os cadastros de contato, produto, atividade e proposta, que ainda têm campos fixos) | P1 | M |
 | 2.8 | Seção de formulário com permissão de visualização | ❌ | P2 | P |
 | 2.9 | **MultiLista** preenchível | ✅ (tipo "Lista de múltipla escolha"; listas marcadas como múltiplas foram convertidas; fórmulas recebem a lista de nomes) | P1 | P |
 | 2.10 | Campo múltiplo (vários valores no mesmo campo) | 🟡 (`PermiteMultiplosValores` não aplicado) | P2 | M |

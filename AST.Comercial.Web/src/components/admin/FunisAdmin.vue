@@ -16,7 +16,7 @@ const campoNovo = ref<HTMLInputElement | null>(null)
 
 const selecionado = computed(() => funis.value.find((f) => f.id === selecionadoId.value) ?? null)
 
-const SELECT_FUNIL = 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas,ExigirContatoAoGanhar,ExigirItensAoGanhar,ExigirDadosClienteAoGanhar,ExigirMotivoAoPerder,GanharSomenteUltimaEtapa,UsuariosPermitidos,EquipesPermitidas,PerfisPermitidos,Remanejamento,FunisDestino'
+const SELECT_FUNIL = 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas,ExigirContatoAoGanhar,ExigirItensAoGanhar,ExigirDadosClienteAoGanhar,ExigirMotivoAoPerder,GanharSomenteUltimaEtapa,UsuariosPermitidos,EquipesPermitidas,PerfisPermitidos,Remanejamento,FunisDestino,FormularioId,FormularioRapidoId'
 
 const ids = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number) : [])
 
@@ -37,6 +37,8 @@ function paraFunil(r: Registro): FunilReg {
     perfis: ids(campo(r, 'PerfisPermitidos')),
     remanejamento: (['Todos', 'Nenhum', 'Lista'] as const).find((m) => m === campo(r, 'Remanejamento')) ?? 'Todos',
     funisDestino: ids(campo(r, 'FunisDestino')),
+    formularioId: campo<number | null>(r, 'FormularioId') ?? null,
+    formularioRapidoId: campo<number | null>(r, 'FormularioRapidoId') ?? null,
   }
 }
 

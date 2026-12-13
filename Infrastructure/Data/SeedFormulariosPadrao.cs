@@ -30,10 +30,36 @@ public static class SeedFormulariosPadrao
             .IgnoreQueryFilters()
             .AnyAsync(s => s.Formulario.EmpresaId == empresaId && s.Nome == "Localização");
 
-        if (temLocalizacao) return;
-
         // Migrar: criar seção Localização e mover campos de endereço
-        await CriarSecoesParaFormulariosExistentesAsync(db, empresaId);
+        if (!temLocalizacao) await CriarSecoesParaFormulariosExistentesAsync(db, empresaId);
+
+        // Formulários de negócio (vieram depois): só se a empresa nunca teve nenhum, nem excluído (o nome é único).
+        if (!await db.Formularios.IgnoreQueryFilters().AnyAsync(f => f.EmpresaId == empresaId && f.EntidadeAlvo == EntidadeAlvo.Negocio))
+        {
+            db.Formularios.AddRange(FormulariosDeNegocio(empresaId, 100));
+            await db.SaveChangesAsync();
+        }
+    }
+
+    /// <summary>
+    /// "Negócios" (padrão: aba Dados do negócio) e "Negócios (mini)" (para o formulário rápido de um funil).
+    /// Título, cliente, contato, valor, moeda e etapa são fixos no "Novo negócio"; o mini acrescenta o resto.
+    /// </summary>
+    internal static IEnumerable<Formulario> FormulariosDeNegocio(long empresaId, int ordem)
+    {
+        yield return CriarFormulario(empresaId, EntidadeAlvo.Negocio, "Negócios", ordem, true,
+            [],
+            camposSoltos: [
+                ("Título", "Titulo", true), ("Valor", "Valor", false), ("Moeda", "MoedaId", false),
+                ("Contato principal", "PessoaContatoId", false), ("Previsão de fechamento", "PrevisaoFechamento", false),
+                ("Fechado em", "FechadoEm", false),
+            ]);
+        yield return CriarFormulario(empresaId, EntidadeAlvo.Negocio, "Negócios (mini)", ordem + 1, false,
+            [],
+            camposSoltos: [
+                ("Título", "Titulo", true), ("Cliente", "ClienteId", true), ("Valor", "Valor", false),
+                ("Previsão de fechamento", "PrevisaoFechamento", false),
+            ]);
     }
 
     private static async Task CriarSecoesParaFormulariosExistentesAsync(AppDbContext db, long empresaId)
@@ -226,6 +252,10 @@ public static class SeedFormulariosPadrao
         lista.Add(CriarFormulario(empresaId, EntidadeAlvo.Equipe, "Equipes", ordem++, true,
             [],
             camposSoltos: [("Nome", "Nome", true), ("Descrição", "Descricao", false)]));
+
+        // === NEGÓCIO ===
+        lista.AddRange(FormulariosDeNegocio(empresaId, ordem));
+        ordem += 2;
 
         // === REGISTRO DE INTERAÇÃO (Atividade) ===
         lista.Add(CriarFormulario(empresaId, EntidadeAlvo.Atividade, "Registro de interação", ordem++, true,

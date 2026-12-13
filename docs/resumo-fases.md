@@ -18,7 +18,7 @@ Atualizado a cada bloco entregue. Commits só locais, na branch `feature/regras-
 | 3 | Funil: quem vê, ganhar só na última etapa, remanejamento, motivos de perda por funil | 1.5, 1.6, 1.8, 1.9 | ✅ | `c328068` |
 | 4 | Tipos de atividade configuráveis | 7.2 | ✅ | `e20e0e8` |
 | 5 | Campos: obrigatório aplicado, MultiLista, referência a entidade, permissão por campo | 2.3, 2.9, 2.12, 2.6 | ✅ | `d5caa80`, `90fb383` |
-| 6 | Formulários renderizados nas telas e formulário por funil | 2.7, 1.11 | ⏳ | |
+| 6 | Formulários renderizados nas telas e formulário por funil | 2.7, 1.11 | 🟡 formulário por funil pronto; aba Dados de cliente e negócio seguem o formulário; faltam os cadastros de contato, produto, atividade e proposta | `COMMIT6` |
 | 7 | Fórmulas e regras de campo executadas, checklist com campos | 2.4, 2.5, 1.19 | 🟡 fórmulas e condicionais prontas; falta `RegraCampo` e checklist com campos | `da2a478`, `1d55539`, `2f9421f` |
 | 8 | Listas de preço no admin, visões compartilhadas, bug da meta | 8.2, 10.2, 9.4 | 🟡 bug da meta corrigido; faltam os outros dois | `d794b94` |
 | 9 | Regras de negócio e aprovação para negócio e venda | 4.2 | ⏳ | |
@@ -59,6 +59,12 @@ obrigatório. O obrigatório vale também para campos que a tela não enviou e, 
 valor (registro antigo sem o valor continua editável). O formulário de cadastro confere antes de gravar.
 A rota crua `odata/Campos@Valores`, que gravava sem nenhuma validação, ficou só para o administrador.
 
+**6. Formulários nas telas e por funil.** Cada funil escolhe o formulário da aba Dados dos seus negócios e um
+formulário rápido, cujos campos aparecem no "Novo negócio" além de título, cliente, valor e etapa (com obrigatório do
+formulário e do servidor). A aba Dados segue o formulário: campos personalizados na seção e com o rótulo definidos,
+campo oculto no formulário some, largura em colunas. Toda empresa tem "Negócios" (padrão) e "Negócios (mini)". O servidor
+garante um formulário padrão por entidade, nome único e não deixa excluir formulário em uso num funil.
+
 **7. Fórmulas e condicionais (parte).** Fórmulas JavaScript isoladas no servidor (Jint): valor calculado
 gravado ao salvar, e regras de ocultar, obrigar e bloquear avaliadas na aba Dados e na gravação.
 
@@ -72,11 +78,11 @@ Pedido para não lançar sem cobertura. Tudo roda localmente (CI no GitLab fica 
 
 | Camada | Ferramenta | Testes hoje | Commits |
 |---|---|---|---|
-| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 349 | `d808010`, `1aaaf73` |
+| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 354 | `d808010`, `1aaaf73` |
 | Unitários do front | Vitest | 76 | `b3e5a86` |
-| Ponta a ponta (telas) | Playwright, build de produção | 60 | `b3e5a86`, `554519a`, `a827421` |
+| Ponta a ponta (telas) | Playwright, build de produção | 62 | `b3e5a86`, `554519a`, `a827421` |
 
-Telas cobertas: login, negócios, funis, campos personalizados, clientes, atividades e tipos, propostas (com link público),
+Telas cobertas: login, negócios, funis e formulários por funil, campos personalizados, clientes, atividades e tipos, propostas (com link público),
 automações, produtos e listas de preço, relatórios, configurações e permissões.
 
 Correções que os testes revelaram: isolamento entre empresas nas chaves estrangeiras, índice de campo por

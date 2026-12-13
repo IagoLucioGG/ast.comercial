@@ -1883,6 +1883,12 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<long?>("FormularioId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("FormularioRapidoId")
+                        .HasColumnType("bigint");
+
                     b.PrimitiveCollection<List<long>>("FunisDestino")
                         .IsRequired()
                         .HasColumnType("bigint[]");

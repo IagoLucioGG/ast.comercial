@@ -41,6 +41,12 @@ public class Funil : EntidadeBase
     /// <summary>Funis de destino permitidos quando <see cref="Remanejamento"/> é Lista.</summary>
     public List<long> FunisDestino { get; set; } = [];
 
+    /// <summary>Formulário (de Negócio) da aba Dados dos negócios deste funil. Vazio = formulário padrão de Negócio.</summary>
+    public long? FormularioId { get; set; }
+
+    /// <summary>Formulário rápido: campos a mais no "Novo negócio" deste funil (além de título, cliente, valor e etapa).</summary>
+    public long? FormularioRapidoId { get; set; }
+
     /// <summary>Restringe quem vê o funil (alguma das listas preenchida)?</summary>
     public bool TemRestricaoDeAcesso() => UsuariosPermitidos.Count + EquipesPermitidas.Count + PerfisPermitidos.Count > 0;
 

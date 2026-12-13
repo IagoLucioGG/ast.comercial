@@ -190,6 +190,10 @@ public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador, 
         if (perfis.Count > 0 && await db.PerfisAcesso.CountAsync(p => perfis.Contains(p.Id), ct) != perfis.Count)
             throw new RegraNegocioException("Algum perfil informado em \"quem pode ver\" não existe.");
 
+        foreach (var (formId, rotulo) in new[] { (funil.FormularioId, "do negócio"), (funil.FormularioRapidoId, "rápido") })
+            if (formId is { } f && !await db.Formularios.AnyAsync(x => x.Id == f && x.EntidadeAlvo == EntidadeAlvo.Negocio, ct))
+                throw new RegraNegocioException($"O formulário {rotulo} escolhido não existe ou não é de negócio.");
+
         if (funil.Remanejamento != ModoRemanejamento.Lista) { funil.FunisDestino = []; return; }
         var destinos = funil.FunisDestino;
         if (destinos.Count == 0)

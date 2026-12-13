@@ -116,10 +116,16 @@ const camposPadrao = computed<CampoDef[]>(() => [
   { nome: 'FechadoEm', rotulo: 'Fechado em', tipo: 'data', somenteLeitura: true },
 ])
 
+/** Formulário da aba Dados definido no funil do negócio (nulo = formulário padrão de Negócio). */
+const formularioDoFunil = ref<number | null>(null)
+
 async function carregarAuxiliares() {
   const neg = negocio.value
   if (!neg) return
   const funilId = campo<number>(neg, 'FunilId')
+  odataRequest<Registro>('GET', `Funis(${funilId})?$select=Id,FormularioId`)
+    .then((f) => { formularioDoFunil.value = campo<number | null>(f, 'FormularioId') ?? null })
+    .catch(() => { formularioDoFunil.value = null })
   const [e, s, m, c] = await Promise.allSettled([
     odataRequest<unknown>('GET', `Negocios@Etapas${montarQuery({ $filter: `FunilId eq ${funilId}`, $orderby: 'Ordem asc' })}`),
     odataRequest<unknown>('GET', 'Negocios@Status'),
@@ -290,7 +296,7 @@ onMounted(iniciar)
 
         <section class="nd-aba" :aria-label="abas.find((a) => a.chave === abaAtiva)?.rotulo">
           <DetalheEstado v-if="abaAtiva === 'dados' && !auxPronto" carregando />
-          <DadosEntidade v-else-if="abaAtiva === 'dados'" entidade="Negocio" endpoint="Negocios" :registro="negocio" :padrao="camposPadrao" :moedas="moedas" @salvo="recarregar" />
+          <DadosEntidade v-else-if="abaAtiva === 'dados'" entidade="Negocio" endpoint="Negocios" :registro="negocio" :padrao="camposPadrao" :formulario-id="formularioDoFunil" :moedas="moedas" @salvo="recarregar" />
           <template v-else-if="abaAtiva === 'contatos'">
             <ContatosEntidade v-if="clienteId" :cliente-id="clienteId" :principal-id="campo(negocio, 'PessoaContatoId')" :negocio-id="fechado ? null : id" @principal-alterado="recarregar" />
           </template>

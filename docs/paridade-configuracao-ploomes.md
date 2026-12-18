@@ -39,7 +39,7 @@ Fonte: `templates-ptbr/app/Submodules/Pipeline/pipelinesWrapper/pipelinePage/pip
 | 1.16 | Destacar negócios com última atualização não lida | ❌ | P3 | M |
 | 1.17 | Automações por etapa (atalho "Configurar automações" na etapa) | 🟡 (gatilho "Etapa mudou" existe; falta filtro e atalho por etapa) | P2 | P |
 | 1.18 | Executar automações do funil com o usuário de automação | ❌ | P3 | P |
-| 1.19 | **Checklist que exige campos preenchidos para avançar** (itens ligados a campos) | 🟡 (nossos itens são só texto) | P1 | M |
+| 1.19 | **Checklist que exige campos preenchidos para avançar** (itens ligados a campos) | ✅ (item pode ser ligado a um campo do negócio, do sistema ou personalizado: conclui sozinho quando o campo é preenchido e segura avançar e ganhar) | P1 | M |
 | 1.20 | Nova venda ao ganhar / criar venda automaticamente ao ganhar | ❌ (Pedidos pausado; hoje a venda vai ao ERP) | P3 | M |
 | 1.21 | Nomenclatura do funil: nome da unidade no singular, plural e gênero ("Oportunidade", "Projeto"...) | ❌ | P3 | M |
 | 1.22 | Ícone e cor do funil | ❌ | P3 | P |
@@ -58,7 +58,7 @@ Fonte: `templates-ptbr/app/Modules/FormConfig/FieldConfig/fieldConfig.directive.
 | 2.2 | Opções de lista; mínimo/máximo; tamanho | ✅ (opções editáveis no cadastro do campo, com ordem) | | |
 | 2.3 | **Campo obrigatório aplicado ao salvar** | ✅ (personalizados: o servidor exige também os que a tela não enviou; do sistema: exigido ao criar e ao apagar o valor; formulário de cadastro confere antes de gravar; integração fica fora) | P1 | M |
 | 2.4 | **Fórmulas executadas**: preenchimento, obrigatoriedade, edição (bloqueio) e visualização por fórmula | ✅ (JavaScript isolado no servidor; cálculo gravado ao salvar; condicionais na aba Dados e na gravação dos personalizados) | P1 | G |
-| 2.5 | **Regras de campo** (`RegraCampo`: mostrar, esconder, obrigar, bloquear, definir valor) executadas | 🟡 (gravadas, nunca avaliadas) | P1 | M |
+| 2.5 | **Regras de campo** (`RegraCampo`: mostrar, esconder, obrigar, bloquear, definir valor) executadas | ✅ (mostrar, esconder, obrigar, opcional, bloquear e liberar pelo valor de outro campo ou por fórmula, avaliadas no estado do campo e ao gravar; tela no editor do campo. "Definir valor" fica com a fórmula de cálculo) | P1 | M |
 | 2.6 | **Permissão por campo**: quem é afetado pela obrigatoriedade, quem pode editar, quem pode ver (usuários, equipes, perfis) | ✅ (visível para, editável por e obrigatório para; o servidor aplica nos personalizados; nos do sistema, editar e obrigatório) | P1 | M |
 | 2.7 | **Formulários renderizados nas telas** (seções, ordem, largura) para cliente, contato, negócio, produto | ✅ (aba Dados de cliente e negócio e "Novo cliente" seguem o formulário: seções, ordem, rótulos, largura, campos personalizados e ocultos; cadastros de contato, produto, atividade e proposta mostram os campos do formulário além dos fixos, com obrigatório, ocultar e bloquear) | P1 | M |
 | 2.8 | Seção de formulário com permissão de visualização | ❌ | P2 | P |

@@ -19,7 +19,7 @@ Atualizado a cada bloco entregue. Commits só locais, na branch `feature/regras-
 | 4 | Tipos de atividade configuráveis | 7.2 | ✅ | `e20e0e8` |
 | 5 | Campos: obrigatório aplicado, MultiLista, referência a entidade, permissão por campo | 2.3, 2.9, 2.12, 2.6 | ✅ | `d5caa80`, `90fb383` |
 | 6 | Formulários renderizados nas telas e formulário por funil | 2.7, 1.11 | ✅ | `186d6f0`, `aa87c55` |
-| 7 | Fórmulas e regras de campo executadas, checklist com campos | 2.4, 2.5, 1.19 | 🟡 fórmulas e condicionais prontas; falta `RegraCampo` e checklist com campos | `da2a478`, `1d55539`, `2f9421f` |
+| 7 | Fórmulas e regras de campo executadas, checklist com campos | 2.4, 2.5, 1.19 | ✅ | `da2a478`, `1d55539`, `2f9421f`, `528753a` |
 | 8 | Listas de preço no admin, visões compartilhadas, bug da meta | 8.2, 10.2, 9.4 | 🟡 bug da meta corrigido; faltam os outros dois | `d794b94` |
 | 9 | Regras de negócio e aprovação para negócio e venda | 4.2 | ⏳ | |
 | 10 | Senha forte e MFA | 6.4, 6.5 | ⏳ | |
@@ -66,8 +66,10 @@ campo oculto no formulário some, largura em colunas. Toda empresa tem "Negócio
 garante um formulário padrão por entidade, nome único e não deixa excluir formulário em uso num funil.
 Cadastros de contato, produto, atividade e proposta mostram, além dos campos fixos da tela, os campos do formulário padrão (do sistema e personalizados), com obrigatório do formulário e do servidor, ocultar e bloquear. Toda empresa ganhou o formulário "Propostas" (título, validade, observações).
 
-**7. Fórmulas e condicionais (parte).** Fórmulas JavaScript isoladas no servidor (Jint): valor calculado
+**7. Fórmulas, regras de campo e checklist com campos.** Fórmulas JavaScript isoladas no servidor (Jint): valor calculado
 gravado ao salvar, e regras de ocultar, obrigar e bloquear avaliadas na aba Dados e na gravação.
+Regras de campo pelo valor de outro campo (ex.: "quando Segmento for igual a Indústria, esconder Detalhe do varejo"): mostrar, esconder, tornar obrigatório ou opcional, bloquear e liberar a edição. Ficam no editor do campo, entram no mesmo estado das fórmulas e valem na tela e no servidor; o obrigatório e o oculto já consideram os valores que estão sendo gravados. "Definir valor" não foi feito: a fórmula de cálculo cobre o caso.
+Checklist: cada item pode ser ligado a um campo do negócio. O item conclui sozinho quando o campo é preenchido, não se marca à mão, e conta para avançar de etapa, ganhar e o progresso no funil. Se o campo for excluído, o item volta a ser marcado à mão.
 
 **8. Meta (parte).** Negócio sem moeda passa a contar na moeda padrão (a meta marcava R$ 0 realizado).
 
@@ -79,11 +81,11 @@ Pedido para não lançar sem cobertura. Tudo roda localmente (CI no GitLab fica 
 
 | Camada | Ferramenta | Testes hoje | Commits |
 |---|---|---|---|
-| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 355 | `d808010`, `1aaaf73` |
+| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 362 | `d808010`, `1aaaf73` |
 | Unitários do front | Vitest | 76 | `b3e5a86` |
-| Ponta a ponta (telas) | Playwright, build de produção | 66 | `b3e5a86`, `554519a`, `a827421` |
+| Ponta a ponta (telas) | Playwright, build de produção | 68 | `b3e5a86`, `554519a`, `a827421` |
 
-Telas cobertas: login, negócios, funis e formulários por funil, campos personalizados, clientes, atividades e tipos, propostas (com link público), cadastros seguindo o formulário,
+Telas cobertas: login, negócios, funis e formulários por funil, campos personalizados, clientes, atividades e tipos, propostas (com link público), cadastros seguindo o formulário, regras de campo e checklist com campos,
 automações, produtos e listas de preço, relatórios, configurações e permissões.
 
 Correções que os testes revelaram: isolamento entre empresas nas chaves estrangeiras, índice de campo por

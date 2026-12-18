@@ -20,7 +20,7 @@ Atualizado a cada bloco entregue. Commits só locais, na branch `feature/regras-
 | 5 | Campos: obrigatório aplicado, MultiLista, referência a entidade, permissão por campo | 2.3, 2.9, 2.12, 2.6 | ✅ | `d5caa80`, `90fb383` |
 | 6 | Formulários renderizados nas telas e formulário por funil | 2.7, 1.11 | ✅ | `186d6f0`, `aa87c55` |
 | 7 | Fórmulas e regras de campo executadas, checklist com campos | 2.4, 2.5, 1.19 | ✅ | `da2a478`, `1d55539`, `2f9421f`, `528753a` |
-| 8 | Listas de preço no admin, visões compartilhadas, bug da meta | 8.2, 10.2, 9.4 | 🟡 bug da meta corrigido; faltam os outros dois | `d794b94` |
+| 8 | Listas de preço no admin, visões compartilhadas, bug da meta | 8.2, 10.2, 9.4 | ✅ | `d794b94`, `49b7324` |
 | 9 | Regras de negócio e aprovação para negócio e venda | 4.2 | ⏳ | |
 | 10 | Senha forte e MFA | 6.4, 6.5 | ⏳ | |
 | 11 | Auditoria das ações de automação | 5.2 | ⏳ | |
@@ -71,7 +71,9 @@ gravado ao salvar, e regras de ocultar, obrigar e bloquear avaliadas na aba Dado
 Regras de campo pelo valor de outro campo (ex.: "quando Segmento for igual a Indústria, esconder Detalhe do varejo"): mostrar, esconder, tornar obrigatório ou opcional, bloquear e liberar a edição. Ficam no editor do campo, entram no mesmo estado das fórmulas e valem na tela e no servidor; o obrigatório e o oculto já consideram os valores que estão sendo gravados. "Definir valor" não foi feito: a fórmula de cálculo cobre o caso.
 Checklist: cada item pode ser ligado a um campo do negócio. O item conclui sozinho quando o campo é preenchido, não se marca à mão, e conta para avançar de etapa, ganhar e o progresso no funil. Se o campo for excluído, o item volta a ser marcado à mão.
 
-**8. Meta (parte).** Negócio sem moeda passa a contar na moeda padrão (a meta marcava R$ 0 realizado).
+**8. Listas de preço, abas compartilhadas e meta.** Negócio sem moeda passa a contar na moeda padrão (a meta marcava R$ 0 realizado).
+Listas de preço ganharam entrada em Configurações (Propostas e vendas), além da aba em Produtos; a lista padrão vigente sugere o preço do produto no negócio. Ganharam testes de integração (padrão único, vigência, item repetido, cópia dos preços base, vendedor só consulta).
+Abas das grades: compartilhadas com usuários e equipes (sem ninguém escolhido, todos veem) e opção "só eu posso alterar ou excluir". O servidor aplica tudo: quem não está no compartilhamento não vê a aba, quem só vê não altera aba travada, e só o dono e o administrador mudam o compartilhamento. Antes isso era gravado e ignorado, e qualquer um editava qualquer aba.
 
 ---
 
@@ -81,11 +83,11 @@ Pedido para não lançar sem cobertura. Tudo roda localmente (CI no GitLab fica 
 
 | Camada | Ferramenta | Testes hoje | Commits |
 |---|---|---|---|
-| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 362 | `d808010`, `1aaaf73` |
+| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 370 | `d808010`, `1aaaf73` |
 | Unitários do front | Vitest | 76 | `b3e5a86` |
-| Ponta a ponta (telas) | Playwright, build de produção | 68 | `b3e5a86`, `554519a`, `a827421` |
+| Ponta a ponta (telas) | Playwright, build de produção | 71 | `b3e5a86`, `554519a`, `a827421` |
 
-Telas cobertas: login, negócios, funis e formulários por funil, campos personalizados, clientes, atividades e tipos, propostas (com link público), cadastros seguindo o formulário, regras de campo e checklist com campos,
+Telas cobertas: login, negócios, funis e formulários por funil, campos personalizados, clientes, atividades e tipos, propostas (com link público), cadastros seguindo o formulário, regras de campo e checklist com campos, abas compartilhadas, listas de preço em Configurações,
 automações, produtos e listas de preço, relatórios, configurações e permissões.
 
 Correções que os testes revelaram: isolamento entre empresas nas chaves estrangeiras, índice de campo por

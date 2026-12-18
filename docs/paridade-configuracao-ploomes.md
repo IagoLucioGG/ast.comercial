@@ -154,7 +154,7 @@ Fonte: `templates/app/Modules/Administration/General/systemSettings.component.ht
 | # | Item | Situação | Prio | Tam |
 |---|---|---|---|---|
 | 8.1 | Grupos e famílias de produto | ✅ | | |
-| 8.2 | **Listas de preço** (backend pronto, sem painel em Configurações) | 🟡 | P1 | P |
+| 8.2 | **Listas de preço** | ✅ (em Configurações > Propostas e vendas e na aba de Produtos; lista padrão vigente sugere o preço no negócio) | P1 | P |
 | 8.3 | Partes/kits de produto (com grupos "apenas um") | ❌ | P2 | G |
 | 8.4 | Campos de produto por grupo | ❌ | P2 | P |
 
@@ -173,7 +173,7 @@ Fonte: `templates/app/Modules/Administration/General/systemSettings.component.ht
 | # | Item | Situação | Prio | Tam |
 |---|---|---|---|---|
 | 10.1 | Abas (visões salvas) com filtro, colunas, ordenação, itens por página | ✅ | | |
-| 10.2 | **Compartilhar visão com usuários/equipes e travar edição de quem não é dono** | 🟡 (gravado, ignorado) | P1 | P |
+| 10.2 | **Compartilhar visão com usuários/equipes e travar edição de quem não é dono** | ✅ (abas compartilhadas com usuários e equipes, aplicadas no servidor; "só eu posso alterar" trava edição e exclusão para os demais) | P1 | P |
 | 10.3 | Campos exibidos no card do kanban configuráveis | ❌ `[?]` (não achei na Ploomes) | P3 | M |
 
 ## 11. Integrações e captação

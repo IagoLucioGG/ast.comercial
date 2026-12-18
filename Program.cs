@@ -102,6 +102,7 @@ builder.Services.AddScoped<IImportacaoServico, ImportacaoServico>();
 builder.Services.AddScoped<IRelatorioServico, RelatorioServico>();
 builder.Services.AddScoped<ILocalidadeServico, LocalidadeServico>();
 builder.Services.AddScoped<IModeloDocumentoServico, ModeloDocumentoServico>();
+builder.Services.AddScoped<AST.Comercial.Infrastructure.Automacoes.ContextoExecucaoAutomacao>();
 builder.Services.AddScoped<IFilaAutomacaoPublicador, AST.Comercial.Infrastructure.Automacoes.FilaAutomacaoPublicador>();
 builder.Services.AddScoped<IMotorAutomacao, AST.Comercial.Infrastructure.Automacoes.MotorAutomacao>();
 builder.Services.AddHostedService<AST.Comercial.Infrastructure.Automacoes.ProcessadorAutomacaoService>();

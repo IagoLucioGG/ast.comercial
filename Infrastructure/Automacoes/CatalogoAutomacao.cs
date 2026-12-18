@@ -77,18 +77,28 @@ public static partial class CatalogoAutomacao
     public static readonly DefAcao[] Acoes =
     [
         new(TipoAcao.EditarDados, "Editar dados", true, EntidadesEditaveis,
-            [new("alteracoes", "lista", true, "Lista de { campo, valor }. Campo escalar gravável da entidade.")]),
+            [new("alteracoes", "lista", true, "Lista de { campo, valor } (campo do sistema) ou { campoId, valor } (campo personalizado). No negócio, vale com as regras do funil.")]),
         new(TipoAcao.CriarTarefa, "Criar tarefa", true, null,
         [
             new("titulo", "texto", true, "Título da tarefa (até 200)."),
+            new("descricao", "texto", false, "Descrição da tarefa (até 2000)."),
             new("tipoAtividadeId", "numero", false, "Id do tipo de atividade (vazio = tipo padrão)."),
+            new("responsavelId", "numero", false, "Responsável pela tarefa (vazio = o responsável do registro)."),
             new("prazo", "numero", false, "Prazo em dias a partir da execução (0 a 3650; padrão 3).")
         ]),
         new(TipoAcao.AlterarStatus, "Alterar status", true, [EntidadeAlvo.Negocio],
-            [new("statusId", "numero", true, "Id do status do negócio.")]),
+            [new("statusId", "numero", true, "Status do negócio (ganho e perda passam pelas regras do funil).")]),
         new(TipoAcao.MoverEtapa, "Mover etapa", true, [EntidadeAlvo.Negocio],
-            [new("etapaId", "numero", true, "Id da etapa de destino (o funil acompanha a etapa).")]),
-        new(TipoAcao.ConcluirTarefa, "Concluir tarefa", true, [EntidadeAlvo.Atividade], []),
+            [new("etapaId", "numero", true, "Etapa de destino (vale com as regras do funil e o checklist).")]),
+        new(TipoAcao.ConcluirTarefa, "Concluir tarefa", true, [EntidadeAlvo.Atividade, EntidadeAlvo.Negocio, EntidadeAlvo.Cliente],
+            [new("tipoAtividadeId", "numero", false, "Negócio ou cliente: só as tarefas deste tipo (vazio = todas as abertas).")]),
+        new(TipoAcao.PerderNegocio, "Perder negócio", true, [EntidadeAlvo.Negocio],
+            [new("motivoPerdaId", "numero", false, "Motivo da perda (obrigatório se o funil exigir).")]),
+        new(TipoAcao.GanharNegocio, "Ganhar negócio", true, [EntidadeAlvo.Negocio], []),
+        new(TipoAcao.AdicionarColaborador, "Adicionar colaborador", true, [EntidadeAlvo.Negocio, EntidadeAlvo.Cliente],
+            [new("usuarioId", "numero", true, "Usuário que passa a colaborar no registro.")]),
+        new(TipoAcao.AlterarResponsavel, "Alterar responsável", true, [EntidadeAlvo.Negocio, EntidadeAlvo.Cliente, EntidadeAlvo.Atividade, EntidadeAlvo.Proposta],
+            [new("usuarioId", "numero", true, "Novo responsável pelo registro.")]),
         new(TipoAcao.AdicionarEtiqueta, "Adicionar etiqueta", true, null,
             [new("etiquetaId", "numero", true, "Id da etiqueta.")]),
         new(TipoAcao.RemoverEtiqueta, "Remover etiqueta", true, null,
@@ -106,7 +116,6 @@ public static partial class CatalogoAutomacao
         new(TipoAcao.NotificarUsuario, "Notificar usuário", false, null, []),
         new(TipoAcao.CriarContato, "Criar contato", false, null, []),
         new(TipoAcao.CriarProposta, "Criar proposta", false, null, []),
-        new(TipoAcao.AlterarResponsavel, "Alterar responsável", false, null, []),
         new(TipoAcao.CriarNegocio, "Criar negócio", false, null, []),
         new(TipoAcao.GerarDocumento, "Gerar documento", false, null, [])
     ];
@@ -137,6 +146,21 @@ public static partial class CatalogoAutomacao
         nameof(Proposta.Chave), nameof(Proposta.Compartilhada)
     };
 
+    /// <summary>
+    /// Protegidos só em algumas entidades: o status do negócio muda pelas ações Ganhar, Perder e Alterar status
+    /// (com as regras do funil), e a aprovação só pelo fluxo de aprovação.
+    /// </summary>
+    private static readonly Dictionary<Type, HashSet<string>> ProtegidosPorEntidade = new()
+    {
+        [typeof(Negocio)] = new(StringComparer.OrdinalIgnoreCase)
+            { nameof(Negocio.StatusId), nameof(Negocio.FechadoEm), nameof(Negocio.MotivoPerdaId), nameof(Negocio.StatusAprovacao) },
+        [typeof(Proposta)] = new(StringComparer.OrdinalIgnoreCase)
+            { nameof(Proposta.StatusAprovacao), nameof(Proposta.AprovadorId) },
+    };
+
+    private static bool Protegido(Type tipo, string campo)
+        => CamposProtegidos.Contains(campo) || (ProtegidosPorEntidade.TryGetValue(tipo, out var p) && p.Contains(campo));
+
     public static Type? TipoClr(EntidadeAlvo entidade) => TiposEntidade.GetValueOrDefault(entidade);
 
     public static IReadOnlyList<DefCampo> Campos(EntidadeAlvo entidade)
@@ -155,7 +179,7 @@ public static partial class CatalogoAutomacao
             else if (t == typeof(DateTime)) nomeTipo = "data";
             else if (t.IsEnum) { nomeTipo = "enum"; opcoes = Enum.GetNames(t); }
             if (nomeTipo is null) continue;
-            lista.Add(new DefCampo(p.Name, nomeTipo, opcoes, !CamposProtegidos.Contains(p.Name)));
+            lista.Add(new DefCampo(p.Name, nomeTipo, opcoes, !Protegido(tipo, p.Name)));
         }
         return lista;
     }
@@ -163,13 +187,13 @@ public static partial class CatalogoAutomacao
     /// <summary>Retorna a propriedade escalar gravável (ou null).</summary>
     public static PropertyInfo? PropriedadeEditavel(Type tipo, string campo)
     {
-        if (CamposProtegidos.Contains(campo)) return null;
+        if (Protegido(tipo, campo)) return null;
         var p = tipo.GetProperty(campo, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
         if (p is null || !p.CanWrite) return null;
         var t = Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType;
         var escalar = t == typeof(string) || t == typeof(bool) || t == typeof(int) || t == typeof(long)
             || t == typeof(decimal) || t == typeof(double) || t == typeof(DateTime) || t.IsEnum;
-        return escalar && !CamposProtegidos.Contains(p.Name) ? p : null;
+        return escalar && !Protegido(tipo, p.Name) ? p : null;
     }
 
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]{0,99}$")]
@@ -181,7 +205,8 @@ public static partial class CatalogoAutomacao
         var erros = new List<string>();
         if (config is null || config.Value.ValueKind != JsonValueKind.Object)
         {
-            if (tipo == TipoAcao.ConcluirTarefa && (config is null || config.Value.ValueKind == JsonValueKind.Null)) return erros;
+            if (tipo is TipoAcao.ConcluirTarefa or TipoAcao.GanharNegocio or TipoAcao.PerderNegocio
+                && (config is null || config.Value.ValueKind == JsonValueKind.Null)) return erros;
             erros.Add($"{prefixo}: configuração deve ser um objeto JSON.");
             return erros;
         }
@@ -197,12 +222,23 @@ public static partial class CatalogoAutomacao
                 var clr = TipoClr(entidade);
                 foreach (var a in alt.EnumerateArray())
                 {
+                    // Campo personalizado: { campoId, valor } (a existência e o cadastro são conferidos ao gravar a automação).
+                    if (a.ValueKind == JsonValueKind.Object && a.TryGetProperty("campoId", out var cid))
+                    {
+                        if (!(cid.ValueKind == JsonValueKind.Number && cid.TryGetInt64(out var idCampo) && idCampo > 0) || !a.TryGetProperty("valor", out var vp))
+                            erros.Add($"{prefixo}: alteração de campo personalizado precisa de 'campoId' (número) e 'valor'.");
+                        else if (vp.ValueKind == JsonValueKind.String && (vp.GetString()?.Length ?? 0) > 2000)
+                            erros.Add($"{prefixo}: o valor do campo {idCampo} excede 2000 caracteres.");
+                        continue;
+                    }
                     if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty("campo", out var campo) || campo.ValueKind != JsonValueKind.String
                         || !a.TryGetProperty("valor", out var valor))
                     { erros.Add($"{prefixo}: cada alteração precisa de 'campo' (texto) e 'valor'."); continue; }
                     var nome = campo.GetString() ?? "";
                     if (!RegexCampo().IsMatch(nome) || clr is null || PropriedadeEditavel(clr, nome) is null)
-                        erros.Add($"{prefixo}: o campo '{nome}' não existe ou não pode ser alterado em {entidade}.");
+                        erros.Add(clr is not null && Protegido(clr, nome) && clr == typeof(Negocio)
+                            ? $"{prefixo}: o campo '{nome}' do negócio muda pelas ações Ganhar, Perder ou Alterar status."
+                            : $"{prefixo}: o campo '{nome}' não existe ou não pode ser alterado em {entidade}.");
                     if (valor.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
                         erros.Add($"{prefixo}: o valor de '{nome}' deve ser texto, número, booleano ou nulo.");
                     else if (valor.ValueKind == JsonValueKind.String && (valor.GetString()?.Length ?? 0) > 2000)
@@ -221,10 +257,21 @@ public static partial class CatalogoAutomacao
                 if (c.TryGetProperty("prazo", out var pz) && pz.ValueKind != JsonValueKind.Null
                     && !(pz.ValueKind == JsonValueKind.Number && pz.TryGetInt32(out var dias) && dias is >= 0 and <= 3650))
                     erros.Add($"{prefixo}: 'prazo' deve ser um inteiro de 0 a 3650 (dias).");
+                if (c.TryGetProperty("descricao", out var de) && de.ValueKind != JsonValueKind.Null
+                    && (de.ValueKind != JsonValueKind.String || de.GetString()!.Length > 2000))
+                    erros.Add($"{prefixo}: 'descricao' deve ser texto de até 2000 caracteres.");
+                IdOpcional(c, "responsavelId", prefixo, erros);
                 break;
             }
             case TipoAcao.AlterarStatus:
                 ExigirId(c, "statusId", prefixo, erros); break;
+            case TipoAcao.AdicionarColaborador:
+            case TipoAcao.AlterarResponsavel:
+                ExigirId(c, "usuarioId", prefixo, erros); break;
+            case TipoAcao.PerderNegocio:
+                IdOpcional(c, "motivoPerdaId", prefixo, erros); break;
+            case TipoAcao.ConcluirTarefa:
+                IdOpcional(c, "tipoAtividadeId", prefixo, erros); break;
             case TipoAcao.MoverEtapa:
                 ExigirId(c, "etapaId", prefixo, erros); break;
             case TipoAcao.AdicionarEtiqueta:
@@ -258,6 +305,13 @@ public static partial class CatalogoAutomacao
             }
         }
         return erros;
+    }
+
+    private static void IdOpcional(JsonElement c, string chave, string prefixo, List<string> erros)
+    {
+        if (c.TryGetProperty(chave, out var v) && v.ValueKind != JsonValueKind.Null
+            && !(v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var id) && id > 0))
+            erros.Add($"{prefixo}: '{chave}' deve ser um número positivo.");
     }
 
     private static void ExigirId(JsonElement c, string chave, string prefixo, List<string> erros)

@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -16,8 +16,14 @@ namespace AST.Comercial.Infrastructure.Automacoes;
 /// Processa um item da fila: define o tenant do item, carrega a automação, avalia filtros, executa ações, registra log.
 /// O que o motor realmente suporta está descrito em <see cref="CatalogoAutomacao"/>.
 /// </summary>
-public class MotorAutomacao(AppDbContext db, ILogger<MotorAutomacao> logger) : IMotorAutomacao
+public class MotorAutomacao(
+    AppDbContext db, ILogger<MotorAutomacao> logger, ContextoExecucaoAutomacao contexto, IFilaAutomacaoPublicador publicador,
+    INegocioServico negocios, IColaboradorServico colaboradores, IValorCampoRegistroServico valoresCampo) : IMotorAutomacao
 {
+    /// <summary>Recusa das regras do sistema (funil, checklist, aprovação...): repetir não muda o resultado.</summary>
+    private static bool EhRecusaDeRegra(Exception ex)
+        => ex is Application.RegraNegocioException or Application.AcessoNegadoException or KeyNotFoundException;
+
     public async Task ProcessarItemFilaAsync(long filaAutomacaoId, CancellationToken cancellationToken = default)
     {
         var sw = Stopwatch.StartNew();
@@ -56,6 +62,11 @@ public class MotorAutomacao(AppDbContext db, ILogger<MotorAutomacao> logger) : I
             DisparadoPor = fila.DisparadoPor
         };
 
+        // Eventos que as ações gerarem saem marcados com esta automação (cascata e profundidade).
+        contexto.AutomacaoId = automacao.Id;
+        contexto.Profundidade = fila.Profundidade;
+        var detalhes = new List<string>();
+
         try
         {
             var dados = await MontarDadosAsync(fila, cancellationToken);
@@ -66,20 +77,38 @@ public class MotorAutomacao(AppDbContext db, ILogger<MotorAutomacao> logger) : I
                 return;
             }
 
-            var detalhes = new List<string>();
-            foreach (var acao in automacao.Acoes.Where(a => a.Ativo).OrderBy(a => a.Ordem))
+            // Tudo ou nada: se uma ação falhar, as anteriores são desfeitas (a nova tentativa não duplica tarefa).
+            await using (var transacao = await db.Database.BeginTransactionAsync(cancellationToken))
             {
-                var resultado = await ExecutarAcaoAsync(acao, fila, cancellationToken);
-                detalhes.Add($"{acao.Tipo}: {resultado}");
+                foreach (var acao in automacao.Acoes.Where(a => a.Ativo).OrderBy(a => a.Ordem))
+                {
+                    var resultado = await ExecutarAcaoAsync(acao, fila, cancellationToken);
+                    detalhes.Add($"{acao.Tipo}: {resultado}");
+                }
+                await transacao.CommitAsync(cancellationToken);
             }
 
             execucao.Status = StatusExecucao.Sucesso;
             execucao.Detalhes = JsonSerializer.Serialize(detalhes);
         }
+        catch (Exception ex) when (EhRecusaDeRegra(ex))
+        {
+            // A regra do sistema recusou (ex.: checklist obrigatório, motivo de perda exigido): registra e não repete.
+            db.ChangeTracker.Clear();
+            execucao.Status = StatusExecucao.Falha;
+            execucao.Erro = Truncar($"Recusada pela regra: {ex.Message}");
+            execucao.Detalhes = JsonSerializer.Serialize(detalhes);
+            var agora = DateTime.UtcNow;
+            await db.FilaAutomacao.Where(f => f.Id == fila.Id).ExecuteUpdateAsync(s => s
+                .SetProperty(f => f.Status, StatusFila.FalhaDefinitiva)
+                .SetProperty(f => f.UltimoErro, execucao.Erro)
+                .SetProperty(f => f.FinalizadoEm, agora)
+                .SetProperty(f => f.ProximaTentativa, (DateTime?)null), cancellationToken);
+        }
         catch (Exception ex)
         {
             execucao.Status = StatusExecucao.Falha;
-            execucao.Erro = ex.Message[..Math.Min(ex.Message.Length, 2000)];
+            execucao.Erro = Truncar(ex.Message);
 
             // Descarta alterações pendentes da ação que falhou para o log da execução conseguir ser salvo.
             // (O status da fila é gravado pelo processador, em outro DbContext.)
@@ -96,6 +125,8 @@ public class MotorAutomacao(AppDbContext db, ILogger<MotorAutomacao> logger) : I
             await db.SaveChangesAsync(cancellationToken);
         }
     }
+
+    private static string Truncar(string s) => s[..Math.Min(s.Length, 2000)];
 
     // ---------------- Dados do registro ----------------
 
@@ -231,7 +262,11 @@ public class MotorAutomacao(AppDbContext db, ILogger<MotorAutomacao> logger) : I
             case TipoAcao.CriarTarefa: return await ExecutarCriarTarefaAsync(config, fila, ct);
             case TipoAcao.AlterarStatus: return await ExecutarAlterarStatusAsync(config, fila, ct);
             case TipoAcao.MoverEtapa: return await ExecutarMoverEtapaAsync(config, fila, ct);
-            case TipoAcao.ConcluirTarefa: return await ExecutarConcluirTarefaAsync(fila, ct);
+            case TipoAcao.ConcluirTarefa: return await ExecutarConcluirTarefaAsync(config, fila, ct);
+            case TipoAcao.PerderNegocio: return await ExecutarPerderNegocioAsync(config, fila, ct);
+            case TipoAcao.GanharNegocio: return await ExecutarGanharNegocioAsync(fila, ct);
+            case TipoAcao.AdicionarColaborador: return await ExecutarAdicionarColaboradorAsync(config, fila, ct);
+            case TipoAcao.AlterarResponsavel: return await ExecutarAlterarResponsavelAsync(config, fila, ct);
             case TipoAcao.AdicionarEtiqueta: return await ExecutarAdicionarEtiquetaAsync(config, fila, ct);
             case TipoAcao.RemoverEtiqueta: return await ExecutarRemoverEtiquetaAsync(config, fila, ct);
             case TipoAcao.CriarRegistroInteracao: return await ExecutarCriarRegistroInteracaoAsync(config, fila, ct);
@@ -253,17 +288,26 @@ public class MotorAutomacao(AppDbContext db, ILogger<MotorAutomacao> logger) : I
         if (entidade is null) return "ignorada (registro não encontrado)";
 
         var tipo = entidade.GetType();
-        var alterados = 0;
+        var nativos = new Dictionary<System.Reflection.PropertyInfo, object?>();
+        var personalizados = new Dictionary<long, JsonElement>();
         foreach (var alteracao in alteracoes.EnumerateArray())
         {
-            var campo = alteracao.GetProperty("campo").GetString();
+            var valorJson = alteracao.GetProperty("valor");
+
+            // Campo personalizado: { "campoId": 12, "valor": ... } (gravado com as regras do campo).
+            if (alteracao.TryGetProperty("campoId", out var cid) && cid.TryGetInt64(out var campoId))
+            {
+                personalizados[campoId] = valorJson.Clone();
+                continue;
+            }
+
+            var campo = alteracao.TryGetProperty("campo", out var c) ? c.GetString() : null;
             if (string.IsNullOrWhiteSpace(campo)) continue;
 
-            // Apenas campos escalares graváveis e nunca os protegidos (Id, EmpresaId, Ativo, ...)
+            // Apenas campos escalares graváveis e nunca os protegidos (Id, EmpresaId, Ativo, status do negócio...)
             var prop = CatalogoAutomacao.PropriedadeEditavel(tipo, campo)
                 ?? throw new InvalidOperationException($"O campo '{campo}' não pode ser alterado.");
 
-            var valorJson = alteracao.GetProperty("valor");
             var texto = valorJson.ValueKind switch
             {
                 JsonValueKind.Null => null,
@@ -272,28 +316,74 @@ public class MotorAutomacao(AppDbContext db, ILogger<MotorAutomacao> logger) : I
                 JsonValueKind.False => "false",
                 _ => valorJson.GetRawText()
             };
-
-            prop.SetValue(entidade, ConverterValor(texto, prop.PropertyType, campo));
-            alterados++;
+            nativos[prop] = ConverterValor(texto, prop.PropertyType, campo);
         }
 
-        await db.SaveChangesAsync(ct);
-        return $"OK ({alterados} campo(s))";
+        if (nativos.Count > 0)
+        {
+            if (entidade is Negocio)
+            {
+                // Negócio passa pelas regras do serviço: funil, etapa, checklist, contato, responsável, aprovação.
+                var delta = new Microsoft.AspNetCore.OData.Deltas.Delta<Negocio>();
+                foreach (var (prop, valor) in nativos) delta.TrySetPropertyValue(prop.Name, valor);
+                await negocios.AtualizarAsync(entidade.Id, delta, ct);
+            }
+            else
+            {
+                foreach (var (prop, valor) in nativos) prop.SetValue(entidade, valor);
+                await db.SaveChangesAsync(ct);
+            }
+        }
+        if (personalizados.Count > 0)
+            await valoresCampo.SalvarAsync(fila.EntidadeAlvo, entidade.Id, personalizados, ct);
+        return $"OK ({nativos.Count + personalizados.Count} campo(s))";
     }
 
     private async Task<string> ExecutarCriarTarefaAsync(JsonElement config, FilaAutomacao fila, CancellationToken ct)
     {
         var titulo = config.TryGetProperty("titulo", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+        var descricao = config.TryGetProperty("descricao", out var ds) && ds.ValueKind == JsonValueKind.String ? ds.GetString() : null;
         var prazo = config.TryGetProperty("prazo", out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var dias) ? dias : 3;
 
         var atividade = new Atividade
         {
             EmpresaId = fila.EmpresaId,
             Titulo = string.IsNullOrWhiteSpace(titulo) ? "Tarefa automática" : titulo!,
+            Descricao = string.IsNullOrWhiteSpace(descricao) ? null : descricao,
             DataVencimento = DateTime.UtcNow.AddDays(Math.Clamp(prazo, 0, 3650)),
-            ClienteId = fila.EntidadeAlvo == EntidadeAlvo.Cliente ? fila.RegistroId : null,
-            NegocioId = fila.EntidadeAlvo == EntidadeAlvo.Negocio ? fila.RegistroId : null
         };
+
+        // Liga a tarefa ao registro (e ao cliente dele) e herda o responsável do registro, como na tela.
+        long? responsavelDoRegistro = null;
+        if (fila.RegistroId is long rid)
+        {
+            switch (fila.EntidadeAlvo)
+            {
+                case EntidadeAlvo.Cliente:
+                    atividade.ClienteId = rid;
+                    responsavelDoRegistro = await db.Clientes.Where(x => x.Id == rid).Select(x => x.ResponsavelId).FirstOrDefaultAsync(ct);
+                    break;
+                case EntidadeAlvo.Negocio:
+                    var n = await db.Negocios.AsNoTracking().Where(x => x.Id == rid).Select(x => new { x.ClienteId, x.ResponsavelId }).FirstOrDefaultAsync(ct);
+                    atividade.NegocioId = rid;
+                    atividade.ClienteId = n?.ClienteId;
+                    responsavelDoRegistro = n?.ResponsavelId;
+                    break;
+                case EntidadeAlvo.PessoaContato:
+                    atividade.PessoaContatoId = rid;
+                    atividade.ClienteId = await db.PessoasContato.Where(x => x.Id == rid).Select(x => (long?)x.ClienteId).FirstOrDefaultAsync(ct);
+                    break;
+                case EntidadeAlvo.Proposta:
+                    var pr = await db.Propostas.AsNoTracking().Where(x => x.Id == rid).Select(x => new { x.ClienteId, x.NegocioId, x.ResponsavelId }).FirstOrDefaultAsync(ct);
+                    atividade.ClienteId = pr?.ClienteId;
+                    atividade.NegocioId = pr?.NegocioId;
+                    responsavelDoRegistro = pr?.ResponsavelId;
+                    break;
+            }
+        }
+        long? responsavelId = config.TryGetProperty("responsavelId", out var rEl) && rEl.ValueKind == JsonValueKind.Number && rEl.TryGetInt64(out var rv) ? rv : null;
+        if (responsavelId is not null && !await UsuarioAtivoAsync(responsavelId.Value, ct)) responsavelId = null;
+        atividade.ResponsavelId = responsavelId ?? responsavelDoRegistro;
 
         // Tipo configurado; se foi excluído depois (ou não veio), cai no tipo padrão da empresa.
         long? tipoId = config.TryGetProperty("tipoAtividadeId", out var tipoEl) && tipoEl.ValueKind == JsonValueKind.Number
@@ -303,26 +393,131 @@ public class MotorAutomacao(AppDbContext db, ILogger<MotorAutomacao> logger) : I
 
         db.Atividades.Add(atividade);
         await db.SaveChangesAsync(ct);
+        await PublicarAsync("Atividade", atividade.Id, "Criado", ct);
         return $"OK (atividade {atividade.Id})";
     }
 
+    private Task<bool> UsuarioAtivoAsync(long usuarioId, CancellationToken ct)
+        => db.Usuarios.AnyAsync(u => u.Id == usuarioId && u.Tipo == TipoUsuario.Normal, ct);
+
+    private Task PublicarAsync(string entidade, long registroId, string gatilho, CancellationToken ct)
+        => publicador.PublicarEventoAsync(new EventoAutomacao
+        {
+            EmpresaId = db.EmpresaIdAtual, RegistroId = registroId, EntidadeAlvo = entidade, Gatilho = gatilho, DisparadoPor = db.UsuarioAtual,
+        }, ct);
+
+    /// <summary>
+    /// Troca o status pelas ações próprias do negócio: status de ganho = ganhar, de perda = perder, aberto num negócio
+    /// fechado = reabrir. Assim valem pendências, motivo exigido, checklist, aprovação e a integração (ERP).
+    /// </summary>
     private async Task<string> ExecutarAlterarStatusAsync(JsonElement config, FilaAutomacao fila, CancellationToken ct)
     {
         if (fila.RegistroId is null || fila.EntidadeAlvo != EntidadeAlvo.Negocio) return "ignorada (requer negócio)";
         if (!config.TryGetProperty("statusId", out var statusEl) || !statusEl.TryGetInt64(out var statusId))
             throw new InvalidOperationException("Configuração inválida: 'statusId' ausente.");
 
-        if (!await db.StatusNegocios.AnyAsync(s => s.Id == statusId, ct))
-            throw new InvalidOperationException($"Status {statusId} não existe nesta empresa.");
-
-        var negocio = await db.Negocios.FirstOrDefaultAsync(n => n.Id == fila.RegistroId, ct);
+        var status = await db.StatusNegocios.AsNoTracking().FirstOrDefaultAsync(s => s.Id == statusId, ct)
+            ?? throw new InvalidOperationException($"Status {statusId} não existe nesta empresa.");
+        var negocio = await db.Negocios.AsNoTracking().FirstOrDefaultAsync(n => n.Id == fila.RegistroId, ct);
         if (negocio is null) return "ignorada (negócio não encontrado)";
+        if (negocio.StatusId == statusId) return "OK (já estava no status)";
 
-        negocio.StatusId = statusId;
+        var tipoAtual = await db.StatusNegocios.AsNoTracking().Where(s => s.Id == negocio.StatusId)
+            .Select(s => (TipoStatusNegocio?)s.TipoBase).FirstOrDefaultAsync(ct);
+        var situacao = Application.Negocios.RegrasFechamentoNegocio.Situacao(tipoAtual, negocio.FechadoEm);
+        if (situacao != status.TipoBase)
+        {
+            switch (status.TipoBase)
+            {
+                case TipoStatusNegocio.Ganho:
+                    await negocios.GanharAsync(negocio.Id, ct);
+                    break;
+                case TipoStatusNegocio.Perdido:
+                    await negocios.PerderAsync(negocio.Id, null, ct);
+                    break;
+                default:
+                    if (situacao is TipoStatusNegocio.Ganho or TipoStatusNegocio.Perdido) await negocios.ReabrirAsync(negocio.Id, ct);
+                    break;
+            }
+        }
+        // Mais de um status do mesmo tipo (ex.: "Ganho" e "Ganho com desconto"): acerta o escolhido.
+        var atual = await db.Negocios.AsNoTracking().Where(n => n.Id == negocio.Id).Select(n => n.StatusId).FirstAsync(ct);
+        if (atual != statusId)
+        {
+            var delta = new Microsoft.AspNetCore.OData.Deltas.Delta<Negocio>();
+            delta.TrySetPropertyValue(nameof(Negocio.StatusId), statusId);
+            await negocios.AtualizarAsync(negocio.Id, delta, ct);
+        }
+        return "OK";
+    }
+
+    private async Task<string> ExecutarPerderNegocioAsync(JsonElement config, FilaAutomacao fila, CancellationToken ct)
+    {
+        if (fila.RegistroId is null || fila.EntidadeAlvo != EntidadeAlvo.Negocio) return "ignorada (requer negócio)";
+        long? motivo = config.TryGetProperty("motivoPerdaId", out var m) && m.ValueKind == JsonValueKind.Number && m.TryGetInt64(out var mv) ? mv : null;
+        await negocios.PerderAsync(fila.RegistroId.Value, motivo, ct);
+        return "OK";
+    }
+
+    private async Task<string> ExecutarGanharNegocioAsync(FilaAutomacao fila, CancellationToken ct)
+    {
+        if (fila.RegistroId is null || fila.EntidadeAlvo != EntidadeAlvo.Negocio) return "ignorada (requer negócio)";
+        await negocios.GanharAsync(fila.RegistroId.Value, ct);
+        return "OK";
+    }
+
+    private async Task<string> ExecutarAdicionarColaboradorAsync(JsonElement config, FilaAutomacao fila, CancellationToken ct)
+    {
+        if (fila.RegistroId is not long rid) return "ignorada (sem registro)";
+        if (!config.TryGetProperty("usuarioId", out var u) || !u.TryGetInt64(out var usuarioId))
+            throw new InvalidOperationException("Configuração inválida: 'usuarioId' ausente.");
+
+        switch (fila.EntidadeAlvo)
+        {
+            case EntidadeAlvo.Negocio:
+            {
+                var atuais = (await colaboradores.ListarDoNegocioAsync(rid, ct)).Select(c => c.Id).ToList();
+                if (atuais.Contains(usuarioId)) return "OK (já era colaborador)";
+                await colaboradores.DefinirDoNegocioAsync(rid, [.. atuais, usuarioId], ct);
+                return "OK";
+            }
+            case EntidadeAlvo.Cliente:
+            {
+                var atuais = (await colaboradores.ListarDoClienteAsync(rid, ct)).Select(c => c.Id).ToList();
+                if (atuais.Contains(usuarioId)) return "OK (já era colaborador)";
+                await colaboradores.DefinirDoClienteAsync(rid, [.. atuais, usuarioId], ct);
+                return "OK";
+            }
+            default:
+                return "ignorada (requer negócio ou cliente)";
+        }
+    }
+
+    private async Task<string> ExecutarAlterarResponsavelAsync(JsonElement config, FilaAutomacao fila, CancellationToken ct)
+    {
+        if (fila.RegistroId is not long rid) return "ignorada (sem registro)";
+        if (!config.TryGetProperty("usuarioId", out var u) || !u.TryGetInt64(out var usuarioId))
+            throw new InvalidOperationException("Configuração inválida: 'usuarioId' ausente.");
+        if (!await UsuarioAtivoAsync(usuarioId, ct))
+            throw new Application.RegraNegocioException("O responsável escolhido na automação não existe ou está inativo.");
+
+        if (fila.EntidadeAlvo == EntidadeAlvo.Negocio)
+        {
+            var delta = new Microsoft.AspNetCore.OData.Deltas.Delta<Negocio>();
+            delta.TrySetPropertyValue(nameof(Negocio.ResponsavelId), (long?)usuarioId);
+            await negocios.AtualizarAsync(rid, delta, ct);
+            return "OK";
+        }
+        var entidade = await BuscarEntidadeAsync(fila.EntidadeAlvo, rid, ct);
+        if (entidade is null) return "ignorada (registro não encontrado)";
+        var prop = entidade.GetType().GetProperty("ResponsavelId");
+        if (prop is null) return "ignorada (o registro não tem responsável)";
+        prop.SetValue(entidade, (long?)usuarioId);
         await db.SaveChangesAsync(ct);
         return "OK";
     }
 
+    /// <summary>Move pelas regras do funil (retorno, pular etapa, checklist, remanejamento) e dispara "Etapa mudou".</summary>
     private async Task<string> ExecutarMoverEtapaAsync(JsonElement config, FilaAutomacao fila, CancellationToken ct)
     {
         if (fila.RegistroId is null || fila.EntidadeAlvo != EntidadeAlvo.Negocio) return "ignorada (requer negócio)";
@@ -332,26 +527,44 @@ public class MotorAutomacao(AppDbContext db, ILogger<MotorAutomacao> logger) : I
         var etapa = await db.EtapasFunil.AsNoTracking().FirstOrDefaultAsync(e => e.Id == etapaId, ct)
             ?? throw new InvalidOperationException($"Etapa {etapaId} não existe nesta empresa.");
 
-        var negocio = await db.Negocios.FirstOrDefaultAsync(n => n.Id == fila.RegistroId, ct);
+        var negocio = await db.Negocios.AsNoTracking().FirstOrDefaultAsync(n => n.Id == fila.RegistroId, ct);
         if (negocio is null) return "ignorada (negócio não encontrado)";
+        if (negocio.EtapaId == etapa.Id) return "OK (já estava na etapa)";
 
-        negocio.EtapaId = etapa.Id;
-        negocio.FunilId = etapa.FunilId;
-        await db.SaveChangesAsync(ct);
+        var delta = new Microsoft.AspNetCore.OData.Deltas.Delta<Negocio>();
+        delta.TrySetPropertyValue(nameof(Negocio.EtapaId), etapa.Id);
+        delta.TrySetPropertyValue(nameof(Negocio.FunilId), etapa.FunilId);
+        await negocios.AtualizarAsync(negocio.Id, delta, ct);
         return "OK";
     }
 
-    private async Task<string> ExecutarConcluirTarefaAsync(FilaAutomacao fila, CancellationToken ct)
+    /// <summary>
+    /// Atividade: conclui a própria. Negócio ou cliente: conclui as tarefas abertas ligadas a ele
+    /// (só do tipo escolhido, se houver). Cada conclusão dispara "Concluído".
+    /// </summary>
+    private async Task<string> ExecutarConcluirTarefaAsync(JsonElement config, FilaAutomacao fila, CancellationToken ct)
     {
-        if (fila.RegistroId is null || fila.EntidadeAlvo != EntidadeAlvo.Atividade) return "ignorada (requer atividade)";
+        if (fila.RegistroId is not long rid) return "ignorada (sem registro)";
+        long? tipoId = config.ValueKind == JsonValueKind.Object && config.TryGetProperty("tipoAtividadeId", out var tEl)
+            && tEl.ValueKind == JsonValueKind.Number && tEl.TryGetInt64(out var tv) ? tv : null;
 
-        var atividade = await db.Atividades.FirstOrDefaultAsync(a => a.Id == fila.RegistroId, ct);
-        if (atividade is null) return "ignorada (atividade não encontrada)";
+        var q = db.Atividades.Where(a => !a.Concluida);
+        q = fila.EntidadeAlvo switch
+        {
+            EntidadeAlvo.Atividade => q.Where(a => a.Id == rid),
+            EntidadeAlvo.Negocio => q.Where(a => a.NegocioId == rid),
+            EntidadeAlvo.Cliente => q.Where(a => a.ClienteId == rid),
+            _ => q.Where(a => false),
+        };
+        if (tipoId is not null && fila.EntidadeAlvo != EntidadeAlvo.Atividade) q = q.Where(a => a.TipoAtividadeId == tipoId);
+        var abertas = await q.ToListAsync(ct);
+        if (abertas.Count == 0) return "OK (nenhuma tarefa aberta)";
 
-        atividade.Concluida = true;
-        atividade.ConcluidaEm = DateTime.UtcNow;
+        var agora = DateTime.UtcNow;
+        foreach (var a in abertas) { a.Concluida = true; a.ConcluidaEm = agora; }
         await db.SaveChangesAsync(ct);
-        return "OK";
+        foreach (var a in abertas) await PublicarAsync("Atividade", a.Id, "Concluido", ct);
+        return $"OK ({abertas.Count} tarefa(s))";
     }
 
     private async Task<string> ExecutarAdicionarEtiquetaAsync(JsonElement config, FilaAutomacao fila, CancellationToken ct)

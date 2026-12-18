@@ -1485,6 +1485,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<int>("MaxTentativas")
                         .HasColumnType("integer");
 
+                    b.Property<int>("Profundidade")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("ProximaTentativa")
                         .HasColumnType("timestamp with time zone");
 

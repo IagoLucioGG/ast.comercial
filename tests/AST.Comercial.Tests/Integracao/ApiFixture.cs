@@ -119,6 +119,10 @@ public sealed class ApiFixture : IAsyncLifetime
         {
             using var escopo = _fabrica.Services.CreateScope(); // um DbContext por item, como o processador real
             await escopo.ServiceProvider.GetRequiredService<Application.Interfaces.IMotorAutomacao>().ProcessarItemFilaAsync(id, CancellationToken.None);
+            // Como o processador: conclui o item que o motor não marcou (cancelado ou recusado pela regra).
+            var db = escopo.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.FilaAutomacao.Where(f => f.Id == id && f.Status == Domain.Entidades.StatusFila.Pendente)
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.Status, Domain.Entidades.StatusFila.Concluido));
         }
         return pendentes.Count;
     }

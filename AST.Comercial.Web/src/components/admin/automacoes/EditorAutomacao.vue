@@ -42,6 +42,10 @@ const status = ref<Opcao[]>([])
 const etapas = ref<Opcao[]>([])
 const etiquetas = ref<Opcao[]>([])
 const tiposAtividade = ref<Opcao[]>([])
+const usuarios = ref<Opcao[]>([])
+const motivosPerda = ref<Opcao[]>([])
+/** Campos personalizados do cadastro (EditarDados grava com as regras do campo). Valor no select: "@<id>". */
+const camposPersonalizados = ref<Opcao[]>([])
 const nomeEl = ref<HTMLInputElement | null>(null)
 const confirmandoSaida = ref(false)
 const continuarEl = ref<HTMLButtonElement | null>(null)
@@ -79,8 +83,14 @@ async function carregarOpcoes() {
       return lista.map((x) => ({ id: Number(x.id ?? x.Id), nome: String(x.nome ?? x.Nome ?? x.id ?? x.Id) }))
     } catch { return [] }
   }
-  const [s, e, t, ta] = await Promise.all([ler('Negocios@Status?$orderby=Id'), ler('Negocios@Etapas?$orderby=Id'), ler('Etiquetas?$orderby=Id'), ler('Atividades@Tipos')])
+  const filtroCampos = encodeURIComponent(`EntidadeAlvo eq '${entidadeAlvo.value}' and Nativo eq false and Ativo eq true and Formula eq null`)
+  const [s, e, t, ta, us, mp, cp] = await Promise.all([
+    ler('Negocios@Status?$orderby=Id'), ler('Negocios@Etapas?$orderby=Id'), ler('Etiquetas?$orderby=Id'), ler('Atividades@Tipos'),
+    ler('Usuarios?$select=Id,Nome&$orderby=Nome'), ler('Negocios@MotivosPerda?$orderby=Id'),
+    ler(`Campos?$filter=${filtroCampos}&$select=Id,Nome&$orderby=Nome`),
+  ])
   status.value = s; etapas.value = e; etiquetas.value = t; tiposAtividade.value = ta
+  usuarios.value = us; motivosPerda.value = mp; camposPersonalizados.value = cp
 }
 
 function reiniciar() {
@@ -110,7 +120,7 @@ function preencher(a: AutomacaoDto) {
     const c = ac.configuracao ?? {}
     for (const [k, v] of Object.entries(c)) {
       if (k === 'alteracoes' && Array.isArray(v)) {
-        base.alteracoes = (v as { campo?: unknown; valor?: unknown }[]).map((x) => ({ campo: String(x.campo ?? ''), valor: String(x.valor ?? '') }))
+        base.alteracoes = (v as { campo?: unknown; campoId?: unknown; valor?: unknown }[]).map((x) => ({ campo: x.campoId ? `@${x.campoId}` : String(x.campo ?? ''), valor: String(x.valor ?? '') }))
       } else if (k === 'headers' && v && typeof v === 'object') {
         base.headersTexto = Object.entries(v as Record<string, unknown>).map(([hk, hv]) => `${hk}: ${hv}`).join('\n')
       } else if (v !== null && v !== undefined) base.cfg[k] = String(v)
@@ -203,6 +213,8 @@ function opcoesRef(chave: string): Opcao[] {
   if (chave === 'statusId') return status.value
   if (chave === 'etapaId') return etapas.value
   if (chave === 'etiquetaId') return etiquetas.value
+  if (chave === 'usuarioId' || chave === 'responsavelId') return usuarios.value
+  if (chave === 'motivoPerdaId') return motivosPerda.value
   return []
 }
 const metodosHttp = ['POST', 'GET', 'PUT', 'PATCH', 'DELETE']
@@ -218,7 +230,9 @@ function montarConfig(a: AcaoLocal): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const p of acaoCat(a.tipo)?.configuracao ?? []) {
     if (p.chave === 'alteracoes') {
-      out.alteracoes = a.alteracoes.filter((x) => x.campo).map((x) => ({ campo: x.campo, valor: x.valor }))
+      out.alteracoes = a.alteracoes.filter((x) => x.campo).map((x) => (x.campo.startsWith('@')
+        ? { campoId: Number(x.campo.slice(1)), valor: x.valor }
+        : { campo: x.campo, valor: x.valor }))
     } else if (p.chave === 'headers') {
       const h: Record<string, string> = {}
       for (const linha of a.headersTexto.split('\n')) {
@@ -357,7 +371,12 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
               <div v-if="ci > 0" class="e" aria-hidden="true">E</div>
               <div class="cond">
                 <select v-model="c.campo" :aria-label="`Campo da condição ${ci + 1}`" @change="trocouCampo(c)">
-                  <option v-for="f in campos" :key="f.nome" :value="f.nome">{{ f.nome }}</option>
+                  <optgroup label="Campos do sistema">
+                    <option v-for="f in campos.filter((x) => x.editavel !== false)" :key="f.nome" :value="f.nome">{{ f.nome }}</option>
+                  </optgroup>
+                  <optgroup v-if="camposPersonalizados.length" label="Campos personalizados">
+                    <option v-for="f in camposPersonalizados" :key="f.id" :value="`@${f.id}`">{{ f.nome }}</option>
+                  </optgroup>
                 </select>
                 <select v-model="c.operador" :aria-label="`Operador da condição ${ci + 1}`">
                   <option v-for="o in operadores" :key="o.valor" :value="o.valor" :disabled="!o.implementado">
@@ -406,7 +425,12 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
               <div v-for="(alt, k) in a.alteracoes" :key="k" class="cond">
                 <select v-model="alt.campo" :aria-label="`Campo da alteração ${k + 1}`">
                   <option value="">Campo...</option>
-                  <option v-for="f in campos" :key="f.nome" :value="f.nome">{{ f.nome }}</option>
+                  <optgroup label="Campos do sistema">
+                    <option v-for="f in campos.filter((x) => x.editavel !== false)" :key="f.nome" :value="f.nome">{{ f.nome }}</option>
+                  </optgroup>
+                  <optgroup v-if="camposPersonalizados.length" label="Campos personalizados">
+                    <option v-for="f in camposPersonalizados" :key="f.id" :value="`@${f.id}`">{{ f.nome }}</option>
+                  </optgroup>
                 </select>
                 <input v-model="alt.valor" :aria-label="`Novo valor da alteração ${k + 1}`" placeholder="Novo valor" />
                 <button type="button" class="ico perigo" :aria-label="`Remover alteração ${k + 1}`" @click="a.alteracoes.splice(k, 1)"><i class="mdi mdi-close"></i></button>
@@ -418,15 +442,15 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
             <div v-else class="cfg">
               <label v-for="p in paramsSimples(a)" :key="p.chave" class="campo">
                 <span>{{ rotuloParam(p) }}{{ p.obrigatorio ? ' *' : '' }}</span>
-                <select v-if="a.tipo === 'CriarTarefa' && p.chave === 'tipoAtividadeId'" v-model="a.cfg[p.chave]">
-                  <option value="">Tipo padrão</option>
+                <select v-if="p.chave === 'tipoAtividadeId'" v-model="a.cfg[p.chave]">
+                  <option value="">{{ a.tipo === 'CriarTarefa' ? 'Tipo padrão' : 'Todos os tipos' }}</option>
                   <option v-for="o in tiposAtividade" :key="o.id" :value="String(o.id)">{{ o.nome }}</option>
                 </select>
                 <select v-else-if="a.tipo === 'ExecutarWebhook' && p.chave === 'metodo'" v-model="a.cfg[p.chave]">
                   <option v-for="m in metodosHttp" :key="m" :value="m">{{ m }}</option>
                 </select>
                 <select v-else-if="opcoesRef(p.chave).length" v-model="a.cfg[p.chave]">
-                  <option value="">Selecione...</option>
+                  <option value="">{{ p.chave === 'responsavelId' ? 'Responsável do registro' : p.chave === 'motivoPerdaId' ? 'Sem motivo' : 'Selecione...' }}</option>
                   <option v-for="o in opcoesRef(p.chave)" :key="o.id" :value="String(o.id)">{{ o.nome }}</option>
                 </select>
                 <input v-else-if="p.chave === 'prazo' || /id$/i.test(p.chave) || /int|num/i.test(p.tipo)" v-model="a.cfg[p.chave]" type="number" min="0" />

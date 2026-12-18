@@ -287,7 +287,7 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
             var errosCfg = CatalogoAutomacao.ValidarConfiguracao(tipo.Value, entidade ?? EntidadeAlvo.Cliente, a.Configuracao, p);
             erros.AddRange(errosCfg);
             if (errosCfg.Count == 0)
-                erros.AddRange(await ValidarReferenciasAsync(tipo.Value, a.Configuracao, p, ct));
+                erros.AddRange(await ValidarReferenciasAsync(tipo.Value, entidade ?? EntidadeAlvo.Cliente, a.Configuracao, p, ct));
             acoes.Add((tipo.Value, a.Configuracao is { ValueKind: JsonValueKind.Object } cfg ? cfg.GetRawText() : "{}"));
         }
 
@@ -295,10 +295,52 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         return new Validado(entidade!.Value, gatilho!.Value, horario, filtros, acoes);
     }
 
-    private async Task<List<string>> ValidarReferenciasAsync(TipoAcao tipo, JsonElement? config, string prefixo, CancellationToken ct)
+    private async Task<List<string>> ValidarReferenciasAsync(TipoAcao tipo, EntidadeAlvo entidade, JsonElement? config, string prefixo, CancellationToken ct)
     {
         var erros = new List<string>();
         if (config is not { ValueKind: JsonValueKind.Object } c) return erros;
+
+        async Task Usuario(string chave)
+        {
+            if (!c.TryGetProperty(chave, out var u) || u.ValueKind != JsonValueKind.Number || !u.TryGetInt64(out var id)) return;
+            if (!await db.Usuarios.AnyAsync(x => x.Id == id && x.Tipo == TipoUsuario.Normal, ct))
+                erros.Add($"{prefixo}: o usuário {id} não existe ou está inativo.");
+        }
+
+        switch (tipo)
+        {
+            case TipoAcao.AdicionarColaborador:
+            case TipoAcao.AlterarResponsavel:
+                await Usuario("usuarioId");
+                break;
+            case TipoAcao.PerderNegocio:
+            {
+                if (!c.TryGetProperty("motivoPerdaId", out var m) || m.ValueKind != JsonValueKind.Number || !m.TryGetInt64(out var id)) break;
+                if (!await db.MotivosPerda.AnyAsync(x => x.Id == id, ct)) erros.Add($"{prefixo}: o motivo de perda {id} não existe nesta empresa.");
+                break;
+            }
+            case TipoAcao.ConcluirTarefa:
+            {
+                if (!c.TryGetProperty("tipoAtividadeId", out var tp) || tp.ValueKind != JsonValueKind.Number || !tp.TryGetInt64(out var id)) break;
+                if (!await db.TiposAtividade.AnyAsync(s => s.Id == id, ct)) erros.Add($"{prefixo}: o tipo de atividade {id} não existe nesta empresa.");
+                break;
+            }
+            case TipoAcao.EditarDados:
+            {
+                var ids = c.TryGetProperty("alteracoes", out var alt) && alt.ValueKind == JsonValueKind.Array
+                    ? alt.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("campoId", out _))
+                        .Select(x => x.GetProperty("campoId").GetInt64()).Distinct().ToList()
+                    : [];
+                if (ids.Count == 0) break;
+                var validos = await db.Campos.Where(x => ids.Contains(x.Id) && x.Ativo && !x.Nativo && x.EntidadeAlvo == entidade && x.Formula == null)
+                    .Select(x => x.Id).ToListAsync(ct);
+                foreach (var id in ids.Except(validos))
+                    erros.Add($"{prefixo}: o campo personalizado {id} não existe neste cadastro (ou é calculado por fórmula).");
+                break;
+            }
+        }
+        if (tipo == TipoAcao.CriarTarefa) await Usuario("responsavelId");
+
         switch (tipo)
         {
             case TipoAcao.AlterarStatus:

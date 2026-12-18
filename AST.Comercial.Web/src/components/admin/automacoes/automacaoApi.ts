@@ -1,7 +1,7 @@
 // Tipos e acesso à API de automações (contrato: mapeamento/analise/07-contrato-automacoes.md)
 import { ApiError } from '@/services/api'
 
-export interface CampoCatalogo { nome: string; tipo: string; opcoes?: string[] | null }
+export interface CampoCatalogo { nome: string; tipo: string; opcoes?: string[] | null; editavel?: boolean }
 export interface EntidadeCatalogo { valor: string; nome: string; gatilhos: string[]; campos: CampoCatalogo[] }
 export interface GatilhoCatalogo { valor: string; nome: string; implementado: boolean; entidades: string[]; observacao?: string | null }
 export interface ParamAcao { chave: string; tipo: string; obrigatorio: boolean; descricao?: string | null }

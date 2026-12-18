@@ -41,7 +41,17 @@ public class VisualizacaoSalva : EntidadeBase
     public string? UsuariosVisiveis { get; set; }
 
     /// <summary>
-    /// Usuário que criou a visualização
+    /// Equipes que veem a aba (IDs separados por vírgula). Com usuários e equipes vazios, todos da empresa veem.
+    /// </summary>
+    public string? EquipesVisiveis { get; set; }
+
+    /// <summary>
+    /// Só o dono (e o administrador) altera ou exclui a aba; quem só a vê não muda filtro, colunas nem nome.
+    /// </summary>
+    public bool SomenteDonoEdita { get; set; }
+
+    /// <summary>
+    /// Usuário que criou a visualização (o dono)
     /// </summary>
     public long? CriadoPorId { get; set; }
 

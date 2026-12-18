@@ -4863,6 +4863,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("EquipesVisiveis")
+                        .HasColumnType("text");
+
                     b.Property<string>("Filtro")
                         .HasColumnType("text");
 
@@ -4880,6 +4883,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasColumnType("text");
 
                     b.Property<bool>("Padrao")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("SomenteDonoEdita")
                         .HasColumnType("boolean");
 
                     b.Property<string>("UsuariosVisiveis")

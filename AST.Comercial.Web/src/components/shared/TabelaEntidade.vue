@@ -203,9 +203,10 @@ function onSalvarColunas(novasColunas: string[]) {
   mostrarModalColunas.value = false
   // Salvar na aba ativa se houver
   if (abaAtivaId.value) {
-    import('@/services/api').then(({ odataPatch }) => {
-      odataPatch('Visualizacoes', abaAtivaId.value!, { Colunas: novasColunas.join(',') })
-    })
+    // Aba travada por outro dono recusa (403): as colunas ficam só para este usuário (salvas acima).
+    import('@/services/api')
+      .then(({ odataPatch }) => odataPatch('Visualizacoes', abaAtivaId.value!, { Colunas: novasColunas.join(',') }))
+      .catch(() => {})
   }
   carregar()
 }

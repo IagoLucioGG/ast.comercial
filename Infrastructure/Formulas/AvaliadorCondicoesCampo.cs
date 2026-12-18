@@ -37,12 +37,18 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
         var resultado = new Dictionary<string, EstadoCampo>();
         var quem = db.QuemAcessaAtual;
         // Entram os campos com fórmula condicional, obrigatórios ou com permissão por campo.
-        var relevantes = campos.Where(c => TemCondicao(c) || c.Obrigatorio || PermissoesCampo.TemRestricao(c)).ToList();
+        // Regras de campo (RegraCampo): só valem as de campo afetado e campo de origem ativos desta entidade.
+        var idsCampos = campos.Select(c => c.Id).ToList();
+        var regrasPorCampo = (await db.RegrasCampo.IgnoreQueryFilters().AsNoTracking()
+                .Where(r => r.EmpresaId == empresaId && r.Ativo && idsCampos.Contains(r.CampoId) && idsCampos.Contains(r.CampoOrigemId))
+                .OrderBy(r => r.Id).ToListAsync(ct))
+            .GroupBy(r => r.CampoId).ToDictionary(g => g.Key, g => g.ToList());
+        var relevantes = campos.Where(c => TemCondicao(c) || regrasPorCampo.ContainsKey(c.Id) || c.Obrigatorio || PermissoesCampo.TemRestricao(c)).ToList();
         if (relevantes.Count == 0) return resultado;
 
-        // Fórmulas precisam do registro gravado (registro novo, sem id, só tem as regras fixas e as permissões).
+        // Fórmulas e regras precisam do registro gravado (registro novo, sem id, só tem as regras fixas e as permissões).
         Dictionary<string, object?>? variaveis = null;
-        if (registroId > 0 && relevantes.Any(TemCondicao) && RecalculadorFormulas.Entidades.Contains(alvo))
+        if (registroId > 0 && relevantes.Any(c => TemCondicao(c) || regrasPorCampo.ContainsKey(c.Id)) && RecalculadorFormulas.Entidades.Contains(alvo))
         {
             var personalizados = campos.Where(c => !c.Nativo).ToList();
             var valores = await db.ValoresCampo.IgnoreQueryFilters().AsNoTracking()
@@ -53,16 +59,107 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
         }
         bool Formula(string? f) => variaveis is not null && Verdadeiro(f, variaveis);
 
+        // Quais ações das regras estão valendo para o campo (só com o registro carregado).
+        HashSet<AcaoRegra> Acoes(Campo c, out bool temMostrar)
+        {
+            var ativas = new HashSet<AcaoRegra>();
+            temMostrar = false;
+            if (variaveis is null || !regrasPorCampo.TryGetValue(c.Id, out var regras)) return ativas;
+            foreach (var r in regras)
+            {
+                var origem = campos.First(x => x.Id == r.CampoOrigemId);
+                if (r.Acao == AcaoRegra.Mostrar) temMostrar = true;
+                if (RegraVale(r, origem, alvo, variaveis)) ativas.Add(r.Acao);
+            }
+            return ativas;
+        }
+
         foreach (var c in relevantes)
         {
-            var oculto = Formula(c.FormulaVisibilidade) || !PermissoesCampo.PodeVer(c, quem);
-            var bloqueado = c.SomenteLeitura || Formula(c.FormulaSomenteLeitura) || !PermissoesCampo.PodeEditar(c, quem);
+            var acoes = Acoes(c, out var temMostrar);
+            // "Mostrar" esconde o campo enquanto a condição não for atendida; "Esconder" esconde quando for.
+            var oculto = Formula(c.FormulaVisibilidade) || acoes.Contains(AcaoRegra.Esconder)
+                         || (temMostrar && !acoes.Contains(AcaoRegra.Mostrar)) || !PermissoesCampo.PodeVer(c, quem);
+            // "Tornar editável" levanta o somente leitura fixo e o de fórmula; "tornar somente leitura" bloqueia e vale por último.
+            var travaFixa = (c.SomenteLeitura || Formula(c.FormulaSomenteLeitura)) && !acoes.Contains(AcaoRegra.TornarEditavel);
+            var bloqueado = travaFixa || acoes.Contains(AcaoRegra.TornarSomenteLeitura) || !PermissoesCampo.PodeEditar(c, quem);
             // Oculto ou bloqueado para o usuário não é exigido dele (ele não consegue preencher).
             var podeExigir = !oculto && !bloqueado && PermissoesCampo.ExigidoPara(c, quem);
-            var porRegra = podeExigir && Formula(c.FormulaObrigatoriedade);
-            resultado[c.Chave] = new EstadoCampo(c.Id, c.Chave, oculto, porRegra || (podeExigir && c.Obrigatorio), bloqueado, porRegra);
+            // "Tornar opcional" levanta o obrigatório fixo e o de fórmula; "tornar obrigatório" vale por último.
+            var opcional = acoes.Contains(AcaoRegra.TornarOpcional);
+            var porRegra = podeExigir && (acoes.Contains(AcaoRegra.TornarObrigatorio) || (!opcional && Formula(c.FormulaObrigatoriedade)));
+            var fixo = podeExigir && c.Obrigatorio && !opcional;
+            resultado[c.Chave] = new EstadoCampo(c.Id, c.Chave, oculto, porRegra || fixo, bloqueado, porRegra);
         }
         return resultado;
+    }
+
+    /// <summary>A condição da regra é atendida com os dados do registro? Origem sem valor só atende "vazio".</summary>
+    private static bool RegraVale(RegraCampo r, Campo origem, EntidadeAlvo alvo, Dictionary<string, object?> variaveis)
+    {
+        if (r.Operador == OperadorRegra.FormulaCustomizada) return Verdadeiro(r.FormulaCondicao, variaveis);
+        object? atual = null;
+        if (origem.Nativo)
+        {
+            if (variaveis.GetValueOrDefault("$registro") is Dictionary<string, object?> reg)
+                atual = reg.GetValueOrDefault(ContextoFormula.Apelido(origem.Chave, alvo));
+        }
+        else if (variaveis.GetValueOrDefault("$campos") is Dictionary<string, object?> cp)
+            atual = cp.GetValueOrDefault(origem.ObterApelido());
+        return Comparar(atual, r.Operador, r.ValorComparacao is { } j ? Simples(j) : null);
+    }
+
+    private static bool EstaVazio(object? v) => v switch
+    {
+        null => true,
+        string s => s.Trim().Length == 0,
+        System.Collections.ICollection c => c.Count == 0,
+        _ => false,
+    };
+
+    private static bool Comparar(object? atual, OperadorRegra op, object? esperado)
+    {
+        switch (op)
+        {
+            case OperadorRegra.Vazio: return EstaVazio(atual);
+            case OperadorRegra.NaoVazio: return !EstaVazio(atual);
+        }
+        if (EstaVazio(atual)) return op is OperadorRegra.Diferente or OperadorRegra.NaoContem && !EstaVazio(esperado);
+        // MultiLista: "igual" e "contém" valem se alguma opção escolhida bate.
+        if (atual is System.Collections.IEnumerable lista && atual is not string)
+        {
+            var itens = lista.Cast<object?>().Select(i => Convert.ToString(i, Invariante) ?? "").ToList();
+            var alvoTexto = Convert.ToString(esperado, Invariante) ?? "";
+            var achou = itens.Any(i => i.Equals(alvoTexto, StringComparison.OrdinalIgnoreCase));
+            return op switch
+            {
+                OperadorRegra.Igual or OperadorRegra.Contem => achou,
+                OperadorRegra.Diferente or OperadorRegra.NaoContem => !achou,
+                _ => false,
+            };
+        }
+        if (op is OperadorRegra.Contem or OperadorRegra.NaoContem)
+        {
+            var tem = (Convert.ToString(atual, Invariante) ?? "").Contains(Convert.ToString(esperado, Invariante) ?? "", StringComparison.OrdinalIgnoreCase);
+            return op == OperadorRegra.Contem ? tem : !tem;
+        }
+        int? ordem = null;
+        if (Numero(atual) is { } a && Numero(esperado) is { } b) ordem = a.CompareTo(b);
+        else if (atual is DateTime da && Data(esperado) is { } db2) ordem = da.CompareTo(db2);
+        else if (atual is bool ba && esperado is bool bb) ordem = ba == bb ? 0 : 1;
+        else if (op is OperadorRegra.Igual or OperadorRegra.Diferente)
+            ordem = string.Equals(Convert.ToString(atual, Invariante), Convert.ToString(esperado, Invariante), StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+        if (ordem is null) return false;
+        return op switch
+        {
+            OperadorRegra.Igual => ordem == 0,
+            OperadorRegra.Diferente => ordem != 0,
+            OperadorRegra.Maior => ordem > 0,
+            OperadorRegra.Menor => ordem < 0,
+            OperadorRegra.MaiorOuIgual => ordem >= 0,
+            OperadorRegra.MenorOuIgual => ordem <= 0,
+            _ => false,
+        };
     }
 
     public static bool TemCondicao(Campo c)

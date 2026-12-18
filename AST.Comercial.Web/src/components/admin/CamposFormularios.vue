@@ -2,6 +2,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { apiRequest, montarQuery, odataGet, odataPost, odataPatch, odataDelete, odataGetOne, odataRequest } from '@/services/api'
 import QuemDoCampo, { type Quem } from '@/components/admin/campos/QuemDoCampo.vue'
+import RegrasDoCampo from '@/components/admin/campos/RegrasDoCampo.vue'
 import type { ItemMarcavel } from '@/components/shared/ListaMarcavel.vue'
 import TabelaEntidade, { type ColunaConfig, type CampoEstaticoConfig } from '@/components/shared/TabelaEntidade.vue'
 import EditorFormula from '@/components/shared/EditorFormula.vue'
@@ -110,7 +111,7 @@ const modoEdicao = ref(false)
 const campoEditando = ref<Campo | null>(null)
 const ehNativo = computed(() => campoEditando.value?.Nativo ?? false)
 const form = ref({ Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, EntidadeReferencia: '', TamanhoMinimo: null as number | null, TamanhoMaximo: null as number | null, ValorMinimo: null as number | null, ValorMaximo: null as number | null, Mascara: '', Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '' })
-const secoes = ref<Record<string, boolean>>({ basicas: true, avancadas: false, obrigatoriedade: false, edicao: false, visualizacao: false })
+const secoes = ref<Record<string, boolean>>({ basicas: true, avancadas: false, obrigatoriedade: false, edicao: false, visualizacao: false, regras: false })
 
 const formulaEditando = ref<string | null>(null)
 const toast = useToast()
@@ -472,6 +473,11 @@ onMounted(carregarContagens)
             <div v-if="secoes.edicao" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Somente leitura</span><span class="cf-td">{{ calculado ? 'Campo calculado: sempre somente leitura' : 'O campo não pode ser editado' }}</span></div><label class="cf-sw"><input type="checkbox" :checked="form.SomenteLeitura || calculado" :disabled="calculado" @change="form.SomenteLeitura = ($event.target as HTMLInputElement).checked" /><span></span></label></div><BlocoFormula v-if="!calculado" rotulo="Bloquear a edição quando…" descricao="Com a regra verdadeira, ninguém consegue alterar o campo naquele registro." exemplo="$status.Nome === 'Ganho'" :formula="form.FormulaSomenteLeitura" @editar="abrirEditorFormula('FormulaSomenteLeitura')" @remover="form.FormulaSomenteLeitura = ''" /><QuemDoCampo v-if="!calculado" v-model="quem.edicao" rotulo="Quem pode editar" todos="Todos que podem editar o registro" :usuarios="opcoesUsuarios" :equipes="opcoesEquipes" :perfis="opcoesPerfis" /></div>
             <button class="cf-sec-head cf-sec-orange" @click="secoes.visualizacao = !secoes.visualizacao"><span>Configurações de visualização</span><i class="mdi" :class="secoes.visualizacao ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
             <div v-if="secoes.visualizacao" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Visível</span><span class="cf-td">O campo aparece nos formulários</span></div><label class="cf-sw"><input type="checkbox" v-model="form.Visivel" /><span></span></label></div><BlocoFormula rotulo="Ocultar este campo quando…" descricao="Com a regra verdadeira, o campo some da tela do registro (e deixa de ser exigido)." exemplo="$etapa.Nome === 'Prospecção'" :formula="form.FormulaVisibilidade" @editar="abrirEditorFormula('FormulaVisibilidade')" @remover="form.FormulaVisibilidade = ''" /><QuemDoCampo v-if="!ehNativo" v-model="quem.visivel" rotulo="Quem pode ver" todos="Todos que veem o registro" :usuarios="opcoesUsuarios" :equipes="opcoesEquipes" :perfis="opcoesPerfis" /><p v-else class="cf-field-desc">Campos do sistema sempre aparecem para quem vê o registro. Para restringir a edição, use "Quem pode editar".</p></div>
+            <button class="cf-sec-head cf-sec-cyan" @click="secoes.regras = !secoes.regras"><span>Regras pelo valor de outro campo</span><i class="mdi" :class="secoes.regras ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
+            <div v-if="secoes.regras" class="cf-sec-body">
+              <RegrasDoCampo v-if="modoEdicao && campoEditando" :campo-id="campoEditando.Id" :entidade="campoEditando.EntidadeAlvo" />
+              <p v-else class="cf-field-desc">Salve o campo primeiro para criar regras.</p>
+            </div>
           </div>
         </div>
         <div class="cf-modal-foot">

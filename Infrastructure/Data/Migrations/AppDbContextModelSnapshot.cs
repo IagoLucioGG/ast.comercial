@@ -2250,6 +2250,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<DateTime?>("AtualizadoEm")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("CampoId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("ChaveExterna")
                         .HasColumnType("text");
 

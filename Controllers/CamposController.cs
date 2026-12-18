@@ -84,22 +84,37 @@ public class CamposController(ICampoServico servico) : ODataController
         return removido ? NoContent() : NotFound();
     }
 
-    [EnableQuery]
+    // Regras de campo: JSON comum (o valor da comparação é de qualquer tipo e não cabe no modelo OData).
+    private static readonly System.Text.Json.JsonSerializerOptions JsonRegra = new(System.Text.Json.JsonSerializerDefaults.Web)
+    {
+        PropertyNamingPolicy = null, // mesmo formato das rotas OData (Id, CampoId...)
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
+    private async Task<RegraCampoRequest?> LerRegraAsync(CancellationToken ct)
+    {
+        try { return await System.Text.Json.JsonSerializer.DeserializeAsync<RegraCampoRequest>(Request.Body, JsonRegra, ct); }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
     [HttpGet("odata/Campos@Regras")]
-    public IQueryable<RegraCampo> ObterRegras() => servico.ObterRegras();
+    public async Task<ActionResult> ObterRegras([FromQuery] long? campoId, [FromQuery] EntidadeAlvo? entidade, CancellationToken ct)
+        => new JsonResult(await servico.ListarRegrasAsync(campoId, entidade, ct), JsonRegra);
 
     [HttpPost("odata/Campos@Regras")]
-    public async Task<ActionResult> CriarRegra([FromBody] Delta<RegraCampo> delta, CancellationToken ct)
+    public async Task<ActionResult> CriarRegra(CancellationToken ct)
     {
-        var resultado = await servico.CriarRegraAsync(delta, ct);
-        return StatusCode(StatusCodes.Status201Created, resultado);
+        if (await LerRegraAsync(ct) is not { } corpo) return BadRequest(new { erro = "Regra inválida.", status = 400 });
+        var resultado = await servico.CriarRegraAsync(corpo, ct);
+        return new JsonResult(resultado, JsonRegra) { StatusCode = StatusCodes.Status201Created };
     }
 
     [HttpPatch("odata/Campos@Regras({key})")]
-    public async Task<ActionResult> AtualizarRegra(long key, [FromBody] Delta<RegraCampo> delta, CancellationToken ct)
+    public async Task<ActionResult> AtualizarRegra(long key, CancellationToken ct)
     {
-        var resultado = await servico.AtualizarRegraAsync(key, delta, ct);
-        return resultado is null ? NotFound() : Ok(resultado);
+        if (await LerRegraAsync(ct) is not { } corpo) return BadRequest(new { erro = "Regra inválida.", status = 400 });
+        var resultado = await servico.AtualizarRegraAsync(key, corpo, ct);
+        return resultado is null ? NotFound() : new JsonResult(resultado, JsonRegra);
     }
 
     [HttpDelete("odata/Campos@Regras({key})")]

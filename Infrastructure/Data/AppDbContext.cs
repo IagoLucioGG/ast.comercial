@@ -462,10 +462,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         foreach (var grupo in entradas.GroupBy(e => AlvoDe(e.Entity)!.Value))
         {
             var alvo = grupo.Key;
+            var comRegraCampo = (await RegrasCampo.IgnoreQueryFilters().AsNoTracking()
+                    .Where(r => r.EmpresaId == EmpresaIdAtual && r.Ativo && r.Campo.EntidadeAlvo == alvo)
+                    .Select(r => r.CampoId).Distinct().ToListAsync(ct)).ToHashSet();
             var regras = (await Campos.IgnoreQueryFilters().AsNoTracking()
                     .Where(c => c.EmpresaId == EmpresaIdAtual && c.Ativo && c.Nativo && c.EntidadeAlvo == alvo)
                     .ToListAsync(ct))
-                .Where(c => c.Obrigatorio || c.FormulaSomenteLeitura != null || c.FormulaObrigatoriedade != null || PermissoesCampo.TemRestricao(c))
+                .Where(c => c.Obrigatorio || c.FormulaSomenteLeitura != null || c.FormulaObrigatoriedade != null
+                            || comRegraCampo.Contains(c.Id) || PermissoesCampo.TemRestricao(c))
                 .ToList();
             if (regras.Count == 0) continue;
             var avaliador = new Formulas.AvaliadorCondicoesCampo(this);
@@ -490,17 +494,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 if (semPermissao is not null)
                     throw new Application.AcessoNegadoException($"Você não pode editar o campo \"{semPermissao.Nome}\".");
 
-                if (regras.Any(r => r.FormulaSomenteLeitura != null && mudadas.ContainsKey(NomePropriedade(r, alvo))))
+                if (regras.Any(r => (r.FormulaSomenteLeitura != null || comRegraCampo.Contains(r.Id)) && mudadas.ContainsKey(NomePropriedade(r, alvo))))
                 {
                     var antes = await avaliador.AvaliarAsync(alvo, id, EmpresaIdAtual, ct);
-                    var bloqueado = regras.FirstOrDefault(r => r.FormulaSomenteLeitura != null
+                    var bloqueado = regras.FirstOrDefault(r => (r.FormulaSomenteLeitura != null || comRegraCampo.Contains(r.Id))
                         && mudadas.ContainsKey(NomePropriedade(r, alvo)) && antes.TryGetValue(r.Chave, out var est) && est.Bloqueado);
                     if (bloqueado is not null)
                         throw new Application.RegraNegocioException($"O campo \"{bloqueado.Nome}\" está bloqueado para edição neste registro.");
                 }
 
                 // Obrigatório fixo só quando a própria propriedade foi apagada; por fórmula, em qualquer alteração.
-                var aChecar = regras.Where(r => r.FormulaObrigatoriedade != null || (r.Obrigatorio && mudadas.ContainsKey(NomePropriedade(r, alvo)))).ToList();
+                var aChecar = regras.Where(r => r.FormulaObrigatoriedade != null || comRegraCampo.Contains(r.Id) || (r.Obrigatorio && mudadas.ContainsKey(NomePropriedade(r, alvo)))).ToList();
                 if (aChecar.Count == 0) continue;
                 var depois = await avaliador.AvaliarAsync(alvo, id, EmpresaIdAtual, ct, new Formulas.ValoresEmEdicao(mudadas));
                 foreach (var r in aChecar)

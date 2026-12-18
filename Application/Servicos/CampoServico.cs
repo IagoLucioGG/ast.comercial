@@ -219,25 +219,78 @@ public class CampoServico(AppDbContext db) : ICampoServico
         return true;
     }
 
-    public IQueryable<RegraCampo> ObterRegras()
-        => db.RegrasCampo.AsNoTracking();
-
-    public async Task<RegraCampo> CriarRegraAsync(Delta<RegraCampo> delta, CancellationToken ct = default)
+    public async Task<List<RegraCampoDto>> ListarRegrasAsync(long? campoId, EntidadeAlvo? entidade, CancellationToken ct = default)
     {
-        var entidade = new RegraCampo { EmpresaId = db.EmpresaIdAtual };
-        delta.Patch(entidade);
-        db.RegrasCampo.Add(entidade);
-        await db.SaveChangesAsync(ct);
-        return entidade;
+        var q = db.RegrasCampo.AsNoTracking().Where(r => r.Campo.Ativo);
+        if (campoId is { } id) q = q.Where(r => r.CampoId == id);
+        if (entidade is { } alvo) q = q.Where(r => r.Campo.EntidadeAlvo == alvo);
+        return (await q.OrderBy(r => r.Id).ToListAsync(ct)).Select(ParaDto).ToList();
     }
 
-    public async Task<RegraCampo?> AtualizarRegraAsync(long id, Delta<RegraCampo> delta, CancellationToken ct = default)
+    public async Task<RegraCampoDto> CriarRegraAsync(RegraCampoRequest corpo, CancellationToken ct = default)
+    {
+        var entidade = new RegraCampo { EmpresaId = db.EmpresaIdAtual };
+        Aplicar(entidade, corpo);
+        await ValidarRegraAsync(entidade, ct);
+        db.RegrasCampo.Add(entidade);
+        await db.SaveChangesAsync(ct);
+        return ParaDto(entidade);
+    }
+
+    public async Task<RegraCampoDto?> AtualizarRegraAsync(long id, RegraCampoRequest corpo, CancellationToken ct = default)
     {
         var entidade = await db.RegrasCampo.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (entidade is null) return null;
-        delta.Patch(entidade);
+        Aplicar(entidade, corpo);
+        await ValidarRegraAsync(entidade, ct);
         await db.SaveChangesAsync(ct);
-        return entidade;
+        return ParaDto(entidade);
+    }
+
+    private static void Aplicar(RegraCampo r, RegraCampoRequest c)
+        => (r.CampoId, r.CampoOrigemId, r.Operador, r.ValorComparacao, r.Acao, r.FormulaCondicao)
+            = (c.CampoId, c.CampoOrigemId, c.Operador, c.ValorComparacao?.Clone(), c.Acao, c.FormulaCondicao?.Trim());
+
+    private static RegraCampoDto ParaDto(RegraCampo r)
+        => new(r.Id, r.CampoId, r.CampoOrigemId, r.Operador, r.ValorComparacao, r.Acao, r.FormulaCondicao);
+
+    /// <summary>
+    /// Confere a regra: os dois campos são desta empresa, ativos e da mesma entidade; o campo não depende de si mesmo;
+    /// a comparação tem o valor (ou a fórmula) que o operador pede.
+    /// </summary>
+    private async Task ValidarRegraAsync(RegraCampo r, CancellationToken ct)
+    {
+        var campo = await db.Campos.FirstOrDefaultAsync(c => c.Id == r.CampoId && c.Ativo, ct);
+        var origem = await db.Campos.FirstOrDefaultAsync(c => c.Id == r.CampoOrigemId && c.Ativo, ct);
+        if (campo is null) throw new RegraNegocioException("Escolha o campo que a regra afeta.");
+        var porFormula = r.Operador == OperadorRegra.FormulaCustomizada;
+        if (porFormula && r.CampoOrigemId == 0) r.CampoOrigemId = campo.Id; // a fórmula não precisa de origem
+        else
+        {
+            if (origem is null) throw new RegraNegocioException("Escolha o campo que dispara a regra.");
+            if (origem.EntidadeAlvo != campo.EntidadeAlvo)
+                throw new RegraNegocioException("O campo que dispara a regra precisa ser do mesmo cadastro do campo afetado.");
+            if (origem.Id == campo.Id && !porFormula)
+                throw new RegraNegocioException("Um campo não pode depender dele mesmo.");
+        }
+        if (!Enum.IsDefined(r.Operador)) throw new RegraNegocioException("Operador da regra inválido.");
+        if (!Enum.IsDefined(r.Acao)) throw new RegraNegocioException("Ação da regra inválida.");
+        if (r.Acao == AcaoRegra.DefinirValor)
+            throw new RegraNegocioException("A ação \"definir valor\" ainda não está disponível. Use uma fórmula de cálculo no campo.");
+
+        if (r.Operador == OperadorRegra.FormulaCustomizada)
+        {
+            if (string.IsNullOrWhiteSpace(r.FormulaCondicao)) throw new RegraNegocioException("Informe a fórmula da condição.");
+            if (r.FormulaCondicao.Length > 4000) throw new RegraNegocioException("A fórmula da condição pode ter até 4.000 caracteres.");
+            if (Infrastructure.Formulas.AvaliadorFormula.ValidarSintaxe(r.FormulaCondicao) is { } erro)
+                throw new RegraNegocioException($"Fórmula da condição: {erro}");
+            return;
+        }
+        r.FormulaCondicao = null;
+        if (r.Operador is OperadorRegra.Vazio or OperadorRegra.NaoVazio) { r.ValorComparacao = null; return; }
+        if (r.ValorComparacao is not { } v || v.ValueKind is System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined
+            || (v.ValueKind == System.Text.Json.JsonValueKind.String && string.IsNullOrWhiteSpace(v.GetString())))
+            throw new RegraNegocioException("Informe o valor da comparação.");
     }
 
     public async Task<bool> RemoverRegraAsync(long id, CancellationToken ct = default)

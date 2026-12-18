@@ -45,7 +45,13 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
             .Where(v => v.EmpresaId == db.EmpresaIdAtual && v.EntidadeAlvo == entidade && v.RegistroId == registroId)
             .ToDictionaryAsync(v => v.CampoId, ct);
         // Estado de cada campo para quem grava: fórmulas condicionais (com os dados atuais) + permissão por campo.
-        var estados = await new Infrastructure.Formulas.AvaliadorCondicoesCampo(db).AvaliarAsync(entidade, registroId, db.EmpresaIdAtual, ct);
+        // Bloqueio vale pelo que está gravado; obrigatório e oculto, pelo registro já com os valores enviados
+        // (uma regra disparada pelo valor que está chegando passa a valer nesta mesma gravação).
+        var avaliador = new Infrastructure.Formulas.AvaliadorCondicoesCampo(db);
+        var estadosAntes = await avaliador.AvaliarAsync(entidade, registroId, db.EmpresaIdAtual, ct);
+        var estados = estadosAntes.Count == 0 ? estadosAntes
+            : await avaliador.AvaliarAsync(entidade, registroId, db.EmpresaIdAtual, ct,
+                new Infrastructure.Formulas.ValoresEmEdicao(Personalizados: valores.ToDictionary(kv => kv.Key, kv => (object?)kv.Value)));
         var quem = db.QuemAcessaAtual;
 
         foreach (var (campoId, valor) in valores)
@@ -62,11 +68,12 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
 
             existentes.TryGetValue(campoId, out var vc);
             estados.TryGetValue(campo.Chave, out var estado);
+            estadosAntes.TryGetValue(campo.Chave, out var estadoAntes);
             if (!PermissoesCampo.PodeVer(campo, quem))
                 throw new AcessoNegadoException($"Você não tem acesso ao campo \"{campo.Nome}\".");
             if (!PermissoesCampo.PodeEditar(campo, quem) && !MesmoValor(vc, campo, valor))
                 throw new AcessoNegadoException($"Você não pode editar o campo \"{campo.Nome}\".");
-            if (estado is { Bloqueado: true } && !MesmoValor(vc, campo, valor))
+            if (estadoAntes is { Bloqueado: true } && !MesmoValor(vc, campo, valor))
                 throw new RegraNegocioException($"O campo \"{campo.Nome}\" está bloqueado para edição neste registro.");
             var obrigatorio = estado?.Obrigatorio ?? false;
             if (ConversorValorCampo.EhVazio(valor))

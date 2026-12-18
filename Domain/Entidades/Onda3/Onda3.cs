@@ -107,6 +107,12 @@ public class ItemChecklistEtapa : EntidadeBase
     public string Texto { get; set; } = string.Empty;
     public bool Obrigatorio { get; set; }
     public int Ordem { get; set; }
+
+    /// <summary>
+    /// Campo do negócio (do sistema ou personalizado) ligado ao item: o item fica concluído quando o campo
+    /// está preenchido e não é marcado à mão. Só o id (sem chave estrangeira), conferido ao gravar.
+    /// </summary>
+    public long? CampoId { get; set; }
 }
 
 public class RespostaChecklistNegocio : EntidadeBase

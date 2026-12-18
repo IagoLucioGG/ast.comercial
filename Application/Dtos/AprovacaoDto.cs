@@ -31,6 +31,8 @@ public class FluxoAprovacaoDto
     public string Nome { get; set; } = string.Empty;
     /// <summary>Alerta | Bloqueio | ControleAlcada. Alerta nunca gera solicitação.</summary>
     public string Tipo { get; set; } = "ControleAlcada";
+    /// <summary>Cadastro em que a regra vale: Proposta ou Negocio. Não muda depois de criado.</summary>
+    public string Entidade { get; set; } = "Proposta";
     public string? Mensagem { get; set; }
     public int Ordem { get; set; }
     /// <summary>Nulo na entrada: cria como ativo / mantém o valor atual.</summary>
@@ -56,6 +58,21 @@ public class PropostaResumoAprovacaoDto
     public string? MoedaCodigo { get; set; }
     /// <summary>Desconto total efetivo (itens + desconto da proposta) em % do valor bruto.</summary>
     public decimal DescontoPercentual { get; set; }
+    public string? StatusAprovacao { get; set; }
+}
+
+/// <summary>Resumo do registro em aprovação, igual para proposta e negócio (a caixa de aprovações usa este).</summary>
+public class RegistroResumoAprovacaoDto
+{
+    public long Id { get; set; }
+    public int? Numero { get; set; }
+    public string? Titulo { get; set; }
+    public long? ClienteId { get; set; }
+    public string? ClienteNome { get; set; }
+    public decimal? Valor { get; set; }
+    public long? MoedaId { get; set; }
+    public string? MoedaSimbolo { get; set; }
+    public string? MoedaCodigo { get; set; }
     public string? StatusAprovacao { get; set; }
 }
 
@@ -98,8 +115,12 @@ public class SolicitacaoAprovacaoDto
     /// <summary>O usuário logado pode aprovar/rejeitar agora (aprovador do nível atual ou Administrador).</summary>
     public bool PodeDecidir { get; set; }
     public PropostaResumoAprovacaoDto? Proposta { get; set; }
+    public RegistroResumoAprovacaoDto? Registro { get; set; }
     public List<PassoAprovacaoDto> Passos { get; set; } = [];
 }
+
+/// <summary>O que falta na aprovação do registro; PodeSolicitar = a tela oferece "Solicitar aprovação".</summary>
+public record PendenciaAprovacaoDto(string Mensagem, bool PodeSolicitar);
 
 public record DecisaoAprovacaoRequest(string? Comentario, string? Observacao);
 public record SolicitarAprovacaoRequest(string? Observacao);

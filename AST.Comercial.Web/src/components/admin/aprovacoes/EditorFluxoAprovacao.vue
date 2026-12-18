@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import UiModal from '@/components/ui/UiModal.vue'
-import { apiAprov, type CampoFiltro, type Fluxo } from '@/components/aprovacoes/aprovacaoApi'
+import { apiAprov, type CampoFiltro, type EntidadeAprovacao, type Fluxo } from '@/components/aprovacoes/aprovacaoApi'
 import { useToast } from '@/composables/useToast'
 import '../comum/admin-comum.css'
 
@@ -11,9 +11,11 @@ const props = defineProps<{
   modelValue: boolean
   /** null = novo fluxo */
   fluxo: Fluxo | null
-  campos: CampoFiltro[]
+  /** Campos de filtro de cada cadastro (Proposta, Negocio). */
+  camposPorEntidade: Record<string, CampoFiltro[]>
   usuarios: OpcaoSimples[]
   moedas: OpcaoSimples[]
+  funis: OpcaoSimples[]
 }>()
 const emit = defineEmits<{ 'update:modelValue': [v: boolean]; salvo: [] }>()
 const toast = useToast()
@@ -33,7 +35,15 @@ const TIPOS = [
   { valor: 'Alerta', rotulo: 'Alerta (não gera solicitação)', ajuda: 'Apenas informativo: nunca cria solicitação.' },
 ]
 
+const ENTIDADES: { valor: EntidadeAprovacao; rotulo: string; ajuda: string }[] = [
+  { valor: 'Proposta', rotulo: 'Proposta', ajuda: 'Avaliada ao salvar a proposta; aguardando ou rejeitada não pode ser compartilhada.' },
+  { valor: 'Negocio', rotulo: 'Negócio', ajuda: 'O negócio que se enquadrar só pode ser ganho depois de aprovado.' },
+]
+
 const nome = ref('')
+const entidade = ref<EntidadeAprovacao>('Proposta')
+const campos = computed(() => props.camposPorEntidade[entidade.value] ?? [])
+const nomeRegistros = computed(() => (entidade.value === 'Negocio' ? 'todos os negócios' : 'todas as propostas'))
 const tipo = ref<Fluxo['tipo']>('ControleAlcada')
 const mensagem = ref('')
 const ordem = ref(0)
@@ -53,6 +63,7 @@ watch(() => props.modelValue, (aberto) => {
   tentou.value = false
   const f = props.fluxo
   nome.value = f?.nome ?? ''
+  entidade.value = f?.entidade ?? 'Proposta'
   tipo.value = f?.tipo ?? 'ControleAlcada'
   mensagem.value = f?.mensagem ?? ''
   ordem.value = f?.ordem ?? 0
@@ -73,13 +84,16 @@ watch(() => props.modelValue, (aberto) => {
   if (!f) niveis.value = [{ descricao: '', aprovadores: [{ tipo: 'usuario', usuarioId: null, perfil: 'Gerente' }] }]
 }, { immediate: true })
 
-function campoDe(chave: string): CampoFiltro | undefined { return props.campos.find((c) => c.campo === chave) }
+function campoDe(chave: string): CampoFiltro | undefined { return campos.value.find((c) => c.campo === chave) }
+
+/** Trocar o cadastro (só em regra nova) descarta as condições: os campos são outros. */
+function mudouEntidade() { grupos.value = [] }
 function operadoresDe(chave: string): string[] { return campoDe(chave)?.operadores ?? Object.keys(OPERADORES) }
 function precisaValor(op: string) { return op !== 'Vazio' && op !== 'NaoVazio' }
 
 // ---- grupos e filtros ----
 function novoFiltro(): FiltroForm {
-  const c = props.campos[0]
+  const c = campos.value[0]
   return { campo: c?.campo ?? 'DescontoPercentual', operador: c?.operadores[2] ?? 'Maior', valor: '' }
 }
 function addGrupo() { grupos.value.push([novoFiltro()]) }
@@ -131,6 +145,7 @@ async function salvar() {
   const corpo: Fluxo = {
     id: props.fluxo?.id ?? null,
     nome: nome.value.trim(),
+    entidade: entidade.value,
     tipo: tipo.value,
     mensagem: mensagem.value.trim() || null,
     ordem: Number(ordem.value) || 0,
@@ -170,6 +185,13 @@ async function salvar() {
           <input id="fa-nome" v-model="nome" class="adm-input" maxlength="300" placeholder="Ex.: Desconto acima de 10%" />
         </div>
         <div class="adm-campo">
+          <label for="fa-entidade">Vale para</label>
+          <select id="fa-entidade" v-model="entidade" class="adm-select" :disabled="!!fluxo?.id" @change="mudouEntidade">
+            <option v-for="e in ENTIDADES" :key="e.valor" :value="e.valor">{{ e.rotulo }}</option>
+          </select>
+          <span class="adm-ajuda">{{ ENTIDADES.find((e) => e.valor === entidade)?.ajuda }}{{ fluxo?.id ? ' Não muda depois de criada.' : '' }}</span>
+        </div>
+        <div class="adm-campo">
           <label for="fa-tipo">Tipo</label>
           <select id="fa-tipo" v-model="tipo" class="adm-select">
             <option v-for="t in TIPOS" :key="t.valor" :value="t.valor">{{ t.rotulo }}</option>
@@ -193,8 +215,8 @@ async function salvar() {
           <h4>Condições</h4>
           <button type="button" class="adm-btn" @click="addGrupo"><i class="mdi mdi-plus"></i> Adicionar grupo</button>
         </header>
-        <p class="adm-ajuda">Dentro de um grupo todas as condições valem (E). Basta um grupo se cumprir (OU). Sem condições, o fluxo vale para toda proposta.</p>
-        <p v-if="!grupos.length" class="vazio">Sem condições: o fluxo se aplica a todas as propostas.</p>
+        <p class="adm-ajuda">Dentro de um grupo todas as condições valem (E). Basta um grupo se cumprir (OU). Sem condições, o fluxo vale para {{ nomeRegistros }}.</p>
+        <p v-if="!grupos.length" class="vazio">Sem condições: o fluxo se aplica a {{ nomeRegistros }}.</p>
         <div v-for="(g, gi) in grupos" :key="gi" class="grupo">
           <div class="grupo-tit">{{ gi === 0 ? 'Grupo 1' : `OU grupo ${gi + 1}` }}</div>
           <div v-for="(f, fi) in g" :key="fi" class="filtro">
@@ -212,6 +234,10 @@ async function salvar() {
               <select v-else-if="campoDe(f.campo)?.tipo === 'moeda'" v-model="f.valor" class="adm-select" :aria-label="`Valor da condição ${gi + 1}.${fi + 1}`">
                 <option value="">Escolha a moeda</option>
                 <option v-for="m in moedas" :key="m.id" :value="String(m.id)">{{ m.nome }}</option>
+              </select>
+              <select v-else-if="campoDe(f.campo)?.tipo === 'funil'" v-model="f.valor" class="adm-select" :aria-label="`Valor da condição ${gi + 1}.${fi + 1}`">
+                <option value="">Escolha o funil</option>
+                <option v-for="fu in funis" :key="fu.id" :value="String(fu.id)">{{ fu.nome }}</option>
               </select>
               <input
                 v-else v-model="f.valor" class="adm-input" :aria-label="`Valor da condição ${gi + 1}.${fi + 1}`"

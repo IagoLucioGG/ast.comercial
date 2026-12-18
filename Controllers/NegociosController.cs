@@ -11,8 +11,18 @@ namespace AST.Comercial.Controllers;
 /// <summary>Corpo opcional da ação Perder.</summary>
 public record PerderNegocioRequest(long? MotivoPerdaId);
 
-public class NegociosController(INegocioServico servico) : ODataController
+public class NegociosController(INegocioServico servico, IFluxoAprovacaoServico fluxos) : ODataController
 {
+    private static readonly System.Text.Json.JsonSerializerOptions OpcoesApi = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    /// <summary>Pede a aprovação do negócio pela regra que se aplica (vale para ganhar). 422 se nenhuma se aplicar.</summary>
+    [HttpPost("odata/Negocios({key})/SolicitarAprovacao")]
+    public async Task<ActionResult> SolicitarAprovacao(long key, [FromBody] Application.Dtos.SolicitarAprovacaoRequest? corpo, CancellationToken ct)
+    {
+        try { return new JsonResult(await fluxos.SolicitarAprovacaoNegocioAsync(key, corpo?.Observacao, ct), OpcoesApi); }
+        catch (KeyNotFoundException) { return NotFound(); }
+    }
+
     [EnableQuery]
     public IQueryable<Negocio> Get() => servico.ObterTodos();
 
@@ -59,7 +69,8 @@ public class NegociosController(INegocioServico servico) : ODataController
         try
         {
             var pendencias = await servico.ObterPendenciasGanhoAsync(key, cancellationToken);
-            return Ok(new { pendencias });
+            var aprovacao = await fluxos.PendenciaAprovacaoNegocioAsync(key, cancellationToken);
+            return Ok(new { pendencias, podeSolicitarAprovacao = aprovacao?.PodeSolicitar == true });
         }
         catch (KeyNotFoundException)
         {

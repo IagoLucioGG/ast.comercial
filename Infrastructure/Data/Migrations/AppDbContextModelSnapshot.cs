@@ -3051,6 +3051,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<long?>("ResponsavelId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("StatusAprovacao")
+                        .HasColumnType("text");
+
                     b.Property<long?>("StatusId")
                         .HasColumnType("bigint");
 

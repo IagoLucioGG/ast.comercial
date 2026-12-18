@@ -110,7 +110,7 @@ public class FluxosAprovacaoApiController(IFluxoAprovacaoServico servico) : Cont
 
     /// <summary>Campos e operadores que podem ser usados nos filtros.</summary>
     [HttpGet("campos")]
-    public ActionResult Campos() => Ok(servico.CamposFiltro());
+    public ActionResult Campos([FromQuery] string? entidade) => Ok(servico.CamposFiltro(entidade));
 
     [HttpGet("{id:long}")]
     public async Task<ActionResult> Obter(long id, CancellationToken ct)

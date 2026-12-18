@@ -32,6 +32,22 @@ export interface PropostaResumo {
   statusAprovacao: string | null
 }
 
+/** Resumo do registro em aprovação (proposta ou negócio). */
+export interface RegistroResumo {
+  id: number
+  numero: number | null
+  titulo: string | null
+  clienteId: number | null
+  clienteNome: string | null
+  valor: number | null
+  moedaId: number | null
+  moedaSimbolo: string | null
+  moedaCodigo: string | null
+  statusAprovacao: string | null
+}
+
+export type EntidadeAprovacao = 'Proposta' | 'Negocio'
+
 export interface Solicitacao {
   id: number
   fluxoId: number
@@ -52,6 +68,7 @@ export interface Solicitacao {
   comentarioDecisao: string | null
   podeDecidir: boolean
   proposta: PropostaResumo | null
+  registro: RegistroResumo | null
   passos: PassoAprovacao[]
 }
 
@@ -62,6 +79,8 @@ export interface Fluxo {
   id: number | null
   nome: string
   tipo: 'Alerta' | 'Bloqueio' | 'ControleAlcada'
+  /** Cadastro em que a regra vale (não muda depois de criada). */
+  entidade: EntidadeAprovacao
   mensagem: string | null
   ordem: number
   ativo: boolean | null
@@ -126,7 +145,7 @@ function mensagemPadrao(status: number): string {
 }
 
 // ---- helpers de exibição ----
-export function dinheiro(r: PropostaResumo | null): string {
+export function dinheiro(r: { valor: number | null; moedaCodigo: string | null; moedaSimbolo: string | null } | null): string {
   if (!r || r.valor === null) return '-'
   if (r.moedaCodigo && r.moedaSimbolo) registrarSimbolos([{ Codigo: r.moedaCodigo, Simbolo: r.moedaSimbolo }])
   return formatarMoeda(r.valor, r.moedaCodigo)

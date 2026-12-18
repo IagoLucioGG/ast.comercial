@@ -31,6 +31,12 @@ public class Negocio : EntidadeBase
     public long? ResponsavelId { get; set; }
     public Usuario? Responsavel { get; set; }
 
+    /// <summary>
+    /// Situação na regra de aprovação (fluxo de aprovação de negócio). Nulo = não passou por aprovação.
+    /// Só o fluxo muda (solicitar, aprovar, rejeitar); mudar valor, cliente, responsável, funil, moeda ou itens reabre.
+    /// </summary>
+    public StatusAprovacaoProposta? StatusAprovacao { get; set; }
+
     public ICollection<Atividade> Atividades { get; set; } = [];
     public ICollection<Proposta> Propostas { get; set; } = [];
     public ICollection<ValorCampo> OutrasPropriedades { get; set; } = [];

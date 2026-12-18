@@ -1,24 +1,32 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import TrilhaAprovacao from './TrilhaAprovacao.vue'
 import { dataHora, dinheiro, iniciaisDe, numeroProposta, situacaoVisual, type Solicitacao } from './aprovacaoApi'
 
-defineProps<{ solicitacao: Solicitacao; comAcoes?: boolean; ocupado?: boolean }>()
+const props = defineProps<{ solicitacao: Solicitacao; comAcoes?: boolean; ocupado?: boolean }>()
 defineEmits<{ aprovar: [s: Solicitacao]; rejeitar: [s: Solicitacao] }>()
 
 const aberto = ref(false)
+
+// Proposta ou negócio: rótulo, número, link e resumo comuns.
+const ehNegocio = computed(() => props.solicitacao.entidade === 'Negocio')
+const resumo = computed(() => props.solicitacao.registro ?? props.solicitacao.proposta)
+const link = computed(() => `/${ehNegocio.value ? 'negocios' : 'propostas'}/${props.solicitacao.registroId}`)
+const numero = computed(() => (ehNegocio.value
+  ? `Negócio ${props.solicitacao.registroId}`
+  : props.solicitacao.proposta ? numeroProposta(props.solicitacao.proposta) : `Proposta ${props.solicitacao.registroId}`))
 </script>
 
 <template>
-  <article class="cartao" :aria-label="`Aprovação da proposta ${solicitacao.proposta ? numeroProposta(solicitacao.proposta) : solicitacao.registroId}`">
+  <article class="cartao" :aria-label="`Aprovação ${ehNegocio ? 'do negócio' : 'da proposta'} ${numero}`">
     <header class="topo">
       <div class="ident">
-        <span class="numero">{{ solicitacao.proposta ? numeroProposta(solicitacao.proposta) : `Proposta ${solicitacao.registroId}` }}</span>
-        <RouterLink class="titulo" :to="`/propostas/${solicitacao.registroId}`">
-          {{ solicitacao.proposta?.titulo || 'Sem título' }}
+        <span class="numero">{{ numero }}</span>
+        <RouterLink class="titulo" :to="link">
+          {{ resumo?.titulo || 'Sem título' }}
         </RouterLink>
-        <span v-if="solicitacao.proposta?.clienteNome" class="cliente"><i class="mdi mdi-domain"></i> {{ solicitacao.proposta.clienteNome }}</span>
+        <span v-if="resumo?.clienteNome" class="cliente"><i class="mdi mdi-domain"></i> {{ resumo.clienteNome }}</span>
       </div>
       <div class="selos">
         <UiBadge :tom="situacaoVisual(solicitacao.situacao).tom">{{ situacaoVisual(solicitacao.situacao).rotulo }}</UiBadge>
@@ -27,8 +35,8 @@ const aberto = ref(false)
     </header>
 
     <dl class="dados">
-      <div><dt>Valor</dt><dd>{{ dinheiro(solicitacao.proposta) }}</dd></div>
-      <div><dt>Desconto</dt><dd>{{ solicitacao.proposta ? `${solicitacao.proposta.descontoPercentual.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%` : '-' }}</dd></div>
+      <div><dt>Valor</dt><dd>{{ dinheiro(resumo) }}</dd></div>
+      <div v-if="!ehNegocio"><dt>Desconto</dt><dd>{{ solicitacao.proposta ? `${solicitacao.proposta.descontoPercentual.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%` : '-' }}</dd></div>
       <div><dt>Fluxo</dt><dd>{{ solicitacao.fluxoNome || '-' }}</dd></div>
       <div>
         <dt>Solicitado por</dt>
@@ -50,7 +58,7 @@ const aberto = ref(false)
       <button type="button" class="link-btn" :aria-expanded="aberto" @click="aberto = !aberto">
         <i class="mdi" :class="aberto ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i> {{ aberto ? 'Ocultar níveis' : 'Ver níveis' }}
       </button>
-      <RouterLink class="link-btn" :to="`/propostas/${solicitacao.registroId}`"><i class="mdi mdi-open-in-new"></i> Abrir proposta</RouterLink>
+      <RouterLink class="link-btn" :to="link"><i class="mdi mdi-open-in-new"></i> {{ ehNegocio ? 'Abrir negócio' : 'Abrir proposta' }}</RouterLink>
       <span class="espaco"></span>
       <template v-if="comAcoes && solicitacao.situacao === 'EmAndamento'">
         <button type="button" class="btn perigo" :disabled="ocupado || !solicitacao.podeDecidir" @click="$emit('rejeitar', solicitacao)"><i class="mdi mdi-close"></i> Rejeitar</button>

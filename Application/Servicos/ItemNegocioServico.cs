@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AST.Comercial.Application.Servicos;
 
-public class ItemNegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador) : IItemNegocioServico
+public class ItemNegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador, IFluxoAprovacaoServico fluxos) : IItemNegocioServico
 {
     public IQueryable<ItemNegocio> ObterTodos() => db.ItensNegocio.AsNoTracking();
 
@@ -45,6 +45,8 @@ public class ItemNegocioServico(AppDbContext db, IFilaAutomacaoPublicador public
 
         db.ItensNegocio.Add(item);
         await db.SaveChangesAsync(ct);
+        // Produto no negócio é filtro das regras de aprovação: entrou produto, a aprovação reabre.
+        if (item.ProdutoId is not null) await fluxos.ReabrirAprovacaoNegocioAsync(item.NegocioId, ct);
         return item;
     }
 
@@ -75,6 +77,7 @@ public class ItemNegocioServico(AppDbContext db, IFilaAutomacaoPublicador public
         item.Total = CalcularTotal(item.Quantidade, item.PrecoUnitario, item.Desconto);
 
         await db.SaveChangesAsync(ct);
+        if (item.ProdutoId != produtoAnterior) await fluxos.ReabrirAprovacaoNegocioAsync(negocioId, ct);
         return item;
     }
 
@@ -84,6 +87,7 @@ public class ItemNegocioServico(AppDbContext db, IFilaAutomacaoPublicador public
         if (item is null) return false;
         item.Ativo = false;
         await db.SaveChangesAsync(ct);
+        if (item.ProdutoId is not null) await fluxos.ReabrirAprovacaoNegocioAsync(item.NegocioId, ct);
         return true;
     }
 

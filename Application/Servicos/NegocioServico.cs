@@ -10,8 +10,12 @@ using AST.Comercial.Application.Negocios;
 namespace AST.Comercial.Application.Servicos;
 
 public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador, IIntegracaoEventoPublicador integracaoPublicador,
-    IChecklistServico checklists, IPermissaoServico permissoes) : INegocioServico
+    IChecklistServico checklists, IPermissaoServico permissoes, IFluxoAprovacaoServico fluxos) : INegocioServico
 {
+    /// <summary>O que as regras de aprovação de negócio olham: mudou, a aprovação reabre.</summary>
+    private static (decimal?, long, long?, long, long?) AssinaturaAprovacao(Negocio n)
+        => (n.Valor, n.ClienteId, n.ResponsavelId, n.FunilId, n.MoedaId);
+
     public IQueryable<Negocio> ObterTodos()
         => db.Negocios.AsNoTracking();
 
@@ -23,6 +27,7 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         var negocio = new Negocio();
         delta.Patch(negocio);
         negocio.EmpresaId = db.EmpresaIdAtual;
+        negocio.StatusAprovacao = null; // só o fluxo de aprovação muda
         negocio.ResponsavelId ??= db.UsuarioIdAtual;
         await ValidarResponsavelAsync(negocio.ResponsavelId, ct);
         await ValidarContatoPrincipalAsync(negocio, ct);
@@ -71,9 +76,11 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         var (contatoAnteriorId, clienteAnteriorId) = (negocio.PessoaContatoId, negocio.ClienteId);
         var (statusAnteriorId, fechadoEmAnterior, motivoAnteriorId) = (negocio.StatusId, negocio.FechadoEm, negocio.MotivoPerdaId);
         var situacaoAnterior = RegrasFechamentoNegocio.Situacao(await ObterTipoStatusAsync(statusAnteriorId, ct), fechadoEmAnterior);
+        var (assinaturaAntes, aprovacaoAntes) = (AssinaturaAprovacao(negocio), negocio.StatusAprovacao);
 
         delta.Patch(negocio);
         negocio.EmpresaId = empresaId; // o tenant nunca muda via PATCH
+        negocio.StatusAprovacao = aprovacaoAntes; // só o fluxo de aprovação muda (solicitar, aprovar, rejeitar)
 
         // Ganhar, perder e reabrir só pelas ações próprias (regras do funil, automações e envio ao ERP).
         try
@@ -124,6 +131,8 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         }
 
         await db.SaveChangesAsync(ct);
+        if (AssinaturaAprovacao(negocio) != assinaturaAntes)
+            await fluxos.ReabrirAprovacaoNegocioAsync(negocio.Id, ct);
 
         await publicador.PublicarEventoAsync(new EventoAutomacao
         {
@@ -203,6 +212,9 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         // Itens obrigatórios do checklist da etapa atual também impedem o ganho.
         try { await checklists.ValidarObrigatoriosAsync(id, negocio.EtapaId, ct); }
         catch (RegraNegocioException ex) { pendencias.Add(ex.Message); }
+
+        // Regra de aprovação de negócio: só ganha depois de aprovado.
+        if (await fluxos.PendenciaAprovacaoNegocioAsync(id, ct) is { } aprovacao) pendencias.Add(aprovacao.Mensagem);
 
         return pendencias;
     }

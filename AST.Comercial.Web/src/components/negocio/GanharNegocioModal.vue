@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import { useAcoesNegocio } from '@/composables/useAcoesNegocio'
 import { odataRequest } from '@/services/api'
+import { useToast } from '@/composables/useToast'
 
 const props = defineProps<{ modelValue: boolean; negocioId: number | null; titulo?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [v: boolean]; ganho: [id: number] }>()
@@ -11,22 +12,43 @@ const { ganhar, processando } = useAcoesNegocio()
 const verificando = ref(false)
 const pendencias = ref<string[]>([])
 const erro = ref('')
+/** Regra de aprovação de negócio: o servidor diz se dá para pedir a aprovação agora. */
+const podeSolicitar = ref(false)
+const solicitando = ref(false)
+const toast = useToast()
 
-// Ao abrir, pergunta ao servidor o que falta (regras do funil) para avisar antes de tentar ganhar.
-watch(() => props.modelValue, async (aberto) => {
-  if (!aberto || props.negocioId === null) return
+// Ao abrir, pergunta ao servidor o que falta (regras do funil e de aprovação) para avisar antes de tentar ganhar.
+async function verificar() {
+  if (props.negocioId === null) return
   verificando.value = true
   pendencias.value = []
+  podeSolicitar.value = false
   erro.value = ''
   try {
-    const r = await odataRequest<{ pendencias: string[] }>('GET', `Negocios(${props.negocioId})/PendenciasGanho`)
+    const r = await odataRequest<{ pendencias: string[]; podeSolicitarAprovacao?: boolean }>('GET', `Negocios(${props.negocioId})/PendenciasGanho`)
     pendencias.value = r.pendencias ?? []
+    podeSolicitar.value = r.podeSolicitarAprovacao === true
   } catch (e) {
     erro.value = e instanceof Error ? e.message : 'Não foi possível verificar o negócio.'
   } finally {
     verificando.value = false
   }
-})
+}
+watch(() => props.modelValue, (aberto) => { if (aberto) verificar() })
+
+async function solicitarAprovacao() {
+  if (props.negocioId === null) return
+  solicitando.value = true
+  try {
+    await odataRequest('POST', `Negocios(${props.negocioId})/SolicitarAprovacao`, {})
+    toast.success('Aprovação solicitada. Os aprovadores veem o pedido em Aprovações.')
+    await verificar()
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Não foi possível solicitar a aprovação.')
+  } finally {
+    solicitando.value = false
+  }
+}
 
 async function confirmar() {
   if (props.negocioId === null) return
@@ -46,7 +68,10 @@ async function confirmar() {
     <div v-else-if="pendencias.length" class="gn-alerta" role="alert">
       <strong>Antes de ganhar, resolva:</strong>
       <ul><li v-for="p in pendencias" :key="p">{{ p }}</li></ul>
-      <small>Essas exigências vêm das regras do funil (Administração → Funis).</small>
+      <small>Essas exigências vêm das regras do funil (Administração → Funis) e das regras de aprovação.</small>
+      <button v-if="podeSolicitar" type="button" class="gn-btn gn-solicitar" :disabled="solicitando" @click="solicitarAprovacao">
+        <i class="mdi mdi-account-check-outline" aria-hidden="true"></i> {{ solicitando ? 'Solicitando...' : 'Solicitar aprovação' }}
+      </button>
     </div>
     <p v-else class="gn-info">Confirma que este negócio foi ganho? As integrações configuradas (como o ERP) serão acionadas.</p>
 
@@ -65,7 +90,8 @@ async function confirmar() {
 .gn-erro { font-size: 13px; color: var(--danger); }
 .gn-alerta { border: 1px solid rgba(245, 158, 11, .5); background: rgba(245, 158, 11, .08); border-radius: 8px; padding: 12px 14px; font-size: 13px; color: var(--text-primary); }
 .gn-alerta ul { margin: 8px 0; padding-left: 18px; }
-.gn-alerta small { color: var(--text-muted); }
+.gn-alerta small { color: var(--text-muted); display: block; }
+.gn-solicitar { margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; }
 .gn-btn { padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-secondary); font-size: 12px; font-weight: 600; cursor: pointer; }
 .gn-btn:hover:not(:disabled) { background: var(--bg-elevated); color: var(--text-primary); }
 .gn-btn:disabled { opacity: .5; cursor: not-allowed; }

@@ -52,9 +52,11 @@ function abrir(s: Solicitacao, m: 'aprovar' | 'rejeitar') {
 }
 
 const contextoModal = computed(() => {
-  const p = alvo.value?.proposta
-  if (!p) return ''
-  return `${numeroProposta(p)} · ${p.titulo ?? 'Sem título'} (nível ${alvo.value?.nivelAtual}/${alvo.value?.totalNiveis})`
+  const s = alvo.value
+  const r = s?.registro ?? s?.proposta
+  if (!s || !r) return ''
+  const numero = s.entidade === 'Negocio' ? `Negócio ${s.registroId}` : s.proposta ? numeroProposta(s.proposta) : `Proposta ${s.registroId}`
+  return `${numero} · ${r.titulo ?? 'Sem título'} (nível ${s.nivelAtual}/${s.totalNiveis})`
 })
 
 async function confirmar(comentario: string) {
@@ -63,7 +65,7 @@ async function confirmar(comentario: string) {
   try {
     const r = await apiAprov<Solicitacao>('POST', `/api/aprovacoes/${alvo.value.id}/${modo.value}`, { comentario })
     toast.success(
-      modo.value === 'rejeitar' ? 'Proposta rejeitada.'
+      modo.value === 'rejeitar' ? (alvo.value.entidade === 'Negocio' ? 'Negócio rejeitado.' : 'Proposta rejeitada.')
         : r.situacao === 'Aprovada' ? 'Aprovação concluída.' : `Nível aprovado. Segue para o nível ${r.nivelAtual}.`,
     )
     modalAberto.value = false

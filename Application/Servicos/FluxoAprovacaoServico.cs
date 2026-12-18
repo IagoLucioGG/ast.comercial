@@ -81,6 +81,32 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
     private static readonly string[] OpsNumericos = ["Igual", "Diferente", "Maior", "Menor", "MaiorOuIgual", "MenorOuIgual", "Vazio", "NaoVazio"];
     private static readonly string[] OpsId = ["Igual", "Diferente", "Vazio", "NaoVazio"];
 
+    /// <summary>Cadastros com regra de aprovação.</summary>
+    // List (e não array): o Contains de array vira span no C# 14 e o EF não consegue traduzir.
+    private static readonly List<EntidadeAlvo> EntidadesComAprovacao = [EntidadeAlvo.Proposta, EntidadeAlvo.Negocio];
+
+    private static readonly CampoFiltroAprovacaoDto[] CamposNegocio =
+    [
+        new("Valor", "Valor do negócio", "numero", OpsNumericos, "Valor do negócio (na moeda dele; combine com o filtro de moeda)."),
+        new("ResponsavelId", "Responsável", "usuario", OpsId, "Id do usuário responsável; vários separados por vírgula."),
+        new("ClienteId", "Cliente", "cliente", OpsId, "Id do cliente; vários separados por vírgula."),
+        new("FunilId", "Funil", "funil", OpsId, "Id do funil; vários separados por vírgula."),
+        new("ProdutoId", "Produto (em qualquer item)", "produto", OpsId, "Id do produto; vários separados por vírgula. Igual = algum item é de um deles."),
+        new("MoedaId", "Moeda", "moeda", OpsId, "Id da moeda; vários separados por vírgula."),
+    ];
+
+    private static CampoFiltroAprovacaoDto[] CamposDe(EntidadeAlvo alvo) => alvo == EntidadeAlvo.Negocio ? CamposNegocio : Campos;
+
+    /// <summary>"Proposta"/"Negocio" (sem acento ou com) → cadastro; nulo/vazio = Proposta (compatível).</summary>
+    private static EntidadeAlvo EntidadeDe(string? entidade)
+    {
+        var e = (entidade ?? "").Trim();
+        if (e.Length == 0) return EntidadeAlvo.Proposta;
+        if (e.Equals("Negócio", StringComparison.OrdinalIgnoreCase)) return EntidadeAlvo.Negocio;
+        if (Enum.TryParse<EntidadeAlvo>(e, true, out var alvo) && EntidadesComAprovacao.Contains(alvo)) return alvo;
+        throw new RegraNegocioException("Regras de aprovação valem para propostas e negócios (entidade Proposta ou Negocio).");
+    }
+
     private static readonly CampoFiltroAprovacaoDto[] Campos =
     [
         new("DescontoPercentual", "Desconto total (%)", "numero", OpsNumericos,
@@ -97,11 +123,13 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
 
     public IReadOnlyList<CampoFiltroAprovacaoDto> CamposFiltro() => Campos;
 
+    public IReadOnlyList<CampoFiltroAprovacaoDto> CamposFiltro(string? entidade) => CamposDe(EntidadeDe(entidade));
+
     public async Task<List<FluxoAprovacaoDto>> ListarFluxosAsync(CancellationToken ct = default)
     {
         var t = db.EmpresaIdAtual;
         var ids = await db.FluxosAprovacao.IgnoreQueryFilters().AsNoTracking()
-            .Where(f => f.EmpresaId == t && f.EntidadeAlvo == EntidadeAlvo.Proposta)
+            .Where(f => f.EmpresaId == t && EntidadesComAprovacao.Contains(f.EntidadeAlvo))
             .OrderBy(f => f.Ordem).ThenBy(f => f.Id).Select(f => f.Id).ToListAsync(ct);
         var fluxos = await CarregarFluxosAsync(ids, ct);
         var nomes = await NomesUsuariosAsync(fluxos.Values.SelectMany(f => f.Niveis).SelectMany(n => n.Aprovadores)
@@ -119,14 +147,15 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
 
     public async Task<FluxoAprovacaoDto> CriarFluxoAsync(FluxoAprovacaoDto entrada, CancellationToken ct = default)
     {
-        var tipo = await ValidarFluxoAsync(entrada, ct);
+        var alvo = EntidadeDe(entrada.Entidade);
+        var tipo = await ValidarFluxoAsync(entrada, alvo, ct);
         var fluxo = new FluxoAprovacao
         {
             EmpresaId = db.EmpresaIdAtual,
-            EntidadeAlvo = EntidadeAlvo.Proposta,
+            EntidadeAlvo = alvo,
             Ativo = entrada.Ativo ?? true
         };
-        AplicarEntrada(fluxo, entrada, tipo);
+        AplicarEntrada(fluxo, entrada, tipo, alvo);
         db.FluxosAprovacao.Add(fluxo);
         await db.SaveChangesAsync(ct);
         return (await ObterFluxoAsync(fluxo.Id, ct))!;
@@ -137,10 +166,13 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         var t = db.EmpresaIdAtual;
         var fluxo = await db.FluxosAprovacao.IgnoreQueryFilters()
             .Include(f => f.Filtros).Include(f => f.Niveis).ThenInclude(n => n.Aprovadores)
-            .FirstOrDefaultAsync(f => f.Id == id && f.EmpresaId == t && f.EntidadeAlvo == EntidadeAlvo.Proposta, ct);
+            .FirstOrDefaultAsync(f => f.Id == id && f.EmpresaId == t && EntidadesComAprovacao.Contains(f.EntidadeAlvo), ct);
         if (fluxo is null) return null;
 
-        var tipo = await ValidarFluxoAsync(entrada, ct);
+        // O cadastro da regra não muda (as solicitações já feitas apontam para registros dele).
+        if (!string.IsNullOrWhiteSpace(entrada.Entidade) && EntidadeDe(entrada.Entidade) != fluxo.EntidadeAlvo)
+            throw new RegraNegocioException("O cadastro de uma regra de aprovação não pode ser trocado. Crie uma regra nova.");
+        var tipo = await ValidarFluxoAsync(entrada, fluxo.EntidadeAlvo, ct);
 
         db.RemoveRange(fluxo.Niveis.SelectMany(n => n.Aprovadores));
         db.RemoveRange(fluxo.Niveis);
@@ -148,7 +180,7 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         fluxo.Niveis = [];
         fluxo.Filtros = [];
 
-        AplicarEntrada(fluxo, entrada, tipo);
+        AplicarEntrada(fluxo, entrada, tipo, fluxo.EntidadeAlvo);
         if (entrada.Ativo is { } ativo) fluxo.Ativo = ativo;
         if (!fluxo.Ativo) await CancelarEmAndamentoDoFluxoAsync(id, ct);
         await db.SaveChangesAsync(ct);
@@ -160,7 +192,7 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         var t = db.EmpresaIdAtual;
         var fluxo = await db.FluxosAprovacao.IgnoreQueryFilters()
             .Include(f => f.Filtros).Include(f => f.Niveis).ThenInclude(n => n.Aprovadores)
-            .FirstOrDefaultAsync(f => f.Id == id && f.EmpresaId == t && f.EntidadeAlvo == EntidadeAlvo.Proposta, ct);
+            .FirstOrDefaultAsync(f => f.Id == id && f.EmpresaId == t && EntidadesComAprovacao.Contains(f.EntidadeAlvo), ct);
         if (fluxo is null) return false;
 
         var usado = await db.SolicitacoesAprovacao.IgnoreQueryFilters().AnyAsync(s => s.FluxoAprovacaoId == id, ct);
@@ -175,8 +207,9 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         return true;
     }
 
-    private static void AplicarEntrada(FluxoAprovacao fluxo, FluxoAprovacaoDto e, TipoFluxoAprovacao tipo)
+    private static void AplicarEntrada(FluxoAprovacao fluxo, FluxoAprovacaoDto e, TipoFluxoAprovacao tipo, EntidadeAlvo alvo)
     {
+        var campos = CamposDe(alvo);
         fluxo.Nome = e.Nome.Trim();
         fluxo.Tipo = tipo;
         fluxo.Mensagem = string.IsNullOrWhiteSpace(e.Mensagem) ? null : e.Mensagem.Trim();
@@ -190,7 +223,7 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
                 EmpresaId = fluxo.EmpresaId,
                 Grupo = f.Grupo,
                 Ordem = ordem++,
-                CampoReferencia = Campos.First(c => c.Campo.Equals(f.CampoReferencia.Trim(), StringComparison.OrdinalIgnoreCase)).Campo,
+                CampoReferencia = campos.First(c => c.Campo.Equals(f.CampoReferencia.Trim(), StringComparison.OrdinalIgnoreCase)).Campo,
                 Operador = Enum.Parse<OperadorFiltro>(f.Operador.Trim(), true),
                 Valor = string.IsNullOrWhiteSpace(f.Valor) ? null : f.Valor.Trim()
             });
@@ -216,8 +249,9 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         }
     }
 
-    private async Task<TipoFluxoAprovacao> ValidarFluxoAsync(FluxoAprovacaoDto e, CancellationToken ct)
+    private async Task<TipoFluxoAprovacao> ValidarFluxoAsync(FluxoAprovacaoDto e, EntidadeAlvo alvo, CancellationToken ct)
     {
+        var campos = CamposDe(alvo);
         var erros = new List<string>();
         if (string.IsNullOrWhiteSpace(e.Nome)) erros.Add("Informe o nome do fluxo.");
         else if (e.Nome.Trim().Length > 300) erros.Add("O nome pode ter até 300 caracteres.");
@@ -238,8 +272,8 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
             var f = e.Filtros[i];
             var p = $"Filtro {i + 1}";
             if (f.Grupo is < 0 or > 100) { erros.Add($"{p}: o grupo deve estar entre 0 e 100."); continue; }
-            var campo = Campos.FirstOrDefault(c => c.Campo.Equals(f.CampoReferencia?.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (campo is null) { erros.Add($"{p}: campo inválido."); continue; }
+            var campo = campos.FirstOrDefault(c => c.Campo.Equals(f.CampoReferencia?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (campo is null) { erros.Add($"{p}: campo inválido para {(alvo == EntidadeAlvo.Negocio ? "negócio" : "proposta")}."); continue; }
             if (!Enum.TryParse<OperadorFiltro>(f.Operador?.Trim(), true, out var op) || !campo.Operadores.Contains(op.ToString()))
             { erros.Add($"{p}: operador inválido para '{campo.Rotulo}'."); continue; }
             if (op is OperadorFiltro.Vazio or OperadorFiltro.NaoVazio) continue;
@@ -285,6 +319,7 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         Id = f.Id,
         Nome = f.Nome,
         Tipo = f.Tipo.ToString(),
+        Entidade = f.EntidadeAlvo.ToString(),
         Mensagem = f.Mensagem,
         Ordem = f.Ordem,
         Ativo = f.Ativo,
@@ -351,11 +386,19 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
             .Where(s => s.FluxoAprovacaoId == fluxoId && (s.Status == StatusSolicitacaoAprovacao.Pendente || s.Status == StatusSolicitacaoAprovacao.AprovadoNivel))
             .ToListAsync(ct);
         if (abertas.Count == 0) return;
-        var propostaIds = abertas.Select(s => s.RegistroId).ToList();
-        var propostas = await db.Propostas.Where(p => propostaIds.Contains(p.Id)).ToListAsync(ct);
+        var propostaIds = abertas.Where(s => s.EntidadeAlvo == EntidadeAlvo.Proposta).Select(s => s.RegistroId).ToList();
+        var negocioIds = abertas.Where(s => s.EntidadeAlvo == EntidadeAlvo.Negocio).Select(s => s.RegistroId).ToList();
+        var propostas = propostaIds.Count == 0 ? [] : await db.Propostas.Where(p => propostaIds.Contains(p.Id)).ToListAsync(ct);
+        var negocios = negocioIds.Count == 0 ? [] : await db.Negocios.Where(n => negocioIds.Contains(n.Id)).ToListAsync(ct);
         foreach (var s in abertas)
         {
             Cancelar(s, "Cancelada: o fluxo foi desativado.");
+            if (s.EntidadeAlvo == EntidadeAlvo.Negocio)
+            {
+                var n = negocios.FirstOrDefault(x => x.Id == s.RegistroId);
+                if (n is { StatusAprovacao: StatusAprovacaoProposta.Pendente }) n.StatusAprovacao = null;
+                continue;
+            }
             var p = propostas.FirstOrDefault(x => x.Id == s.RegistroId);
             if (p is { StatusAprovacao: StatusAprovacaoProposta.Pendente }) p.StatusAprovacao = null;
         }
@@ -413,7 +456,27 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         return set.Count == 0 ? null : set;
     }
 
-    private static bool AvaliarFiltro(FiltroFluxoAprovacao f, DadosProposta d)
+    /// <summary>O que os filtros enxergam de um registro: números e ids pelo nome do campo, e os produtos dos itens.</summary>
+    private sealed record DadosRegistro(Dictionary<string, decimal?> Numeros, Dictionary<string, long?> Ids, HashSet<long> Produtos);
+
+    private static DadosRegistro ParaDados(DadosProposta d) => new(
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["DescontoPercentual"] = d.DescontoPercentual, ["DescontoMaximoItem"] = d.DescontoMaximoItem, ["Valor"] = d.Valor,
+            ["CustoFrete"] = d.CustoFrete, ["NumeroParcelas"] = d.NumeroParcelas,
+        },
+        new(StringComparer.OrdinalIgnoreCase) { ["ResponsavelId"] = d.ResponsavelId, ["ClienteId"] = d.ClienteId, ["MoedaId"] = d.MoedaId },
+        d.Produtos);
+
+    private static DadosRegistro DadosDoNegocio(Negocio n, IEnumerable<long> produtos) => new(
+        new(StringComparer.OrdinalIgnoreCase) { ["Valor"] = n.Valor },
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ResponsavelId"] = n.ResponsavelId, ["ClienteId"] = n.ClienteId, ["FunilId"] = n.FunilId, ["MoedaId"] = n.MoedaId,
+        },
+        produtos.ToHashSet());
+
+    private static bool AvaliarFiltro(FiltroFluxoAprovacao f, DadosRegistro d)
     {
         var op = f.Operador;
         if (f.CampoReferencia.Equals("ProdutoId", StringComparison.OrdinalIgnoreCase))
@@ -426,19 +489,8 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
             return op switch { OperadorFiltro.Igual => algum, OperadorFiltro.Diferente => !algum, _ => false };
         }
 
-        if (f.CampoReferencia.Equals("ResponsavelId", StringComparison.OrdinalIgnoreCase)) return AvaliarId(op, d.ResponsavelId, f.Valor);
-        if (f.CampoReferencia.Equals("ClienteId", StringComparison.OrdinalIgnoreCase)) return AvaliarId(op, d.ClienteId, f.Valor);
-        if (f.CampoReferencia.Equals("MoedaId", StringComparison.OrdinalIgnoreCase)) return AvaliarId(op, d.MoedaId, f.Valor);
-
-        decimal? atual = f.CampoReferencia.ToLowerInvariant() switch
-        {
-            "descontopercentual" => d.DescontoPercentual,
-            "descontomaximoitem" => d.DescontoMaximoItem,
-            "valor" => d.Valor,
-            "custofrete" => d.CustoFrete,
-            "numeroparcelas" => d.NumeroParcelas,
-            _ => null
-        };
+        if (d.Ids.TryGetValue(f.CampoReferencia, out var id)) return AvaliarId(op, id, f.Valor);
+        if (!d.Numeros.TryGetValue(f.CampoReferencia, out var atual)) return false; // campo de outro cadastro
         if (op == OperadorFiltro.Vazio) return atual is null;
         if (op == OperadorFiltro.NaoVazio) return atual is not null;
         if (!TentarDecimal(f.Valor, out var alvoNum)) return false;
@@ -465,7 +517,7 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         return op switch { OperadorFiltro.Igual => contem, OperadorFiltro.Diferente => !contem, _ => false };
     }
 
-    private static bool Enquadra(FluxoAprovacao fluxo, DadosProposta d)
+    private static bool Enquadra(FluxoAprovacao fluxo, DadosRegistro d)
     {
         var filtros = fluxo.Filtros.OrderBy(f => f.Grupo).ThenBy(f => f.Ordem).ToList();
         if (filtros.Count == 0) return true;
@@ -479,15 +531,27 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
     {
         var itens = await db.ItensProposta.AsNoTracking().Where(i => i.PropostaId == p.Id).ToListAsync(ct);
         var dados = Metricas(p, itens);
+        return (await PrimeiroFluxoAsync(EntidadeAlvo.Proposta, ParaDados(dados), ct), dados);
+    }
 
+    private async Task<FluxoAprovacao?> EncontrarFluxoAsync(Negocio n, CancellationToken ct)
+    {
+        var produtos = await db.ItensNegocio.AsNoTracking()
+            .Where(i => i.NegocioId == n.Id && i.ProdutoId != null).Select(i => i.ProdutoId!.Value).ToListAsync(ct);
+        return await PrimeiroFluxoAsync(EntidadeAlvo.Negocio, DadosDoNegocio(n, produtos), ct);
+    }
+
+    /// <summary>Primeira regra ativa do cadastro (por Ordem, depois Id) que gera solicitação e se enquadra.</summary>
+    private async Task<FluxoAprovacao?> PrimeiroFluxoAsync(EntidadeAlvo alvo, DadosRegistro dados, CancellationToken ct)
+    {
         var ids = await db.FluxosAprovacao.AsNoTracking()
-            .Where(f => f.EntidadeAlvo == EntidadeAlvo.Proposta && f.Tipo != TipoFluxoAprovacao.Alerta)
+            .Where(f => f.EntidadeAlvo == alvo && f.Tipo != TipoFluxoAprovacao.Alerta)
             .OrderBy(f => f.Ordem).ThenBy(f => f.Id).Select(f => f.Id).ToListAsync(ct);
         var fluxos = await CarregarFluxosAsync(ids, ct, somenteAtivos: true);
         foreach (var id in ids)
             if (fluxos.TryGetValue(id, out var f) && FluxoUtil(f) && Enquadra(f, dados))
-                return (f, dados);
-        return (null, dados);
+                return f;
+        return null;
     }
 
     // =====================================================================
@@ -495,8 +559,11 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
     // =====================================================================
 
     private Task<SolicitacaoAprovacao?> EmAndamentoAsync(long propostaId, CancellationToken ct)
+        => EmAndamentoAsync(EntidadeAlvo.Proposta, propostaId, ct);
+
+    private Task<SolicitacaoAprovacao?> EmAndamentoAsync(EntidadeAlvo alvo, long registroId, CancellationToken ct)
         => db.SolicitacoesAprovacao
-            .Where(s => s.EntidadeAlvo == EntidadeAlvo.Proposta && s.RegistroId == propostaId
+            .Where(s => s.EntidadeAlvo == alvo && s.RegistroId == registroId
                 && (s.Status == StatusSolicitacaoAprovacao.Pendente || s.Status == StatusSolicitacaoAprovacao.AprovadoNivel))
             .OrderByDescending(s => s.Id).FirstOrDefaultAsync(ct);
 
@@ -620,14 +687,30 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
             .FirstOrDefaultAsync(s => s.Id == solicitacaoId && s.EmpresaId == t, ct)
             ?? throw new KeyNotFoundException($"Solicitação {solicitacaoId} não encontrada.");
         if (!sol.Ativo) throw new RegraNegocioException("Esta solicitação foi cancelada.");
-        if (sol.EntidadeAlvo != EntidadeAlvo.Proposta) throw new RegraNegocioException("Só há aprovação de propostas.");
+        if (sol.EntidadeAlvo == EntidadeAlvo.Negocio)
+        {
+            var n = await db.Negocios.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == sol.RegistroId && x.EmpresaId == t && x.Ativo, ct)
+                ?? throw new RegraNegocioException("O negócio desta solicitação não existe mais.");
+            await DecidirInternoAsync(sol, aprovar, comentario, (status, _) => n.StatusAprovacao = status, eventoEntidade: null, ct);
+            return (await MontarAsync([sol], ct))[0];
+        }
+        if (sol.EntidadeAlvo != EntidadeAlvo.Proposta) throw new RegraNegocioException("Há aprovação só de propostas e negócios.");
         var p = await db.Propostas.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == sol.RegistroId && x.EmpresaId == t, ct)
             ?? throw new RegraNegocioException("A proposta desta solicitação não existe mais.");
         await DecidirInternoAsync(sol, p, aprovar, comentario, ct);
         return (await MontarAsync([sol], ct))[0];
     }
 
-    private async Task DecidirInternoAsync(SolicitacaoAprovacao sol, Proposta p, bool aprovar, string? comentario, CancellationToken ct)
+    private Task DecidirInternoAsync(SolicitacaoAprovacao sol, Proposta p, bool aprovar, string? comentario, CancellationToken ct)
+        => DecidirInternoAsync(sol, aprovar, comentario, (status, decisor) => { p.StatusAprovacao = status; p.AprovadorId = decisor; },
+            eventoEntidade: "Proposta", ct);
+
+    /// <summary>
+    /// Decide o nível atual. <paramref name="definirSituacao"/> grava a situação final no registro (aprovado ou rejeitado);
+    /// <paramref name="eventoEntidade"/> = entidade do evento de automação no fim (nulo = sem evento).
+    /// </summary>
+    private async Task DecidirInternoAsync(SolicitacaoAprovacao sol, bool aprovar, string? comentario,
+        Action<StatusAprovacaoProposta, long> definirSituacao, string? eventoEntidade, CancellationToken ct)
     {
         if (sol.Status is StatusSolicitacaoAprovacao.Aprovado or StatusSolicitacaoAprovacao.Rejeitado)
             throw new RegraNegocioException("Esta solicitação já foi concluída.");
@@ -664,16 +747,14 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         {
             sol.Status = StatusSolicitacaoAprovacao.Rejeitado;
             sol.RejeitadoEm = agora;
-            p.StatusAprovacao = StatusAprovacaoProposta.Rejeitada;
-            p.AprovadorId = eu;
+            definirSituacao(StatusAprovacaoProposta.Rejeitada, eu);
             tituloLog = $"Nível {nivelDecidido} rejeitado";
         }
         else if (nivelDecidido >= total)
         {
             sol.Status = StatusSolicitacaoAprovacao.Aprovado;
             sol.AprovadoEm = agora;
-            p.StatusAprovacao = StatusAprovacaoProposta.Aprovada;
-            p.AprovadorId = eu;
+            definirSituacao(StatusAprovacaoProposta.Aprovada, eu);
             tituloLog = $"Nível {nivelDecidido} aprovado (aprovação concluída)";
         }
         else
@@ -691,8 +772,8 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
             UsuarioNome = db.UsuarioNomeAtual,
             Usuario = db.UsuarioAtual,
             Acao = AcaoDecisao,
-            EntidadeAlvo = EntidadeAlvo.Proposta,
-            RegistroId = p.Id,
+            EntidadeAlvo = sol.EntidadeAlvo,
+            RegistroId = sol.RegistroId,
             Titulo = tituloLog,
             DadosDepois = JsonSerializer.Serialize(new
             {
@@ -705,15 +786,87 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         });
         await db.SaveChangesAsync(ct);
 
-        if (sol.Status == StatusSolicitacaoAprovacao.AprovadoNivel) return;
+        if (sol.Status == StatusSolicitacaoAprovacao.AprovadoNivel || eventoEntidade is null) return;
         await publicador.PublicarEventoAsync(new EventoAutomacao
         {
-            EmpresaId = p.EmpresaId,
-            RegistroId = p.Id,
-            EntidadeAlvo = "Proposta",
+            EmpresaId = sol.EmpresaId,
+            RegistroId = sol.RegistroId,
+            EntidadeAlvo = eventoEntidade,
             Gatilho = aprovar ? "PropostaAprovada" : "StatusMudou",
             DisparadoPor = db.UsuarioAtual
         }, ct);
+    }
+
+    // =====================================================================
+    // Negócio: a regra vale para ganhar. Só solicita quem pede (não abre solicitação a cada edição).
+    // =====================================================================
+
+    public async Task<PendenciaAprovacaoDto?> PendenciaAprovacaoNegocioAsync(long negocioId, CancellationToken ct = default)
+    {
+        var n = await db.Negocios.AsNoTracking().FirstOrDefaultAsync(x => x.Id == negocioId, ct);
+        if (n is null) return null;
+        var fluxo = await EncontrarFluxoAsync(n, ct);
+        if (fluxo is null) return null;
+        var mensagem = string.IsNullOrWhiteSpace(fluxo.Mensagem) ? "" : $" {fluxo.Mensagem.Trim()}";
+        switch (n.StatusAprovacao)
+        {
+            case StatusAprovacaoProposta.Aprovada:
+                return null;
+            case StatusAprovacaoProposta.Pendente:
+                var ativa = await EmAndamentoAsync(EntidadeAlvo.Negocio, negocioId, ct);
+                if (ativa is null) // pendente sem solicitação (cancelada por fora): pode pedir de novo
+                    return new($"Este negócio precisa de aprovação para ser ganho (regra \"{fluxo.Nome}\"). Solicite a aprovação.{mensagem}", true);
+                var total = (await CarregarFluxosAsync([ativa.FluxoAprovacaoId], ct)).Values.FirstOrDefault()?.Niveis.Count ?? 0;
+                return new($"Este negócio está aguardando aprovação (nível {ativa.NivelAtual} de {total}).", false);
+            case StatusAprovacaoProposta.Rejeitada:
+                return new("Este negócio foi rejeitado na aprovação. Ajuste-o e solicite uma nova aprovação.", true);
+            default:
+                return new($"Este negócio precisa de aprovação para ser ganho (regra \"{fluxo.Nome}\"). Solicite a aprovação.{mensagem}", true);
+        }
+    }
+
+    public async Task<SolicitacaoAprovacaoDto> SolicitarAprovacaoNegocioAsync(long negocioId, string? observacao, CancellationToken ct = default)
+    {
+        var n = await db.Negocios.FirstOrDefaultAsync(x => x.Id == negocioId, ct)
+            ?? throw new KeyNotFoundException($"Negócio {negocioId} não encontrado.");
+        if (n.FechadoEm is not null) throw new RegraNegocioException("Este negócio já está fechado.");
+        if (observacao is { Length: > 1000 }) throw new RegraNegocioException("A observação pode ter até 1000 caracteres.");
+        var fluxo = await EncontrarFluxoAsync(n, ct)
+            ?? throw new RegraNegocioException("Nenhuma regra de aprovação ativa se aplica a este negócio.");
+        if (await EmAndamentoAsync(EntidadeAlvo.Negocio, negocioId, ct) is { } ativa)
+        {
+            var total = (await CarregarFluxosAsync([ativa.FluxoAprovacaoId], ct)).Values.FirstOrDefault()?.Niveis.Count ?? 0;
+            throw new RegraNegocioException($"Este negócio já aguarda aprovação (nível {ativa.NivelAtual} de {total}).");
+        }
+        if (n.StatusAprovacao == StatusAprovacaoProposta.Aprovada)
+            throw new RegraNegocioException("Este negócio já está aprovado.");
+
+        var nova = new SolicitacaoAprovacao
+        {
+            EmpresaId = n.EmpresaId,
+            FluxoAprovacaoId = fluxo.Id,
+            RegistroId = n.Id,
+            EntidadeAlvo = EntidadeAlvo.Negocio,
+            NivelAtual = 1,
+            Status = StatusSolicitacaoAprovacao.Pendente,
+            SolicitadoPorId = db.UsuarioIdAtual,
+            Observacao = Truncar(string.IsNullOrWhiteSpace(observacao) ? null : observacao.Trim(), 1000)
+        };
+        db.SolicitacoesAprovacao.Add(nova);
+        n.StatusAprovacao = StatusAprovacaoProposta.Pendente;
+        await db.SaveChangesAsync(ct);
+        return (await MontarAsync([nova], ct))[0];
+    }
+
+    public async Task ReabrirAprovacaoNegocioAsync(long negocioId, CancellationToken ct = default)
+    {
+        var n = await db.Negocios.FirstOrDefaultAsync(x => x.Id == negocioId, ct);
+        if (n is null) return;
+        var ativa = await EmAndamentoAsync(EntidadeAlvo.Negocio, negocioId, ct);
+        if (ativa is null && n.StatusAprovacao is null) return;
+        if (ativa is not null) Cancelar(ativa, "Reiniciada: o negócio foi alterado durante a aprovação.");
+        n.StatusAprovacao = null;
+        await db.SaveChangesAsync(ct);
     }
 
     private static bool EhAprovador(NivelAprovacao nivel, long usuarioId, PerfilUsuario? perfil)
@@ -732,7 +885,7 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         var eu = db.UsuarioIdAtual;
         if (eu is null) return [];
         var abertas = await db.SolicitacoesAprovacao.AsNoTracking()
-            .Where(s => s.EntidadeAlvo == EntidadeAlvo.Proposta && EmAndamentoStatus.Contains(s.Status))
+            .Where(s => EntidadesComAprovacao.Contains(s.EntidadeAlvo) && EmAndamentoStatus.Contains(s.Status))
             .OrderByDescending(s => s.Id).Take(300).ToListAsync(ct);
         var fluxos = await CarregarFluxosAsync(abertas.Select(s => s.FluxoAprovacaoId), ct);
         var minhas = abertas.Where(s => fluxos.TryGetValue(s.FluxoAprovacaoId, out var f)
@@ -747,21 +900,29 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         if (eu is null) return [];
         var t = db.EmpresaIdAtual;
         var sols = await db.SolicitacoesAprovacao.IgnoreQueryFilters().AsNoTracking()
-            .Where(s => s.EmpresaId == t && s.EntidadeAlvo == EntidadeAlvo.Proposta && s.SolicitadoPorId == eu)
+            .Where(s => s.EmpresaId == t && EntidadesComAprovacao.Contains(s.EntidadeAlvo) && s.SolicitadoPorId == eu)
             .OrderByDescending(s => s.Id).Take(100).ToListAsync(ct);
         return await MontarAsync(sols, ct);
     }
 
     public async Task<List<SolicitacaoAprovacaoDto>> HistoricoAsync(string? entidade, long? id, CancellationToken ct = default)
     {
-        if (!string.IsNullOrWhiteSpace(entidade) && !entidade.Trim().Equals("Proposta", StringComparison.OrdinalIgnoreCase))
-            throw new RegraNegocioException("Só há aprovação de propostas (entidade=Proposta).");
+        EntidadeAlvo? alvo = string.IsNullOrWhiteSpace(entidade) ? null : EntidadeDe(entidade);
 
         var t = db.EmpresaIdAtual;
         var q = db.SolicitacoesAprovacao.IgnoreQueryFilters().AsNoTracking()
-            .Where(s => s.EmpresaId == t && s.EntidadeAlvo == EntidadeAlvo.Proposta);
+            .Where(s => s.EmpresaId == t && EntidadesComAprovacao.Contains(s.EntidadeAlvo));
+        if (alvo is { } a) q = q.Where(s => s.EntidadeAlvo == a);
+        // Histórico de um registro: do cadastro pedido (sem cadastro = proposta, como antes).
         if (id is { } rid)
-            q = q.Where(s => s.RegistroId == rid);
+        {
+            // Só de registro que o usuário enxerga (filtros globais de escopo).
+            var visivel = (alvo ?? EntidadeAlvo.Proposta) == EntidadeAlvo.Negocio
+                ? await db.Negocios.AnyAsync(n => n.Id == rid, ct)
+                : await db.Propostas.AnyAsync(p => p.Id == rid, ct);
+            if (!visivel) return [];
+            q = q.Where(s => s.RegistroId == rid && s.EntidadeAlvo == (alvo ?? EntidadeAlvo.Proposta));
+        }
         else
         {
             // Sem registro: o que já foi concluído ou cancelado; Administrador vê tudo, os demais o que pediram ou decidiram.
@@ -784,17 +945,22 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         var t = db.EmpresaIdAtual;
         var fluxos = await CarregarFluxosAsync(sols.Select(s => s.FluxoAprovacaoId), ct);
 
-        var propostaIds = sols.Select(s => s.RegistroId).Distinct().ToList();
+        var propostaIds = sols.Where(s => s.EntidadeAlvo == EntidadeAlvo.Proposta).Select(s => s.RegistroId).Distinct().ToList();
+        var negocioIds = sols.Where(s => s.EntidadeAlvo == EntidadeAlvo.Negocio).Select(s => s.RegistroId).Distinct().ToList();
         var propostas = await db.Propostas.IgnoreQueryFilters().AsNoTracking()
             .Where(p => p.EmpresaId == t && propostaIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        var negocios = negocioIds.Count == 0 ? [] : await db.Negocios.IgnoreQueryFilters().AsNoTracking()
+            .Where(n => n.EmpresaId == t && negocioIds.Contains(n.Id)).ToDictionaryAsync(n => n.Id, ct);
         var itens = (await db.ItensProposta.IgnoreQueryFilters().AsNoTracking()
             .Where(i => i.EmpresaId == t && i.Ativo && propostaIds.Contains(i.PropostaId)).ToListAsync(ct))
             .ToLookup(i => i.PropostaId);
 
-        var clienteIds = propostas.Values.Where(p => p.ClienteId != null).Select(p => p.ClienteId!.Value).Distinct().ToList();
+        var clienteIds = propostas.Values.Where(p => p.ClienteId != null).Select(p => p.ClienteId!.Value)
+            .Concat(negocios.Values.Select(n => n.ClienteId)).Distinct().ToList();
         var clientes = clienteIds.Count == 0 ? [] : await db.Clientes.IgnoreQueryFilters().AsNoTracking()
             .Where(c => c.EmpresaId == t && clienteIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Nome, ct);
-        var moedaIds = propostas.Values.Where(p => p.MoedaId != null).Select(p => p.MoedaId!.Value).Distinct().ToList();
+        var moedaIds = propostas.Values.Where(p => p.MoedaId != null).Select(p => p.MoedaId!.Value)
+            .Concat(negocios.Values.Where(n => n.MoedaId != null).Select(n => n.MoedaId!.Value)).Distinct().ToList();
         var moedas = moedaIds.Count == 0 ? [] : await db.Moedas.IgnoreQueryFilters().AsNoTracking()
             .Where(m => moedaIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
 
@@ -804,7 +970,9 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
 
         // Decisões por nível (gravadas no log de alterações)
         var logs = await db.RegistrosAlteracao.AsNoTracking()
-            .Where(r => r.EmpresaId == t && r.EntidadeAlvo == EntidadeAlvo.Proposta && r.Acao == AcaoDecisao && propostaIds.Contains(r.RegistroId))
+            .Where(r => r.EmpresaId == t && r.Acao == AcaoDecisao
+                && ((r.EntidadeAlvo == EntidadeAlvo.Proposta && propostaIds.Contains(r.RegistroId))
+                    || (r.EntidadeAlvo == EntidadeAlvo.Negocio && negocioIds.Contains(r.RegistroId))))
             .OrderBy(r => r.Id).ToListAsync(ct);
         var decisoes = new List<(long SolicitacaoId, int Nivel, string Decisao, string? Comentario, bool Fora, RegistroAlteracao Log)>();
         foreach (var l in logs)
@@ -869,7 +1037,24 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
             }
 
             PropostaResumoAprovacaoDto? resumo = null;
-            if (propostas.TryGetValue(s.RegistroId, out var prop))
+            RegistroResumoAprovacaoDto? registro = null;
+            if (s.EntidadeAlvo == EntidadeAlvo.Negocio && negocios.TryGetValue(s.RegistroId, out var neg))
+            {
+                moedas.TryGetValue(neg.MoedaId ?? 0, out var moedaNeg);
+                registro = new RegistroResumoAprovacaoDto
+                {
+                    Id = neg.Id,
+                    Titulo = neg.Titulo,
+                    ClienteId = neg.ClienteId,
+                    ClienteNome = clientes.TryGetValue(neg.ClienteId, out var cnn) ? cnn : null,
+                    Valor = neg.Valor,
+                    MoedaId = neg.MoedaId,
+                    MoedaSimbolo = moedaNeg?.Simbolo,
+                    MoedaCodigo = moedaNeg?.Codigo,
+                    StatusAprovacao = neg.StatusAprovacao?.ToString()
+                };
+            }
+            if (s.EntidadeAlvo == EntidadeAlvo.Proposta && propostas.TryGetValue(s.RegistroId, out var prop))
             {
                 var m = Metricas(prop, itens[prop.Id].ToList());
                 moedas.TryGetValue(prop.MoedaId ?? 0, out var moeda);
@@ -887,6 +1072,12 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
                     DescontoPercentual = m.DescontoPercentual,
                     StatusAprovacao = prop.StatusAprovacao?.ToString()
                 };
+                registro = new RegistroResumoAprovacaoDto
+                {
+                    Id = resumo.Id, Numero = resumo.Numero, Titulo = resumo.Titulo, ClienteId = resumo.ClienteId, ClienteNome = resumo.ClienteNome,
+                    Valor = resumo.Valor, MoedaId = resumo.MoedaId, MoedaSimbolo = resumo.MoedaSimbolo, MoedaCodigo = resumo.MoedaCodigo,
+                    StatusAprovacao = resumo.StatusAprovacao
+                };
             }
 
             var dec = situacao is "Aprovada" or "Rejeitada";
@@ -895,7 +1086,7 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
                 Id = s.Id,
                 FluxoId = s.FluxoAprovacaoId,
                 FluxoNome = fluxo?.Nome,
-                Entidade = "Proposta",
+                Entidade = s.EntidadeAlvo.ToString(),
                 RegistroId = s.RegistroId,
                 Status = s.Status.ToString(),
                 Situacao = situacao,
@@ -911,6 +1102,7 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
                 ComentarioDecisao = s.ComentarioDecisao,
                 PodeDecidir = podeDecidir,
                 Proposta = resumo,
+                Registro = registro,
                 Passos = passos
             });
         }

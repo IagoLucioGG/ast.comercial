@@ -107,7 +107,7 @@ Fonte: `templates/app/Modules/Administration/BusinessRules/businessRulesAdmSlide
 | # | Item | Situação | Prio | Tam |
 |---|---|---|---|---|
 | 4.1 | Regra com nome, filtro E/OU, mensagem, ação (aviso, bloqueio, aprovação), níveis de aprovadores | 🟡 (modelo completo) | | |
-| 4.2 | **Regras valendo para negócio, venda e documento** (hoje só disparam em proposta) | 🟡 | P1 | G |
+| 4.2 | **Regras valendo para negócio, venda e documento** | 🟡 (proposta e negócio: regra de negócio com filtros de valor, cliente, responsável, funil, produto e moeda; o negócio só é ganho depois de aprovado e mudar o que a regra olha reabre a aprovação. Faltam venda (pedido) e documento) | P1 | G |
 | 4.3 | Notificar aprovadores por e-mail (todos ou alguns) | ❌ | P2 | M |
 | 4.4 | Mensagem personalizada com campos do registro | ❌ | P3 | P |
 | 4.5 | Duplicar regra | ❌ | P3 | P |

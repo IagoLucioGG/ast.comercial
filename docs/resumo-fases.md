@@ -21,7 +21,7 @@ Atualizado a cada bloco entregue. Commits só locais, na branch `feature/regras-
 | 6 | Formulários renderizados nas telas e formulário por funil | 2.7, 1.11 | ✅ | `186d6f0`, `aa87c55` |
 | 7 | Fórmulas e regras de campo executadas, checklist com campos | 2.4, 2.5, 1.19 | ✅ | `da2a478`, `1d55539`, `2f9421f`, `528753a` |
 | 8 | Listas de preço no admin, visões compartilhadas, bug da meta | 8.2, 10.2, 9.4 | ✅ | `d794b94`, `49b7324` |
-| 9 | Regras de negócio e aprovação para negócio e venda | 4.2 | ⏳ | |
+| 9 | Regras de negócio e aprovação para negócio e venda | 4.2 | 🟡 negócio pronto; faltam venda (pedido) e documento | `c6cbb01` |
 | 10 | Senha forte e MFA | 6.4, 6.5 | ⏳ | |
 | 11 | Auditoria das ações de automação | 5.2 | ⏳ | |
 
@@ -75,6 +75,8 @@ Checklist: cada item pode ser ligado a um campo do negócio. O item conclui sozi
 Listas de preço ganharam entrada em Configurações (Propostas e vendas), além da aba em Produtos; a lista padrão vigente sugere o preço do produto no negócio. Ganharam testes de integração (padrão único, vigência, item repetido, cópia dos preços base, vendedor só consulta).
 Abas das grades: compartilhadas com usuários e equipes (sem ninguém escolhido, todos veem) e opção "só eu posso alterar ou excluir". O servidor aplica tudo: quem não está no compartilhamento não vê a aba, quem só vê não altera aba travada, e só o dono e o administrador mudam o compartilhamento. Antes isso era gravado e ignorado, e qualquer um editava qualquer aba.
 
+**9. Aprovação de negócio (parte).** As regras de aprovação (Configurações → Fluxos de aprovação) passam a valer também para negócio: o administrador escolhe "Vale para: Negócio" e filtra por valor, cliente, responsável, funil, produto e moeda, com E/OU e níveis de aprovadores. O negócio que se enquadra só pode ser ganho depois de aprovado: o modal de ganhar mostra a pendência, com a mensagem da regra, e o botão "Solicitar aprovação". Os aprovadores decidem na caixa de Aprovações (o cartão mostra o negócio e leva até ele). Mudar valor, cliente, responsável, funil, moeda ou produtos reabre a aprovação; a situação da aprovação não muda por edição. O motor, antes preso à proposta, foi generalizado e ganhou testes de integração, que não existiam, também para a proposta. O histórico de aprovação de um registro agora só responde para quem enxerga o registro.
+
 ---
 
 ## Trabalho transversal: testes automatizados
@@ -83,11 +85,11 @@ Pedido para não lançar sem cobertura. Tudo roda localmente (CI no GitLab fica 
 
 | Camada | Ferramenta | Testes hoje | Commits |
 |---|---|---|---|
-| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 370 | `d808010`, `1aaaf73` |
+| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 375 | `d808010`, `1aaaf73` |
 | Unitários do front | Vitest | 76 | `b3e5a86` |
-| Ponta a ponta (telas) | Playwright, build de produção | 71 | `b3e5a86`, `554519a`, `a827421` |
+| Ponta a ponta (telas) | Playwright, build de produção | 73 | `b3e5a86`, `554519a`, `a827421` |
 
-Telas cobertas: login, negócios, funis e formulários por funil, campos personalizados, clientes, atividades e tipos, propostas (com link público), cadastros seguindo o formulário, regras de campo e checklist com campos, abas compartilhadas, listas de preço em Configurações,
+Telas cobertas: login, negócios, funis e formulários por funil, campos personalizados, clientes, atividades e tipos, propostas (com link público), cadastros seguindo o formulário, regras de campo e checklist com campos, abas compartilhadas, listas de preço em Configurações, aprovação de negócio,
 automações, produtos e listas de preço, relatórios, configurações e permissões.
 
 Correções que os testes revelaram: isolamento entre empresas nas chaves estrangeiras, índice de campo por

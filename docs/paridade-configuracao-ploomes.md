@@ -119,7 +119,7 @@ Fonte: `analise/02-mapeamento-ploomes.md` §5, `i18n` (`PIPELINE_AUTOMATION_*`).
 | # | Item | Situação | Prio | Tam |
 |---|---|---|---|---|
 | 5.1 | Gatilhos por evento, campo alterado e periódico; filtros; impedir cascata; fila | ✅/🟡 | | |
-| 5.2 | **Auditar ações**: editar campo, mover etapa, perder com motivo, criar e concluir tarefa, e-mail, marcador, adicionar colaborador | 🟡 (confirmar quais executam) | P1 | M |
+| 5.2 | **Auditar ações**: editar campo, mover etapa, perder com motivo, criar e concluir tarefa, e-mail, marcador, adicionar colaborador | 🟡 (auditadas e corrigidas: editar campo do sistema e personalizado, mover etapa, alterar status, ganhar, perder com motivo, criar e concluir tarefa, marcador, adicionar colaborador e alterar responsável executam pelas regras do sistema; falta e-mail, que precisa de envio de e-mail configurado) | P1 | M |
 | 5.3 | Condição por fórmula (hoje recusada pelo serviço) | ❌ | P2 | M |
 | 5.4 | Gatilho "Etiqueta adicionada" com emissor | 🟡 | P2 | P |
 | 5.5 | Ação WhatsApp e cadência | ❌ | P3 | G |

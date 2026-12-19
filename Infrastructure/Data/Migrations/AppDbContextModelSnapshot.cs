@@ -3128,6 +3128,50 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.ToTable("NivelAprovacao");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.NumeracaoProposta", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Prefixo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("UltimoNumero")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Tipo")
+                        .IsUnique();
+
+                    b.ToTable("NumeracaoProposta");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.OpcaoCampo", b =>
                 {
                     b.Property<long>("Id")
@@ -3830,6 +3874,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<long?>("ModeloDocumentoId")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("MoedaId")
                         .HasColumnType("bigint");
 
@@ -3857,9 +3904,16 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<long?>("PessoaContatoId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("PrazoEntrega")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Prefixo")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
 
                     b.Property<DateTime?>("RespondidaEm")
                         .HasColumnType("timestamp with time zone");
@@ -3901,6 +3955,13 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<long?>("TemplateId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValueSql("'Proposta'");
+
                     b.Property<string>("Titulo")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
@@ -3931,11 +3992,17 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.HasIndex("IsTemplate");
 
+                    b.HasIndex("ModeloDocumentoId");
+
                     b.HasIndex("NegocioId");
+
+                    b.HasIndex("PessoaContatoId");
 
                     b.HasIndex("StatusAprovacao");
 
-                    b.HasIndex("EmpresaId", "Numero");
+                    b.HasIndex("EmpresaId", "Tipo", "Numero", "Revisao")
+                        .IsUnique()
+                        .HasFilter("\"IsTemplate\" = false AND \"Numero\" IS NOT NULL");
 
                     b.ToTable("Proposta");
                 });
@@ -5630,14 +5697,28 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasForeignKey("ClienteId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("AST.Comercial.Domain.Entidades.ModeloDocumento", "ModeloDocumento")
+                        .WithMany()
+                        .HasForeignKey("ModeloDocumentoId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("AST.Comercial.Domain.Entidades.Negocio", "Negocio")
                         .WithMany("Propostas")
                         .HasForeignKey("NegocioId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("AST.Comercial.Domain.Entidades.PessoaContato", "PessoaContato")
+                        .WithMany()
+                        .HasForeignKey("PessoaContatoId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Cliente");
 
+                    b.Navigation("ModeloDocumento");
+
                     b.Navigation("Negocio");
+
+                    b.Navigation("PessoaContato");
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.RegraCampo", b =>

@@ -7,6 +7,9 @@ interface ItemPublico { descricao?: string | null; quantidade?: number | null; p
 interface ParcelaPublica { numero: number; vencimento?: string | null; valor?: number | null }
 interface PropostaPublica {
   numero?: number | string | null
+  /** Código exibido (PRO-252-1). */
+  codigo?: string | null
+  tipo?: string | null
   titulo?: string | null
   empresaNome?: string | null
   clienteNome?: string | null
@@ -138,7 +141,7 @@ watch(chave, carregar)
       <template v-else-if="dados">
         <header class="topo">
           <p v-if="dados.empresaNome" class="empresa">{{ dados.empresaNome }}</p>
-          <p class="numero">Proposta <span v-if="dados.numero">nº {{ dados.numero }}</span></p>
+          <p class="numero">{{ dados.tipo === 'Documento' ? 'Documento' : 'Proposta' }} <span v-if="dados.codigo || dados.numero">{{ dados.codigo ?? `nº ${dados.numero}` }}</span></p>
           <h1>{{ dados.titulo || 'Proposta comercial' }}</h1>
           <p v-if="dados.clienteNome" class="cliente">Para: {{ dados.clienteNome }}</p>
           <p v-if="dados.status" class="selo">{{ dados.status }}</p>

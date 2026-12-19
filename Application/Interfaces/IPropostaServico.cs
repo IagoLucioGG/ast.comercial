@@ -20,6 +20,11 @@ public interface IPropostaServico
     Task<RespostaPublicaResultado> AceitarPublicaAsync(string chave, string? nome, string? email, string? ip, CancellationToken ct = default);
     Task<RespostaPublicaResultado> RecusarPublicaAsync(string chave, string? motivo, string? ip, CancellationToken ct = default);
 
+    /// <summary>Cópia com número novo (itens, seções, parcelas, documento e campos), sem aprovação nem resposta.</summary>
+    Task<Proposta> DuplicarAsync(long id, long? negocioId, CancellationToken ct = default);
+    Task<List<NumeracaoPropostaDto>> ListarNumeracaoAsync(CancellationToken ct = default);
+    Task<NumeracaoPropostaDto> DefinirNumeracaoAsync(NumeracaoPropostaDto entrada, CancellationToken ct = default);
+
     IQueryable<ItemProposta> ObterProdutos();
     Task<ItemProposta> CriarProdutoAsync(Delta<ItemProposta> delta, CancellationToken ct = default);
     Task<ItemProposta?> AtualizarProdutoAsync(long id, Delta<ItemProposta> delta, CancellationToken ct = default);

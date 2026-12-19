@@ -7,8 +7,16 @@ export interface Proposta {
   Titulo?: string | null
   Descricao?: string | null
   Observacoes?: string | null
+  /** Proposta ou Documento (contrato, termo...). */
+  Tipo?: 'Proposta' | 'Documento' | string | null
+  /** Prefixo gravado na criação (PRO, DOC...). */
+  Prefixo?: string | null
   Numero?: number | null
   Revisao?: number | null
+  /** Destinatário: contato do cliente. */
+  PessoaContatoId?: number | null
+  /** Modelo de documento usado. */
+  ModeloDocumentoId?: number | null
   Data?: string | null
   DataExpiracao?: string | null
   Valor?: number | null
@@ -109,9 +117,14 @@ export async function listarTodos<T>(path: string, maximo = 5000): Promise<T[]> 
 
 export interface Moeda { Id: number; Codigo: string; Simbolo?: string | null; Padrao?: boolean }
 
-/** Número exibido da proposta: o Numero do servidor ou, se faltar, PRO-000042 (a partir do Id). */
-export function numeroDaProposta(p: { Id: number; Numero?: number | null }): string {
-  return p.Numero ? `PRO-${String(p.Numero).padStart(6, '0')}` : `PRO-${String(p.Id).padStart(6, '0')}`
+/** Prefixo padrão do tipo (o da empresa vem gravado na proposta). */
+export function prefixoPadrao(tipo?: string | null): string {
+  return tipo === 'Documento' ? 'DOC' : 'PRO'
+}
+
+/** Código exibido: PRO-252-1 (prefixo, número sequencial por empresa e revisão), igual ao do servidor. */
+export function numeroDaProposta(p: { Id: number; Numero?: number | null; Prefixo?: string | null; Revisao?: number | null; Tipo?: string | null }): string {
+  return `${p.Prefixo || prefixoPadrao(p.Tipo)}-${p.Numero ?? p.Id}-${p.Revisao ?? 1}`
 }
 
 function aspas(termo: string): string {

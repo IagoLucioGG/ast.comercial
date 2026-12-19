@@ -1062,6 +1062,7 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
                 {
                     Id = prop.Id,
                     Numero = prop.Numero,
+                    Codigo = CodigoProposta.De(prop),
                     Titulo = prop.Titulo,
                     ClienteId = prop.ClienteId,
                     ClienteNome = prop.ClienteId is { } cid && clientes.TryGetValue(cid, out var cn) ? cn : null,
@@ -1074,7 +1075,7 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
                 };
                 registro = new RegistroResumoAprovacaoDto
                 {
-                    Id = resumo.Id, Numero = resumo.Numero, Titulo = resumo.Titulo, ClienteId = resumo.ClienteId, ClienteNome = resumo.ClienteNome,
+                    Id = resumo.Id, Numero = resumo.Numero, Codigo = resumo.Codigo, Titulo = resumo.Titulo, ClienteId = resumo.ClienteId, ClienteNome = resumo.ClienteNome,
                     Valor = resumo.Valor, MoedaId = resumo.MoedaId, MoedaSimbolo = resumo.MoedaSimbolo, MoedaCodigo = resumo.MoedaCodigo,
                     StatusAprovacao = resumo.StatusAprovacao
                 };

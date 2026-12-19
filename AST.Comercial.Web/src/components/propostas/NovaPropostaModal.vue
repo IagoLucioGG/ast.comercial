@@ -21,18 +21,24 @@ const clienteNome = ref('')
 const negocioId = ref<number | null>(null)
 const negocioNome = ref('')
 const modeloId = ref<number | null>(null)
-const modelos = ref<{ Id: number; Nome: string }[]>([])
+const modelos = ref<{ Id: number; Nome: string; Padrao?: boolean }[]>([])
+const tipo = ref<'Proposta' | 'Documento'>('Proposta')
+/** Destinatário: contato do cliente escolhido. */
+const contatoId = ref<number | null>(null)
+const contatos = ref<{ Id: number; Nome: string }[]>([])
 const salvando = ref(false)
 const erro = ref('')
 // Campos do formulário de propostas além dos desta tela (ex.: validade, observações, personalizados).
-const FIXOS = ['Titulo', 'ClienteId', 'NegocioId', 'Data', 'Numero', 'Valor', 'Desconto']
+const FIXOS = ['Titulo', 'ClienteId', 'NegocioId', 'Data', 'Numero', 'Valor', 'Desconto', 'Tipo', 'Prefixo', 'Revisao', 'PessoaContatoId', 'ModeloDocumentoId']
 const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
 const abertura = ref(0)
 
 async function carregarModelos() {
   try {
-    const r = await listar<{ Id: number; Nome: string }>(`ModelosDocumento${montarQuery({ $select: 'Id,Nome', $orderby: 'Nome', $top: 100 })}`)
+    const r = await listar<{ Id: number; Nome: string; Padrao?: boolean }>(`ModelosDocumento${montarQuery({ $select: 'Id,Nome,Padrao', $orderby: 'Nome', $top: 100 })}`)
     modelos.value = r
+    // Como na Ploomes: o modelo padrão da conta já vem escolhido.
+    if (modeloId.value === null) modeloId.value = r.find((x) => x.Padrao)?.Id ?? null
   } catch {
     modelos.value = []
   }
@@ -53,6 +59,17 @@ async function preencherDaRota() {
   }
 }
 
+async function carregarContatos(id: number | null) {
+  contatos.value = []
+  contatoId.value = null
+  if (!id) return
+  try {
+    contatos.value = await listar<{ Id: number; Nome: string }>(`PessoasContato${montarQuery({ $filter: `ClienteId eq ${id}`, $select: 'Id,Nome', $orderby: 'Nome', $top: 100 })}`)
+    if (contatos.value.length === 1) contatoId.value = contatos.value[0]!.Id
+  } catch { contatos.value = [] }
+}
+watch(clienteId, (id) => carregarContatos(id))
+
 async function carregarCliente(id: number) {
   const c = await odataRequest<{ Id: number; Nome: string }>('GET', `Clientes(${id})${montarQuery({ $select: 'Id,Nome' })}`)
   clienteId.value = c.Id
@@ -65,6 +82,8 @@ watch(() => props.modelValue, (aberto) => {
   clienteId.value = null; clienteNome.value = ''
   negocioId.value = null; negocioNome.value = ''
   modeloId.value = null
+  tipo.value = 'Proposta'
+  contatoId.value = null; contatos.value = []
   erro.value = ''
   abertura.value++
   carregarModelos()
@@ -84,16 +103,16 @@ async function criar() {
       Titulo: titulo.value.trim(),
       ClienteId: clienteId.value,
       NegocioId: negocioId.value ?? undefined,
+      Tipo: tipo.value,
+      PessoaContatoId: contatoId.value ?? undefined,
+      ModeloDocumentoId: modeloId.value ?? undefined,
       Data: new Date().toISOString(),
       ...(extrasRef.value?.nativos() ?? {}),
     })
     try { await extrasRef.value?.salvar(nova.Id) }
     catch (e) { toast.error(e instanceof Error ? `Proposta criada, mas os campos personalizados não foram salvos: ${e.message}` : 'Proposta criada, mas os campos personalizados não foram salvos.') }
-    // O servidor não gera o número: usa o Id (único por proposta) como Numero; exibido como PRO-000042
-    if (!nova.Numero) {
-      try { await odataRequest('PATCH', `Propostas(${nova.Id})`, { Numero: nova.Id }) } catch { /* o detalhe usa o Id como alternativa */ }
-    }
-    toast.success('Proposta criada.')
+    // O código (PRO-252-1) é gerado pelo servidor, sequencial por empresa e tipo.
+    toast.success(tipo.value === 'Documento' ? 'Documento criado.' : 'Proposta criada.')
     emit('criada', nova.Id, modeloId.value)
     fechar()
   } catch (e) {
@@ -109,6 +128,13 @@ async function criar() {
   <UiModal :model-value="modelValue" titulo="Nova proposta" largura="480px" @update:model-value="emit('update:modelValue', $event)">
     <form class="form" @submit.prevent="criar">
       <label class="campo">
+        <span>Tipo</span>
+        <select v-model="tipo">
+          <option value="Proposta">Proposta comercial</option>
+          <option value="Documento">Documento (contrato, termo...)</option>
+        </select>
+      </label>
+      <label class="campo">
         <span>Título *</span>
         <input v-model="titulo" type="text" maxlength="200" placeholder="Ex.: Proposta comercial" />
       </label>
@@ -122,6 +148,13 @@ async function criar() {
         <BuscaAssincrona rotulo="Buscar negócio" placeholder="Digite para buscar o negócio" :texto="negocioNome" :buscar="buscarNegocios"
           @selecionar="(o) => { negocioId = o.id; negocioNome = o.texto; const x = o.extra as { ClienteId?: number } | undefined; if (x?.ClienteId && !clienteId) carregarCliente(x.ClienteId) }" />
       </div>
+      <label v-if="clienteId" class="campo">
+        <span>Destinatário (contato)</span>
+        <select v-model="contatoId">
+          <option :value="null">{{ contatos.length ? 'Nenhum' : 'O cliente não tem contatos' }}</option>
+          <option v-for="c in contatos" :key="c.Id" :value="c.Id">{{ c.Nome }}</option>
+        </select>
+      </label>
       <label class="campo">
         <span>Modelo de documento (opcional)</span>
         <select v-model="modeloId">

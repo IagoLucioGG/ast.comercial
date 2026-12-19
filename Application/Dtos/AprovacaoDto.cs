@@ -49,6 +49,8 @@ public class PropostaResumoAprovacaoDto
 {
     public long Id { get; set; }
     public int? Numero { get; set; }
+    /// <summary>Código exibido (PRO-252-1).</summary>
+    public string? Codigo { get; set; }
     public string? Titulo { get; set; }
     public long? ClienteId { get; set; }
     public string? ClienteNome { get; set; }
@@ -66,6 +68,7 @@ public class RegistroResumoAprovacaoDto
 {
     public long Id { get; set; }
     public int? Numero { get; set; }
+    public string? Codigo { get; set; }
     public string? Titulo { get; set; }
     public long? ClienteId { get; set; }
     public string? ClienteNome { get; set; }

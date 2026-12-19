@@ -104,6 +104,18 @@ public class PropostasController(IPropostaServico servico) : ODataController
         }
     }
 
+    /// <summary>Cópia com número novo, no mesmo negócio ou em outro. Corpo opcional: { "negocioId": 12 }.</summary>
+    [HttpPost("odata/Propostas({key})/Duplicar")]
+    public async Task<ActionResult> Duplicar(long key, [FromBody] DuplicarPropostaRequest? corpo, CancellationToken ct)
+    {
+        try
+        {
+            var copia = await servico.DuplicarAsync(key, corpo?.NegocioId, ct);
+            return StatusCode(StatusCodes.Status201Created, new { copia.Id, copia.Numero, copia.Prefixo, Codigo = CodigoProposta.De(copia) });
+        }
+        catch (KeyNotFoundException) { return NotFound(); }
+    }
+
     private static readonly JsonSerializerOptions OpcoesApi = new(JsonSerializerDefaults.Web);
 
     [EnableQuery]

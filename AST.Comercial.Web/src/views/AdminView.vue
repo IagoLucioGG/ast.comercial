@@ -55,6 +55,7 @@ const categorias: AdminCategoria[] = [
     icon: 'mdi-file-document-outline',
     items: [
       { icon: 'mdi-file-document-multiple-outline', label: 'Modelos de documento', componente: 'ModelosDocumentos', slug: 'modelos-documentos', descricao: 'Modelos de proposta e documentos' },
+      { icon: 'mdi-numeric', label: 'Numeração de propostas', componente: 'NumeracaoPropostas', slug: 'numeracao-propostas', descricao: 'Prefixo e próximo número de propostas e documentos (PRO-252-1)' },
       { icon: 'mdi-shield-check-outline', label: 'Fluxos de aprovação', componente: 'FluxosAprovacao', slug: 'fluxos-aprovacao', descricao: 'Quem aprova propostas e em que condições (desconto, valor)' },
       { icon: 'mdi-tag-multiple-outline', label: 'Listas de preço', componente: 'ListasPreco', slug: 'listas-preco', descricao: 'Preços por lista, moeda e vigência; a lista padrão sugere o preço no negócio' },
     ],

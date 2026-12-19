@@ -21,6 +21,8 @@ export interface PassoAprovacao {
 export interface PropostaResumo {
   id: number
   numero: number | null
+  /** Código exibido (PRO-252-1). */
+  codigo?: string | null
   titulo: string | null
   clienteId: number | null
   clienteNome: string | null
@@ -151,8 +153,8 @@ export function dinheiro(r: { valor: number | null; moedaCodigo: string | null; 
   return formatarMoeda(r.valor, r.moedaCodigo)
 }
 
-export function numeroProposta(r: { id: number; numero: number | null }): string {
-  return `PRO-${String(r.numero ?? r.id).padStart(6, '0')}`
+export function numeroProposta(r: { id: number; numero: number | null; codigo?: string | null }): string {
+  return r.codigo || `PRO-${r.numero ?? r.id}-1`
 }
 
 export function dataHora(iso: string | null | undefined): string {

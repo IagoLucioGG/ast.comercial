@@ -107,6 +107,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ItemProposta> ItensProposta => Set<ItemProposta>();
     public DbSet<SecaoProposta> SecoesProposta => Set<SecaoProposta>();
     public DbSet<ParcelaProposta> ParcelasProposta => Set<ParcelaProposta>();
+    public DbSet<NumeracaoProposta> NumeracoesProposta => Set<NumeracaoProposta>();
     public DbSet<StatusNegocio> StatusNegocios => Set<StatusNegocio>();
     public DbSet<StatusCliente> StatusClientes => Set<StatusCliente>();
     public DbSet<TipoAtividade> TiposAtividade => Set<TipoAtividade>();

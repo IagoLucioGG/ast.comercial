@@ -258,9 +258,21 @@ async function copiarLink() {
 // ---------- condições ----------
 const form = ref({
   FormaPagamento: '', PrazoEntrega: '', ModalFrete: '', Observacoes: '', Validade: '', NumeroParcelas: '' as string | number,
+  PessoaContatoId: null as number | null,
 })
+/** Contatos do cliente da proposta (destinatário). */
+const contatos = ref<{ Id: number; Nome: string }[]>([])
+async function carregarContatos(clienteId?: number | null) {
+  contatos.value = []
+  if (!clienteId) return
+  try {
+    contatos.value = await listarTodos<{ Id: number; Nome: string }>(`PessoasContato${montarQuery({ $filter: `ClienteId eq ${clienteId}`, $select: 'Id,Nome', $orderby: 'Nome,Id' })}`)
+  } catch { contatos.value = [] }
+}
 function preencherForm(p: Proposta) {
+  carregarContatos(p.ClienteId)
   form.value = {
+    PessoaContatoId: p.PessoaContatoId ?? null,
     FormaPagamento: p.FormaPagamento ?? '',
     PrazoEntrega: p.PrazoEntrega ?? '',
     ModalFrete: p.ModalFrete ?? '',
@@ -272,7 +284,7 @@ function preencherForm(p: Proposta) {
 
 const salvandoCondicoes = ref(false)
 // A aba Condições edita os campos do sistema da proposta; do formulário vêm os personalizados.
-const FIXOS_PROPOSTA = ['Titulo', 'ClienteId', 'NegocioId', 'Data', 'Numero', 'Valor', 'Desconto', 'CustoFrete', 'FormaPagamento', 'PrazoEntrega', 'ModalFrete', 'Observacoes', 'DataExpiracao', 'NumeroParcelas']
+const FIXOS_PROPOSTA = ['Titulo', 'ClienteId', 'NegocioId', 'Data', 'Numero', 'Valor', 'Desconto', 'CustoFrete', 'FormaPagamento', 'PrazoEntrega', 'ModalFrete', 'Observacoes', 'DataExpiracao', 'NumeroParcelas', 'Tipo', 'Prefixo', 'Revisao', 'PessoaContatoId', 'ModeloDocumentoId']
 const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
 async function salvarCondicoes() {
   if (!proposta.value) return
@@ -289,6 +301,7 @@ async function salvarCondicoes() {
       Observacoes: f.Observacoes.trim() || null,
       DataExpiracao: deInputData(f.Validade),
       NumeroParcelas: f.NumeroParcelas === '' ? null : Number(f.NumeroParcelas),
+      PessoaContatoId: f.PessoaContatoId,
     }
     await odataRequest('PATCH', `Propostas(${id.value})`, corpo)
     await extrasRef.value?.salvar(id.value)
@@ -308,12 +321,26 @@ function numeroDe(ev: Event): number {
   return Number.isFinite(v) && v >= 0 ? v : 0
 }
 
-const numeroExibido = computed(() => {
-  const p = proposta.value
-  if (!p) return ''
-  const n = numeroDaProposta(p)
-  return p.Revisao ? `${n} · rev. ${p.Revisao}` : n
-})
+// Código PRO-252-1 (a revisão já vem depois do hífen).
+const numeroExibido = computed(() => (proposta.value ? numeroDaProposta(proposta.value) : ''))
+const ehDocumento = computed(() => proposta.value?.Tipo === 'Documento')
+
+// ---------- duplicar ----------
+const duplicando = ref(false)
+async function duplicar() {
+  if (!proposta.value || duplicando.value) return
+  duplicando.value = true
+  try {
+    const r = await odataRequest<{ id?: number; Id?: number; codigo?: string; Codigo?: string }>('POST', `Propostas(${id.value})/Duplicar`, {})
+    const novo = r.id ?? r.Id
+    toast.success(`Cópia criada: ${r.codigo ?? r.Codigo ?? ''}`.trim())
+    if (novo) router.push(`/propostas/${novo}`)
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Não foi possível duplicar.')
+  } finally {
+    duplicando.value = false
+  }
+}
 
 // ---------- resposta do cliente (aceite/recusa pela página pública) ----------
 const respostaNome = computed(() => {
@@ -352,7 +379,7 @@ watch(id, carregar)
     <template v-else-if="proposta">
       <header class="cabecalho">
         <div class="titulos">
-          <span class="numero">{{ numeroExibido }}</span>
+          <span class="numero">{{ numeroExibido }}<template v-if="ehDocumento"> · Documento</template></span>
           <h1>{{ proposta.Titulo || 'Sem título' }}</h1>
           <div class="meta">
             <span v-if="clienteNome"><i class="mdi mdi-domain"></i> {{ clienteNome }}</span>
@@ -371,7 +398,8 @@ watch(id, carregar)
             type="button" class="btn primario" :disabled="compartilhando || !!bloqueioCompartilhar"
             :title="bloqueioCompartilhar" @click="compartilhar"
           ><i class="mdi" :class="bloqueioCompartilhar ? 'mdi-lock-outline' : 'mdi-share-variant'"></i> Compartilhar</button>
-          <GerarPedidoBotao :proposta-id="id" :liberada="statusNome === 'Aprovada' || respostaNome === 'Aceita'" />
+          <button type="button" class="btn" :disabled="duplicando" @click="duplicar"><i class="mdi mdi-content-copy"></i> Duplicar</button>
+          <GerarPedidoBotao v-if="!ehDocumento" :proposta-id="id" :liberada="statusNome === 'Aprovada' || respostaNome === 'Aceita'" />
         </div>
       </header>
 
@@ -423,6 +451,11 @@ watch(id, carregar)
               <input v-model="form.PrazoEntrega" type="text" maxlength="120" /></label>
             <label class="campo"><span>Validade da proposta</span>
               <input v-model="form.Validade" type="date" /></label>
+            <label class="campo"><span>Destinatário (contato)</span>
+              <select v-model="form.PessoaContatoId">
+                <option :value="null">{{ contatos.length ? 'Nenhum' : 'O cliente não tem contatos' }}</option>
+                <option v-for="c in contatos" :key="c.Id" :value="c.Id">{{ c.Nome }}</option>
+              </select></label>
           </div>
           <label class="campo"><span>Observações</span>
             <textarea v-model="form.Observacoes" rows="4" maxlength="4000"></textarea></label>

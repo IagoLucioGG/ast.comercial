@@ -20,6 +20,7 @@ import MoedasAdmin from './MoedasAdmin.vue'
 import PerfisPermissoes from './permissoes/PerfisPermissoes.vue'
 import FluxosAprovacaoAdmin from './aprovacoes/FluxosAprovacaoAdmin.vue'
 import ListasPrecoPainel from '@/components/produtos/ListasPrecoPainel.vue'
+import NumeracaoPropostasAdmin from './NumeracaoPropostasAdmin.vue'
 import {
   OrigensAdmin, RamosAdmin, PortesAdmin, StatusClienteAdmin,
   MotivosPerdaAdmin, StatusNegocioAdmin, FamiliasProdutoAdmin, GruposProdutoAdmin, TiposAtividadeAdmin,
@@ -50,6 +51,7 @@ const componentes: Record<string, any> = {
   Perfis: PerfisPermissoes,
   FluxosAprovacao: FluxosAprovacaoAdmin,
   ListasPreco: ListasPrecoPainel,
+  NumeracaoPropostas: NumeracaoPropostasAdmin,
   Origens: OrigensAdmin,
   Ramos: RamosAdmin,
   Portes: PortesAdmin,

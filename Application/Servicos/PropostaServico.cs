@@ -33,6 +33,13 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
         entidade.RespondidaPorEmail = null;
         entidade.MotivoRecusa = null;
         if (!entidade.IsTemplate) entidade.ResponsavelId ??= db.UsuarioIdAtual;
+        await ValidarVinculosAsync(entidade, ct);
+        // Código gerado pelo servidor (sequencial por empresa e tipo); nasce na revisão 1. Modelo não tem número.
+        entidade.Revisao = 1;
+        entidade.UltimaRevisao = true;
+        entidade.UltimaRevisaoId = null;
+        if (entidade.IsTemplate) (entidade.Numero, entidade.Prefixo) = (null, null);
+        else (entidade.Numero, entidade.Prefixo) = await AlocarNumeroAsync(entidade.Tipo, ct);
         db.Propostas.Add(entidade);
         await db.SaveChangesAsync(ct);
 
@@ -67,7 +74,22 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
         var (statusAprovOriginal, aprovadorOriginal) = (entidade.StatusAprovacao, entidade.AprovadorId);
         var (respStatus, respEm, respIp, respNome, respEmail, respMotivo) =
             (entidade.StatusResposta, entidade.RespondidaEm, entidade.RespondidaIp, entidade.RespondidaPorNome, entidade.RespondidaPorEmail, entidade.MotivoRecusa);
+        var (tipoAntes, prefixoAntes, numeroAntes, revisaoAntes, ultimaAntes, ultimaIdAntes, templateAntes) =
+            (entidade.Tipo, entidade.Prefixo, entidade.Numero, entidade.Revisao, entidade.UltimaRevisao, entidade.UltimaRevisaoId, entidade.IsTemplate);
+        var (clienteAntes, contatoAntes) = (entidade.ClienteId, entidade.PessoaContatoId);
         delta.Patch(entidade);
+        // Tipo, prefixo e revisão não mudam por PATCH (o número pertence à sequência do tipo); o número pode ser editado.
+        (entidade.Tipo, entidade.Prefixo, entidade.Revisao, entidade.UltimaRevisao, entidade.UltimaRevisaoId, entidade.IsTemplate) =
+            (tipoAntes, prefixoAntes, revisaoAntes, ultimaAntes, ultimaIdAntes, templateAntes);
+        // Trocou o cliente sem trocar o destinatário: o contato do cliente antigo sai.
+        if (entidade.ClienteId != clienteAntes && entidade.PessoaContatoId == contatoAntes) entidade.PessoaContatoId = null;
+        try
+        {
+            await ValidarVinculosAsync(entidade, ct);
+            if (!entidade.IsTemplate && entidade.Numero != numeroAntes) await ValidarNumeroAsync(entidade, ct);
+            else if (entidade.IsTemplate) entidade.Numero = numeroAntes;
+        }
+        catch { await db.Entry(entidade).ReloadAsync(ct); throw; }
         (entidade.StatusResposta, entidade.RespondidaEm, entidade.RespondidaIp, entidade.RespondidaPorNome, entidade.RespondidaPorEmail, entidade.MotivoRecusa) =
             (respStatus, respEm, respIp, respNome, respEmail, respMotivo);
         NormalizarDatasUtc(entidade);
@@ -287,6 +309,8 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
         return new PropostaPublicaDto
         {
             Numero = p.Numero,
+            Codigo = CodigoProposta.De(p),
+            Tipo = p.Tipo.ToString(),
             Titulo = p.Titulo,
             EmpresaNome = empresaNome,
             ClienteNome = clienteNome,

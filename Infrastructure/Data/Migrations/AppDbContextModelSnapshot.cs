@@ -3048,6 +3048,18 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<long?>("EquipeId")
                         .HasColumnType("bigint");
 
+                    b.PrimitiveCollection<List<long>>("EquipesPermitidas")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
+                    b.PrimitiveCollection<List<long>>("FunisPadrao")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
+                    b.PrimitiveCollection<List<long>>("FunisPermitidos")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
                     b.Property<int?>("MargemInferior")
                         .HasColumnType("integer");
 

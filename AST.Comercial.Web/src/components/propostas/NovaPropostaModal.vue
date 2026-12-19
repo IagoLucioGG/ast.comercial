@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import BuscaAssincrona from './BuscaAssincrona.vue'
 import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
-import { odataRequest, montarQuery } from '@/services/api'
+import { apiRequest, odataRequest, montarQuery } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { buscarClientes, buscarNegocios, listar, type Proposta } from '@/composables/usePropostaApi'
 
@@ -33,16 +33,22 @@ const FIXOS = ['Titulo', 'ClienteId', 'NegocioId', 'Data', 'Numero', 'Valor', 'D
 const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
 const abertura = ref(0)
 
+/**
+ * Modelos que o usuário pode usar neste negócio (pelas equipes dele e pelo funil); o padrão do funil (ou da empresa)
+ * já vem escolhido. Trocar o negócio troca a lista.
+ */
 async function carregarModelos() {
   try {
-    const r = await listar<{ Id: number; Nome: string; Padrao?: boolean }>(`ModelosDocumento${montarQuery({ $select: 'Id,Nome,Padrao', $orderby: 'Nome', $top: 100 })}`)
-    modelos.value = r
-    // Como na Ploomes: o modelo padrão da conta já vem escolhido.
-    if (modeloId.value === null) modeloId.value = r.find((x) => x.Padrao)?.Id ?? null
+    const consulta = negocioId.value ? `?negocioId=${negocioId.value}` : ''
+    const r = await apiRequest<{ id: number; nome: string; padrao: boolean }[]>('GET', `/api/modelos-documento/disponiveis${consulta}`)
+    modelos.value = r.map((m) => ({ Id: m.id, Nome: m.nome, Padrao: m.padrao }))
+    if (modeloId.value === null || !modelos.value.some((m) => m.Id === modeloId.value))
+      modeloId.value = modelos.value.find((x) => x.Padrao)?.Id ?? null
   } catch {
     modelos.value = []
   }
 }
+watch(negocioId, () => { modeloId.value = null; carregarModelos() })
 
 async function preencherDaRota() {
   try {
@@ -88,7 +94,7 @@ watch(() => props.modelValue, (aberto) => {
   abertura.value++
   carregarModelos()
   preencherDaRota()
-})
+}, { immediate: true }) // aberto já na montagem (/propostas?novo=1) também carrega
 
 function fechar() { emit('update:modelValue', false) }
 

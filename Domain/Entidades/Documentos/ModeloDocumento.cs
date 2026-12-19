@@ -22,11 +22,18 @@ public class ModeloDocumento : EntidadeBase
     public bool Padrao { get; set; }
     public int Ordem { get; set; }
 
-    /// <summary>
-    /// Quem pode ver/usar este modelo (null = todos da empresa)
-    /// </summary>
+    /// <summary>Equipe única (antigo). Substituído por <see cref="EquipesPermitidas"/>; a migração copiou o valor.</summary>
     public long? EquipeId { get; set; }
     public Equipe? Equipe { get; set; }
+
+    /// <summary>Equipes que usam o modelo (vazio = todos). Administrador usa todos.</summary>
+    public List<long> EquipesPermitidas { get; set; } = [];
+
+    /// <summary>Funis em que o modelo pode ser usado (vazio = todos); proposta sem negócio não tem funil e aceita todos.</summary>
+    public List<long> FunisPermitidos { get; set; } = [];
+
+    /// <summary>Funis em que este é o modelo padrão (um modelo por funil; vale antes do padrão da empresa).</summary>
+    public List<long> FunisPadrao { get; set; } = [];
 
     public ICollection<SecaoModelo> Secoes { get; set; } = [];
 

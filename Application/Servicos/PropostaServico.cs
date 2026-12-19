@@ -37,6 +37,10 @@ public partial class PropostaServico(
         entidade.MotivoRecusa = null;
         if (!entidade.IsTemplate) entidade.ResponsavelId ??= db.UsuarioIdAtual;
         await ValidarVinculosAsync(entidade, ct);
+        // Sem modelo escolhido: o padrão do funil do negócio (ou da empresa) disponível para quem cria.
+        if (!entidade.IsTemplate && entidade.ModeloDocumentoId is null)
+            entidade.ModeloDocumentoId = await Documentos.DisponibilidadeModelos.PadraoAsync(db,
+                await Documentos.DisponibilidadeModelos.FunilDoNegocioAsync(db, entidade.NegocioId, ct), ct);
         // Código gerado pelo servidor (sequencial por empresa e tipo); nasce na revisão 1. Modelo não tem número.
         entidade.Revisao = 1;
         entidade.UltimaRevisao = true;
@@ -80,7 +84,7 @@ public partial class PropostaServico(
             (entidade.StatusResposta, entidade.RespondidaEm, entidade.RespondidaIp, entidade.RespondidaPorNome, entidade.RespondidaPorEmail, entidade.MotivoRecusa);
         var (tipoAntes, prefixoAntes, numeroAntes, revisaoAntes, ultimaAntes, ultimaIdAntes, templateAntes) =
             (entidade.Tipo, entidade.Prefixo, entidade.Numero, entidade.Revisao, entidade.UltimaRevisao, entidade.UltimaRevisaoId, entidade.IsTemplate);
-        var (clienteAntes, contatoAntes) = (entidade.ClienteId, entidade.PessoaContatoId);
+        var (clienteAntes, contatoAntes, modeloAntes) = (entidade.ClienteId, entidade.PessoaContatoId, entidade.ModeloDocumentoId);
         var aberturasAntes = entidade.AberturasExternas;
         var aceiteAntes = (entidade.AssinaturaAceite, entidade.AceiteDocumentoHash, entidade.AceiteNavegador);
         var avisosAntes = (entidade.AvisoVencimentoEm, entidade.ExpiracaoNotificadaEm, entidade.DataExpiracao);
@@ -99,7 +103,7 @@ public partial class PropostaServico(
         if (entidade.ClienteId != clienteAntes && entidade.PessoaContatoId == contatoAntes) entidade.PessoaContatoId = null;
         try
         {
-            await ValidarVinculosAsync(entidade, ct);
+            await ValidarVinculosAsync(entidade, ct, modeloAntes);
             if (!entidade.IsTemplate && entidade.Numero != numeroAntes)
             {
                 if (await TemOutrasRevisoesAsync(entidade, numeroAntes, ct))

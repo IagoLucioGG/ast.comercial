@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { odataRequest, montarQuery } from '@/services/api'
+import { apiRequest, odataRequest } from '@/services/api'
 import { useToast } from '@/composables/useToast'
-import { baixarPdf, listar } from '@/composables/usePropostaApi'
+import { baixarPdf } from '@/composables/usePropostaApi'
 
 /**
  * Documento da proposta: pré-visualização com o modelo (não grava), "Gerar e salvar" (o que o cliente vê no link)
@@ -29,15 +29,16 @@ const avisos = computed(() => (vista.value === 'previa' ? doc.value?.avisos ?? [
 const geradoEm = computed(() => salvo.value?.geradoEm ?? doc.value?.geradoEm ?? null)
 const desatualizado = computed(() => salvo.value?.desatualizado ?? doc.value?.desatualizado ?? false)
 
+/** Modelos que o usuário pode usar nesta proposta (equipes dele e funil do negócio). */
 async function carregarModelos() {
   try {
-    modelos.value = await listar<{ Id: number; Nome: string }>(`ModelosDocumento${montarQuery({ $select: 'Id,Nome', $filter: "EntidadeAlvo eq 'Proposta'", $orderby: 'Nome', $top: 100 })}`)
-  } catch {
-    // Filtro por enum não suportado: lista todos.
-    try { modelos.value = await listar<{ Id: number; Nome: string }>(`ModelosDocumento${montarQuery({ $select: 'Id,Nome', $orderby: 'Nome', $top: 100 })}`) } catch { modelos.value = [] }
-  }
+    const r = await apiRequest<{ id: number; nome: string; padrao: boolean }[]>('GET', `/api/modelos-documento/disponiveis?propostaId=${props.propostaId}`)
+    modelos.value = r.map((m) => ({ Id: m.id, Nome: m.nome }))
+    // O modelo que a proposta já usa continua na lista mesmo que hoje não esteja disponível para você.
+    if (modeloId.value && !modelos.value.some((m) => m.Id === modeloId.value))
+      modelos.value.unshift({ Id: modeloId.value, Nome: 'Modelo atual da proposta' })
+  } catch { modelos.value = [] }
 }
-
 async function pedir(acao: 'RenderizarDocumento' | 'GerarDocumento', corpo: Record<string, unknown>) {
   return odataRequest<Documento>('POST', `Propostas(${props.propostaId})/${acao}`, corpo)
 }
@@ -99,7 +100,7 @@ watch(() => props.versao, () => { carregarSalvo(); if (vista.value === 'previa')
       <label v-if="podeGerar">
         <span>Modelo de documento</span>
         <select v-model="modeloId" aria-label="Modelo de documento" @change="vista = 'previa'; previa()">
-          <option :value="null">Padrão da empresa</option>
+          <option :value="null">Padrão (do funil ou da empresa)</option>
           <option v-for="m in modelos" :key="m.Id" :value="m.Id">{{ m.Nome }}</option>
         </select>
       </label>

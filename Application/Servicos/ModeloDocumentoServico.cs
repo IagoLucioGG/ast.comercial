@@ -20,6 +20,8 @@ public class ModeloDocumentoServico(AppDbContext db) : IModeloDocumentoServico
     {
         var entidade = new ModeloDocumento { EmpresaId = db.EmpresaIdAtual };
         delta.Patch(entidade);
+        entidade.EmpresaId = db.EmpresaIdAtual;
+        await AplicarRegrasAsync(entidade, ct);
         db.ModelosDocumento.Add(entidade);
         await db.SaveChangesAsync(ct);
         return entidade;
@@ -29,9 +31,43 @@ public class ModeloDocumentoServico(AppDbContext db) : IModeloDocumentoServico
     {
         var entidade = await db.ModelosDocumento.FirstOrDefaultAsync(m => m.Id == id, ct);
         if (entidade is null) return null;
+        var empresa = entidade.EmpresaId;
         delta.Patch(entidade);
+        entidade.EmpresaId = empresa;
+        try { await AplicarRegrasAsync(entidade, ct); }
+        catch { await db.Entry(entidade).ReloadAsync(ct); throw; }
         await db.SaveChangesAsync(ct);
         return entidade;
+    }
+
+    /// <summary>
+    /// Equipes e funis existem; padrão nos funis só entre os funis permitidos. Um padrão da empresa e um padrão por
+    /// funil: marcar este tira a marca dos outros modelos.
+    /// </summary>
+    private async Task AplicarRegrasAsync(ModeloDocumento m, CancellationToken ct)
+    {
+        m.EquipesPermitidas = [.. m.EquipesPermitidas.Distinct()];
+        m.FunisPermitidos = [.. m.FunisPermitidos.Distinct()];
+        m.FunisPadrao = [.. m.FunisPadrao.Distinct()];
+        if (m.EquipesPermitidas.Count > 0)
+        {
+            var equipes = m.EquipesPermitidas;
+            if (await db.Equipes.CountAsync(e => equipes.Contains(e.Id), ct) != equipes.Count)
+                throw new RegraNegocioException("Há equipe que não existe entre as equipes do modelo.");
+        }
+        var funis = m.FunisPermitidos.Union(m.FunisPadrao).ToList();
+        if (funis.Count > 0 && await db.Funis.CountAsync(f => funis.Contains(f.Id), ct) != funis.Count)
+            throw new RegraNegocioException("Há funil que não existe entre os funis do modelo.");
+        if (m.FunisPermitidos.Count > 0 && m.FunisPadrao.Except(m.FunisPermitidos).Any())
+            throw new RegraNegocioException("O modelo só pode ser padrão em funis em que ele pode ser usado.");
+
+        var outros = await db.ModelosDocumento.Where(x => x.Id != m.Id && x.EntidadeAlvo == m.EntidadeAlvo
+            && (x.Padrao || x.FunisPadrao.Count > 0)).ToListAsync(ct);
+        foreach (var o in outros)
+        {
+            if (m.Padrao) o.Padrao = false;
+            if (o.FunisPadrao.Any(m.FunisPadrao.Contains)) o.FunisPadrao = [.. o.FunisPadrao.Where(f => !m.FunisPadrao.Contains(f))];
+        }
     }
 
     public async Task<bool> RemoverAsync(long id, CancellationToken ct = default)

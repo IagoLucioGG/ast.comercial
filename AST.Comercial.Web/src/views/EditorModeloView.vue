@@ -15,7 +15,7 @@ interface GrupoCatalogo { raiz: string; rotulo: string; repeticao: string | null
 interface Modelo {
   Id: number; Nome: string; CabecalhoHtml?: string | null; RodapeHtml?: string | null
   MargemSuperior?: number | null; MargemInferior?: number | null; MargemLateral?: number | null; QuebraEntreSecoes?: boolean
-  AlturaCabecalho?: number | null; AlturaRodape?: number | null; NumerarPaginas?: boolean
+  AlturaCabecalho?: number | null; AlturaRodape?: number | null; NumerarPaginas?: boolean; Padrao?: boolean; EquipesPermitidas?: number[]; FunisPermitidos?: number[]; FunisPadrao?: number[]
 }
 
 const route = useRoute()
@@ -31,6 +31,32 @@ const salvando = ref(false)
 const modoFonte = ref(false)
 const editorRef = ref<HTMLDivElement | null>(null)
 const paginaAberta = ref(false)
+// ---------- uso: equipes, funis e padrão ----------
+const usoAberto = ref(false)
+const equipes = ref<{ Id: number; Nome: string }[]>([])
+const funis = ref<{ Id: number; Nome: string }[]>([])
+async function carregarListas() {
+  // Cada lista por si (uma falha não esconde a outra); o servidor limita a 100 por consulta.
+  const [e, f] = await Promise.allSettled([
+    odataRequest<{ value: { Id: number; Nome: string }[] }>('GET', `Equipes${montarQuery({ $select: 'Id,Nome', $orderby: 'Nome', $top: 100 })}`),
+    odataRequest<{ value: { Id: number; Nome: string }[] }>('GET', `Funis${montarQuery({ $select: 'Id,Nome', $orderby: 'Ordem,Nome', $top: 100 })}`),
+  ])
+  equipes.value = e.status === 'fulfilled' ? e.value.value ?? [] : []
+  funis.value = f.status === 'fulfilled' ? f.value.value ?? [] : []
+}type Lista = 'EquipesPermitidas' | 'FunisPermitidos' | 'FunisPadrao'
+const marcado = (lista: Lista, id: number) => (modelo.value?.[lista] ?? []).includes(id)
+function alternar(lista: Lista, id: number) {
+  if (!modelo.value) return
+  const atual = modelo.value[lista] ?? []
+  modelo.value[lista] = atual.includes(id) ? atual.filter((x) => x !== id) : [...atual, id]
+  // Padrão num funil exige poder ser usado nele (quando há funis marcados).
+  if (lista === 'FunisPadrao' && modelo.value.FunisPadrao?.includes(id) && (modelo.value.FunisPermitidos?.length ?? 0) > 0 && !modelo.value.FunisPermitidos!.includes(id))
+    modelo.value.FunisPermitidos = [...modelo.value.FunisPermitidos!, id]
+  // Tirou um funil dos permitidos: deixa de ser padrão nele (se ainda houver outros funis marcados).
+  const tirouPermitido = lista === 'FunisPermitidos' && atual.includes(id)
+  if (tirouPermitido && (modelo.value.FunisPermitidos ?? []).length > 0)
+    modelo.value.FunisPadrao = (modelo.value.FunisPadrao ?? []).filter((x) => x !== id)
+}
 
 const abaLateral = ref<'campos' | 'blocos'>('campos')
 const catalogo = ref<GrupoCatalogo[]>([])
@@ -154,6 +180,7 @@ async function salvarTudo(avisar = true) {
         MargemSuperior: numeroOuNulo(m.MargemSuperior), MargemInferior: numeroOuNulo(m.MargemInferior), MargemLateral: numeroOuNulo(m.MargemLateral),
         QuebraEntreSecoes: m.QuebraEntreSecoes !== false,
         AlturaCabecalho: numeroOuNulo(m.AlturaCabecalho), AlturaRodape: numeroOuNulo(m.AlturaRodape), NumerarPaginas: m.NumerarPaginas !== false,
+        Padrao: !!m.Padrao, EquipesPermitidas: m.EquipesPermitidas ?? [], FunisPermitidos: m.FunisPermitidos ?? [], FunisPadrao: m.FunisPadrao ?? [],
       } as Partial<Modelo>)
     }
     if (avisar) toast.success('Modelo salvo.')
@@ -211,7 +238,7 @@ async function renderizarPrevia() {
 }
 const codigo = (p: { Id: number; Numero: number | null; Prefixo: string | null; Revisao: number | null }) => `${p.Prefixo || 'PRO'}-${p.Numero ?? p.Id}-${p.Revisao ?? 1}`
 
-onMounted(async () => { await carregar(); await carregarCatalogo() })
+onMounted(async () => { await carregar(); await Promise.all([carregarCatalogo(), carregarListas()]) })
 </script>
 
 <template>
@@ -220,9 +247,27 @@ onMounted(async () => { await carregar(); await carregarCatalogo() })
     <button class="em-back" aria-label="Voltar" @click="voltar"><i class="mdi mdi-arrow-left"></i></button>
     <span class="em-titulo">{{ modelo?.Nome }}</span>
     <div style="flex:1"></div>
+    <button class="em-btn-sec" :class="{ ativo: usoAberto }" @click="usoAberto = !usoAberto"><i class="mdi mdi-account-group-outline"></i> Uso</button>
     <button class="em-btn-sec" :class="{ ativo: paginaAberta }" @click="paginaAberta = !paginaAberta"><i class="mdi mdi-page-layout-header-footer"></i> Página</button>
     <button class="em-btn-sec" :disabled="salvando" @click="abrirPrevia"><i class="mdi mdi-eye-outline"></i> Pré-visualizar</button>
     <button class="em-btn-save" :disabled="salvando" @click="salvarTudo()"><i class="mdi mdi-content-save"></i> Salvar</button>
+  </div>
+  <div v-if="usoAberto && modelo" class="em-uso" role="group" aria-label="Uso do modelo">
+    <label class="em-check"><input :checked="!!modelo.Padrao" type="checkbox" @change="modelo.Padrao = ($event.target as HTMLInputElement).checked" /> Modelo padrão da empresa</label>
+    <fieldset>
+      <legend>Equipes que usam <small>(nenhuma marcada = todos)</small></legend>
+      <label v-for="e in equipes" :key="e.Id" class="em-check"><input type="checkbox" :checked="marcado('EquipesPermitidas', e.Id)" @change="alternar('EquipesPermitidas', e.Id)" /> {{ e.Nome }}</label>
+      <span v-if="!equipes.length" class="em-dica">Nenhuma equipe cadastrada.</span>
+    </fieldset>
+    <fieldset>
+      <legend>Funis em que pode ser usado <small>(nenhum = todos)</small></legend>
+      <label v-for="f in funis" :key="f.Id" class="em-check"><input type="checkbox" :checked="marcado('FunisPermitidos', f.Id)" @change="alternar('FunisPermitidos', f.Id)" /> {{ f.Nome }}</label>
+    </fieldset>
+    <fieldset>
+      <legend>Padrão nos funis <small>(vale antes do padrão da empresa)</small></legend>
+      <label v-for="f in funis" :key="f.Id" class="em-check"><input type="checkbox" :checked="marcado('FunisPadrao', f.Id)" @change="alternar('FunisPadrao', f.Id)" :aria-label="`Padrão no funil ${f.Nome}`" /> {{ f.Nome }}</label>
+    </fieldset>
+    <p class="em-dica">Marcar este modelo como padrão (da empresa ou de um funil) tira a marca dos outros. O administrador vê todos os modelos.</p>
   </div>
   <div v-if="paginaAberta && modelo" class="em-pagina" role="group" aria-label="Configuração da página">
     <span>Margens (mm):</span>
@@ -351,6 +396,10 @@ onMounted(async () => { await carregar(); await carregarCatalogo() })
 .em-modal input{background:var(--bg-surface);border:1px solid var(--border);border-radius:6px;padding:8px 10px;color:var(--text-primary);font-size:13px;outline:none}.em-modal input:focus{border-color:var(--accent)}
 .em-modal button{padding:8px;border:none;border-radius:6px;background:var(--accent);color:#000;font-weight:600;font-size:12px;cursor:pointer}.em-modal button:disabled{opacity:.4}
 .em-btn-sec{display:flex;align-items:center;gap:4px;padding:6px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg-surface);color:var(--text-primary);font-size:12px;cursor:pointer}.em-btn-sec:hover{border-color:var(--accent)}.em-btn-sec.ativo{border-color:var(--accent);color:var(--accent)}.em-btn-sec:disabled{opacity:.4}
+.em-uso{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;padding:10px 16px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text-secondary);background:var(--bg-secondary)}
+.em-uso fieldset{border:1px solid var(--border);border-radius:8px;padding:6px 10px;display:flex;flex-direction:column;gap:4px;min-width:180px;max-height:160px;overflow:auto}
+.em-uso legend{font-weight:600;color:var(--text-primary);padding:0 4px}
+.em-uso small{font-weight:400;color:var(--text-muted)}
 .em-pagina{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text-secondary);background:var(--bg-secondary)}
 .em-pagina label{display:flex;align-items:center;gap:6px}
 .em-pagina input[type=number]{width:60px;padding:4px 6px;background:var(--bg-surface);border:1px solid var(--border);border-radius:5px;color:var(--text-primary)}

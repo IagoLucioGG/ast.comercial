@@ -321,6 +321,9 @@ public static partial class MapaPermissaoRotas
                 return new RegraRota(TipoRegra.SomenteAdministrador);
             // Prefixo e próximo número das propostas: todos leem (a tela mostra o código); só o administrador muda.
             // Catálogo de campos do editor de modelos (só nomes e tipos, sem dados): qualquer usuário.
+            // Modelos que o usuário pode usar (filtrados por equipe e funil no controller): qualquer usuário.
+            case "modelos-documento":
+                return metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) ? RegraRota.Livre : new RegraRota(TipoRegra.SomenteAdministrador);
             case "campos-documento":
                 return metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) ? RegraRota.Livre : new RegraRota(TipoRegra.SomenteAdministrador);
             case "numeracao-propostas":

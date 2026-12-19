@@ -34,7 +34,7 @@ public partial class PropostaServico
             copia.NegocioId = outro;
             if (cliente != copia.ClienteId) { copia.ClienteId = cliente; copia.PessoaContatoId = null; }
         }
-        await ValidarVinculosAsync(copia, ct);
+        await ValidarVinculosAsync(copia, ct, origem.ModeloDocumentoId);
         (copia.Numero, copia.Prefixo) = await AlocarNumeroAsync(copia.Tipo, ct);
 
         await using (var transacao = await db.Database.BeginTransactionAsync(ct))

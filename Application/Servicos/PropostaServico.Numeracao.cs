@@ -76,7 +76,7 @@ public partial class PropostaServico
     /// <summary>
     /// Negócio e cliente batem (sem cliente, vem o do negócio); destinatário é contato do cliente; modelo é de proposta.
     /// </summary>
-    private async Task ValidarVinculosAsync(Proposta p, CancellationToken ct)
+    private async Task ValidarVinculosAsync(Proposta p, CancellationToken ct, long? modeloAntes = null)
     {
         if (!Enum.IsDefined(p.Tipo)) throw new RegraNegocioException("Tipo inválido: use Proposta ou Documento.");
         if (p.NegocioId is { } negocioId)
@@ -89,9 +89,9 @@ public partial class PropostaServico
         if (p.PessoaContatoId is { } contatoId
             && !await db.PessoasContato.AnyAsync(c => c.Id == contatoId && c.ClienteId == p.ClienteId, ct))
             throw new RegraNegocioException("O destinatário precisa ser um contato do cliente da proposta.");
-        if (p.ModeloDocumentoId is { } modeloId
-            && !await db.ModelosDocumento.AnyAsync(m => m.Id == modeloId && m.EntidadeAlvo == EntidadeAlvo.Proposta, ct))
-            throw new RegraNegocioException("O modelo de documento informado não existe.");
+        // Modelo novo na proposta: precisa estar disponível ao usuário (equipes) e no funil do negócio.
+        if (p.ModeloDocumentoId is { } modeloId && modeloId != modeloAntes)
+            await Documentos.DisponibilidadeModelos.ExigirAsync(db, modeloId, await Documentos.DisponibilidadeModelos.FunilDoNegocioAsync(db, p.NegocioId, ct), ct);
     }
 
     // ---------------- Numeração (Configurações) ----------------

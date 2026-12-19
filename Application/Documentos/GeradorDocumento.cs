@@ -12,16 +12,22 @@ public sealed record DocumentoMontado(
 /// <summary>Gera o documento de uma proposta a partir de um modelo e grava o resultado na proposta.</summary>
 public static class GeradorDocumento
 {
-    /// <summary>Modelo escolhido, o da proposta, o padrão da empresa ou o primeiro; null se não houver nenhum.</summary>
+    /// <summary>
+    /// Modelo escolhido (precisa estar disponível ao usuário e no funil), o da proposta, ou o padrão do funil/empresa
+    /// (<see cref="DisponibilidadeModelos"/>); null se não houver nenhum.
+    /// </summary>
     public static async Task<long?> ModeloParaAsync(AppDbContext db, Proposta p, long? escolhido, CancellationToken ct)
     {
+        var funil = await DisponibilidadeModelos.FunilDoNegocioAsync(db, p.NegocioId, ct);
         if (escolhido is { } id)
-            return await db.ModelosDocumento.AnyAsync(m => m.Id == id && m.EntidadeAlvo == EntidadeAlvo.Proposta, ct)
-                ? id
-                : throw new RegraNegocioException("O modelo de documento escolhido não existe.");
+        {
+            // Trocar para o modelo que a proposta já usa não depende da disponibilidade atual.
+            if (id != p.ModeloDocumentoId) await DisponibilidadeModelos.ExigirAsync(db, id, funil, ct);
+            else if (!await db.ModelosDocumento.AnyAsync(m => m.Id == id, ct)) throw new RegraNegocioException("O modelo de documento escolhido não existe.");
+            return id;
+        }
         if (p.ModeloDocumentoId is { } daProposta && await db.ModelosDocumento.AnyAsync(m => m.Id == daProposta, ct)) return daProposta;
-        return await db.ModelosDocumento.AsNoTracking().Where(m => m.EntidadeAlvo == EntidadeAlvo.Proposta)
-            .OrderByDescending(m => m.Padrao).ThenBy(m => m.Ordem).ThenBy(m => m.Nome).Select(m => (long?)m.Id).FirstOrDefaultAsync(ct);
+        return await DisponibilidadeModelos.PadraoAsync(db, funil, ct);
     }
 
     public static async Task<DocumentoMontado?> MontarAsync(AppDbContext db, long modeloId, long propostaId, CancellationToken ct)

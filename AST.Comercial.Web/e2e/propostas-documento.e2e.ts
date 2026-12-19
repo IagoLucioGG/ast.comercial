@@ -44,6 +44,33 @@ test.describe('Propostas: documento', () => {
     expect(secoes.value[0]!.ConteudoHtml).toContain('data-each="itens"')
   })
 
+  test('painel Uso define o padrão e a nova proposta já vem com ele', async ({ page }) => {
+    const nome = unico('Modelo padrão da empresa')
+    const id = await modeloComSecao(nome, '<p>Olá</p>')
+    const api = await apiComo(ADMIN)
+    const funis = await ok<{ value: { Id: number; Nome: string }[] }>(await api.get('/odata/Funis?$select=Id,Nome&$orderby=Ordem,Nome&$top=1'))
+    const funil = funis.value[0]!
+    try {
+      await page.goto(`/admin/modelo-documento/${id}`)
+      await page.getByRole('button', { name: /Uso/ }).click()
+      const uso = page.getByRole('group', { name: 'Uso do modelo' })
+      await uso.getByLabel('Modelo padrão da empresa').check()
+      await uso.getByLabel(`Padrão no funil ${funil.Nome}`).check()
+      await page.getByRole('button', { name: 'Salvar' }).click()
+      await expect(toast(page, 'Modelo salvo.')).toBeVisible()
+      const m = await ok<{ Padrao: boolean; FunisPadrao: number[] }>(await api.get(`/odata/ModelosDocumento(${id})`))
+      expect(m.Padrao).toBe(true)
+      expect(m.FunisPadrao).toEqual([funil.Id])
+
+      await page.goto('/propostas?novo=1')
+      const modal = page.getByRole('dialog', { name: 'Nova proposta' })
+      await expect(modal.getByLabel('Modelo de documento (opcional)')).toHaveValue(String(id))
+    } finally {
+      await api.patch(`/odata/ModelosDocumento(${id})`, { data: { Padrao: false, FunisPadrao: [] } })
+      await api.dispose()
+    }
+  })
+
   test('aba Documento mostra prévia com avisos, gera e o link público mostra o documento', async ({ page, browser }) => {
     const modelo = await modeloComSecao(unico('Modelo proposta'))
     const dados = lerDados()

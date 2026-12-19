@@ -2,7 +2,29 @@
 
 Revisão das telas criadas nas fases P1 a P6, feita sobre capturas reais (desktop 1440×900 e celular 390×844, dados de
 exemplo) que estão em `docs/revisao-ux/`. Cada item diz o problema, por que importa, a sugestão e o esforço
-(P = horas, M = até 1 dia, G = mais de 1 dia). Nada aqui foi alterado ainda.
+(P = horas, M = até 1 dia, G = mais de 1 dia).
+
+## Situação
+Lote 1 feito (commit 4e622b5): A1, A2, A3, A4, A6, M1, M2, M4, M5 e B6. As capturas 01, 03, 05, 11, 15, 16 e 17 foram
+refeitas depois das mudanças; as demais são da revisão original.
+- **A1**: lista de modelos com selos (padrão da empresa, padrão em funis, equipes, funis) e Editar, Duplicar, Excluir;
+  Novo modelo pede nome e descrição e abre o editor. Novo endpoint `POST odata/ModelosDocumento({id})/Duplicar`.
+- **A2**: vencimento em dias de calendário de Brasília ("Vence hoje", "Vence amanhã", "Vence em N dias").
+- **A3**: itens como cartões no celular; documento com altura do conteúdo (sem rolagem interna) e, na tela até 640 px,
+  margem de 16 px e tabelas largas rolando de lado. O PDF não muda.
+- **A4**: sem moeda na proposta, a página do cliente usa a moeda padrão.
+- **A5**: não é defeito. Com a janela rolada o menu lateral continua com a altura toda; a faixa branca era da captura de
+  página inteira (`fullPage`).
+- **A6**: campo sem texto mostra o nome do campo; `$campo` escrito como texto fica destacado (CSS Custom Highlight API,
+  sem mexer no HTML); "Código fonte" não quebra mais.
+- **M1**: Enviar como principal, Revisar, Gerar pedido só quando liberado, Aprovar/Rejeitar à vista só com aprovação
+  pendente; menu **Mais** com Compartilhar/Copiar link, Duplicar, Solicitar aprovação e aprovação manual.
+- **M2**: faixa de situação (aprovação só se houver, envio e aberturas, resposta, validade); bloco Aprovação só com
+  aprovação; Resposta do cliente só depois da resposta; link em linha compacta.
+- **M4**: barra fixa com valor, validade, Baixar PDF, Recusar e Aceitar; itens recolhidos quando há documento; selo
+  "Aguardando sua resposta"; logo (só http/https) e contato do responsável.
+- **M5**: colunas Código, Título, Cliente, Valor, Validade (com aviso), Aprovação, Resposta, Criada em; "1 registro".
+  Responsável ficou de fora: a proposta não tem essa navegação no OData.
 
 ## Resumo
 

@@ -204,3 +204,22 @@ Cada fase fecha com testes de integração e de tela, documentação e commit lo
 - **Link vencido**: antes dava "não encontrada"; agora abre com o aviso "o prazo terminou" e não aceita resposta.
 - **Migração** `EnviosAberturasProposta`.
 - **Testes**: `PropostasEnvioTests` (6) e `e2e/propostas-envio.e2e.ts` (2). Totais: back 439, vitest 82, ponta a ponta 84.
+
+### P5b. Assinatura e vencimento ✅ (commit `5742daa`)
+
+- **Aceite com assinatura desenhada**: no link, "Aceitar proposta" pede nome, e-mail (opcional) e a assinatura
+  (mouse, dedo ou caneta; "Limpar" refaz). O servidor só aceita PNG de até 300 KB.
+- **Prova do aceite**: guarda a assinatura, o navegador, o IP (como já fazia), a data e o **SHA-256 do documento que o
+  cliente viu**. Nada disso muda por PATCH. A tela da proposta mostra a assinatura, a origem e o início do hash; o link
+  mostra "Aceita por ... em ..." com a assinatura.
+- **Comprovante no PDF**: proposta aceita ganha uma página final "Comprovante de aceite" (quem, e-mail, data e hora de
+  Brasília, IP, navegador, hash do documento e assinatura), no PDF da equipe e no do cliente.
+- **Vencimento** (serviço em segundo plano a cada 10 minutos, todas as empresas, só revisão atual sem resposta):
+  - **"Proposta vencendo"** (gatilho novo): 3 dias antes da validade;
+  - **"Proposta expirada"** (gatilho que existia sem emissor): quando a validade passa;
+  - cada evento sai uma vez; mudar a validade faz o aviso valer de novo.
+  - A tela da proposta mostra "Vence em N dias" (até 3 dias) ou "Venceu em dd/mm".
+- **Migração** `AssinaturaVencimentoProposta`.
+- **Testes**: `PropostasAceiteTests` (3: assinatura, navegador e hash; comprovante no PDF; vencendo/expirada sem
+  repetir e voltando com validade nova) e o e2e de aceite desenhando a assinatura. Totais: back 442, vitest 82,
+  ponta a ponta 84.

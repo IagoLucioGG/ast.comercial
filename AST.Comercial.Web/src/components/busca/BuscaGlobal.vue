@@ -68,7 +68,7 @@ async function buscar(t: string) {
       odataQuery<{ Id: number; Nome: string; Email?: string }>(`Clientes?$select=Id,Nome,Email&$filter=${f('Nome')}&$top=${MAX_POR_GRUPO}`),
       odataQuery<{ Id: number; Nome: string; ClienteId: number }>(`PessoasContato?$select=Id,Nome,ClienteId&$filter=${f('Nome')}&$top=${MAX_POR_GRUPO}`),
       odataQuery<{ Id: number; Titulo: string }>(`Negocios?$select=Id,Titulo&$filter=${f('Titulo')}&$top=${MAX_POR_GRUPO}`),
-      odataQuery<{ Id: number; Titulo?: string; Numero?: number }>(`Propostas?$select=Id,Titulo,Numero&$filter=${f('Titulo', ' and IsTemplate eq false')}&$top=${MAX_POR_GRUPO}`),
+      odataQuery<{ Id: number; Titulo?: string; Numero?: number }>(`Propostas?$select=Id,Titulo,Numero&$filter=${f('Titulo', ' and IsTemplate eq false and UltimaRevisao eq true')}&$top=${MAX_POR_GRUPO}`),
     ])
     if (meu !== seq) return // resposta atrasada
     grupos.value = [

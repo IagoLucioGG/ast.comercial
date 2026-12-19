@@ -582,6 +582,16 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         await AvaliarInternoAsync(p, explicito: false, null, ct);
     }
 
+    public async Task CancelarAprovacaoPorRevisaoAsync(long propostaId, string codigoNovaRevisao, CancellationToken ct = default)
+    {
+        var ativa = await EmAndamentoAsync(propostaId, ct);
+        if (ativa is null) return;
+        Cancelar(ativa, $"Cancelada: a proposta foi revisada ({codigoNovaRevisao}).");
+        var p = await db.Propostas.FirstOrDefaultAsync(x => x.Id == propostaId, ct);
+        if (p is { StatusAprovacao: StatusAprovacaoProposta.Pendente }) p.StatusAprovacao = null;
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task<SolicitacaoAprovacaoDto> SolicitarAprovacaoPropostaAsync(long propostaId, string? observacao, CancellationToken ct = default)
     {
         var p = await db.Propostas.FirstOrDefaultAsync(x => x.Id == propostaId, ct)
@@ -596,6 +606,12 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         if (p.IsTemplate)
         {
             if (explicito) throw new RegraNegocioException("Modelos de proposta não passam por aprovação.");
+            return null;
+        }
+        if (!p.UltimaRevisao)
+        {
+            // Revisão antiga não entra mais em aprovação: só a revisão atual vale.
+            if (explicito) await Propostas.RevisoesProposta.ExigirUltimaAsync(db, p, ct);
             return null;
         }
         if (observacao is { Length: > 1000 }) throw new RegraNegocioException("A observação pode ter até 1000 caracteres.");
@@ -659,6 +675,7 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
     {
         var p = await db.Propostas.FirstOrDefaultAsync(x => x.Id == propostaId, ct)
             ?? throw new KeyNotFoundException($"Proposta {propostaId} não encontrada.");
+        await Propostas.RevisoesProposta.ExigirUltimaAsync(db, p, ct);
         var ativa = await EmAndamentoAsync(propostaId, ct);
         if (ativa is null)
         {
@@ -697,6 +714,7 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         if (sol.EntidadeAlvo != EntidadeAlvo.Proposta) throw new RegraNegocioException("Há aprovação só de propostas e negócios.");
         var p = await db.Propostas.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == sol.RegistroId && x.EmpresaId == t, ct)
             ?? throw new RegraNegocioException("A proposta desta solicitação não existe mais.");
+        await Propostas.RevisoesProposta.ExigirUltimaAsync(db, p, ct);
         await DecidirInternoAsync(sol, p, aprovar, comentario, ct);
         return (await MontarAsync([sol], ct))[0];
     }

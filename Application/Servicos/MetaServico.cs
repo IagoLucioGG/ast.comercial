@@ -1,4 +1,4 @@
-﻿using AST.Comercial.Application.Dtos;
+using AST.Comercial.Application.Dtos;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
@@ -247,7 +247,7 @@ public class MetaServico(AppDbContext db) : IMetaServico
             case MetricaMeta.PropostasAprovadas:
             {
                 var p = db.Propostas.AsNoTracking()
-                    .Where(x => !x.IsTemplate && x.StatusAprovacao == StatusAprovacaoProposta.Aprovada);
+                    .Where(x => !x.IsTemplate && x.UltimaRevisao && x.StatusAprovacao == StatusAprovacaoProposta.Aprovada);
                 if (responsaveis is not null) p = p.Where(x => x.ResponsavelId != null && responsaveis.Contains(x.ResponsavelId.Value));
                 if (m.FunilId is not null) p = p.Where(x => x.Negocio != null && x.Negocio.FunilId == m.FunilId);
                 var props = await p.Select(x => new { x.Id, x.ResponsavelId, x.CriadoEm, x.AtualizadoEm }).ToListAsync(ct);

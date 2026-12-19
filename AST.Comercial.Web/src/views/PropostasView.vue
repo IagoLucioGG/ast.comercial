@@ -10,6 +10,7 @@ const router = useRouter()
 // O status de aprovação aparece como selo na grade (coluna "badge");
 // os selos UiBadge (aprovação/aceite) ficam no detalhe e na página pública.
 const colunas: ColunaConfig[] = [
+  { campo: 'Revisao', label: 'Rev.' },
   { campo: 'Numero', label: 'Nº' },
   { campo: 'Titulo', label: 'Título', tipo: 'avatar' },
   { campo: 'Valor', label: 'Valor', tipo: 'moeda' },
@@ -74,6 +75,7 @@ function aoCriar(id: number, modeloId: number | null) {
     :campos-busca="['Titulo']"
     placeholder-busca="Buscar proposta..."
     ordenacao-padrao="CriadoEm desc"
+    filtro-base="UltimaRevisao eq true"
     campo-moeda="MoedaId"
     sem-form-interno
     @novo="modalAberto = true"

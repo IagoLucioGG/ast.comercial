@@ -23,7 +23,7 @@ async function carregar() {
   erro.value = ''
   try {
     const q = montarQuery({
-      $filter: `${props.filtroCampo} eq ${props.paiId} and IsTemplate eq false`,
+      $filter: `${props.filtroCampo} eq ${props.paiId} and IsTemplate eq false and UltimaRevisao eq true`,
       $orderby: 'Data desc',
       $top: 100,
     })

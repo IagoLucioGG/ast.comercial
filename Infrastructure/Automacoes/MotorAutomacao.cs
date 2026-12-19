@@ -286,6 +286,7 @@ public class MotorAutomacao(
 
         var entidade = await BuscarEntidadeAsync(fila.EntidadeAlvo, fila.RegistroId.Value, ct);
         if (entidade is null) return "ignorada (registro não encontrado)";
+        if (entidade is Proposta { UltimaRevisao: false }) return "ignorada (revisão antiga da proposta)";
 
         var tipo = entidade.GetType();
         var nativos = new Dictionary<System.Reflection.PropertyInfo, object?>();
@@ -510,6 +511,7 @@ public class MotorAutomacao(
         }
         var entidade = await BuscarEntidadeAsync(fila.EntidadeAlvo, rid, ct);
         if (entidade is null) return "ignorada (registro não encontrado)";
+        if (entidade is Proposta { UltimaRevisao: false }) return "ignorada (revisão antiga da proposta)";
         var prop = entidade.GetType().GetProperty("ResponsavelId");
         if (prop is null) return "ignorada (o registro não tem responsável)";
         prop.SetValue(entidade, (long?)usuarioId);

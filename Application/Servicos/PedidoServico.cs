@@ -67,6 +67,7 @@ public partial class PedidoServico(AppDbContext db) : IPedidoServico
 
         if (proposta.IsTemplate)
             throw new RegraNegocioException("Um modelo de proposta não gera pedido.");
+        await Propostas.RevisoesProposta.ExigirUltimaAsync(db, proposta, ct);
         var liberada = proposta.StatusAprovacao == StatusAprovacaoProposta.Aprovada
                        || proposta.StatusResposta == StatusRespostaProposta.Aceita;
         if (!liberada)

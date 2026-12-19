@@ -37,6 +37,7 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
     public async Task SalvarAsync(EntidadeAlvo entidade, long registroId, IReadOnlyDictionary<long, JsonElement> valores, CancellationToken ct = default)
     {
         await ExigirRegistroAsync(entidade, registroId, ct);
+        if (entidade == EntidadeAlvo.Proposta) await Propostas.RevisoesProposta.ExigirUltimaAsync(db, registroId, ct);
         if (valores.Count == 0) return;
 
         var ids = valores.Keys.ToList();

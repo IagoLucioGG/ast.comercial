@@ -22,6 +22,10 @@ public interface IPropostaServico
 
     /// <summary>Cópia com número novo (itens, seções, parcelas, documento e campos), sem aprovação nem resposta.</summary>
     Task<Proposta> DuplicarAsync(long id, long? negocioId, CancellationToken ct = default);
+    /// <summary>Cria a revisão seguinte (mesmo número) a partir da revisão atual.</summary>
+    Task<Proposta> RevisarAsync(long id, CancellationToken ct = default);
+    /// <summary>Revisões do mesmo número; null se a proposta não existe.</summary>
+    Task<List<RevisaoPropostaDto>?> ListarRevisoesAsync(long id, CancellationToken ct = default);
     Task<List<NumeracaoPropostaDto>> ListarNumeracaoAsync(CancellationToken ct = default);
     Task<NumeracaoPropostaDto> DefinirNumeracaoAsync(NumeracaoPropostaDto entrada, CancellationToken ct = default);
 

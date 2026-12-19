@@ -28,7 +28,8 @@ async function carregar() {
     const vistos = new Set<unknown>()
     itens.value = lista<Registro>(r).filter((i) => {
       const p = campo(i, 'Proposta')
-      if (!p || vistos.has(campo(p, 'Id'))) return false
+      // Só a revisão atual de cada proposta (as anteriores ficam na aba Revisões da proposta).
+      if (!p || campo(p, 'UltimaRevisao') === false || vistos.has(campo(p, 'Id'))) return false
       vistos.add(campo(p, 'Id'))
       return true
     })

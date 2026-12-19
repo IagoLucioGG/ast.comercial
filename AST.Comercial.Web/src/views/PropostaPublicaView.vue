@@ -21,6 +21,8 @@ interface PropostaPublica {
   parcelas?: ParcelaPublica[]
   documentoHtml?: string | null
   podeResponder?: boolean
+  /** Link de revisão antiga: código da revisão que a substituiu. */
+  substituidaPor?: string | null
 }
 
 type Estado = 'carregando' | 'ok' | 'naoEncontrada' | 'erro'
@@ -148,6 +150,10 @@ watch(chave, carregar)
         </header>
 
         <p v-if="resultado" class="aviso ok" role="status">{{ resultado }}</p>
+        <p v-if="dados.substituidaPor != null" class="aviso" role="note">
+          Esta proposta foi substituída por uma revisão mais nova<template v-if="dados.substituidaPor"> ({{ dados.substituidaPor }})</template>
+          e não aceita mais resposta. Peça o link atualizado a quem enviou.
+        </p>
 
         <section class="cartao resumo">
           <div><small>Valor total</small><strong>{{ dinheiro(dados.valor) }}</strong></div>
@@ -220,7 +226,7 @@ watch(chave, carregar)
             </div>
           </form>
         </section>
-        <p v-else-if="!resultado" class="aviso">{{ ['Aceita', 'Recusada'].includes(dados.status ?? '') ? `Esta proposta já foi respondida (${dados.status}).` : 'Esta proposta não está recebendo respostas no momento.' }}</p>
+        <p v-else-if="!resultado && dados.substituidaPor == null" class="aviso">{{ ['Aceita', 'Recusada'].includes(dados.status ?? '') ? `Esta proposta já foi respondida (${dados.status}).` : 'Esta proposta não está recebendo respostas no momento.' }}</p>
       </template>
     </main>
   </div>

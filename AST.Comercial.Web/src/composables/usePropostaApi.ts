@@ -13,6 +13,9 @@ export interface Proposta {
   Prefixo?: string | null
   Numero?: number | null
   Revisao?: number | null
+  /** false = revisão antiga (só consulta); a que vale é UltimaRevisaoId. */
+  UltimaRevisao?: boolean
+  UltimaRevisaoId?: number | null
   /** Destinatário: contato do cliente. */
   PessoaContatoId?: number | null
   /** Modelo de documento usado. */

@@ -1,5 +1,6 @@
-﻿using AST.Comercial.Application.Dtos;
+using AST.Comercial.Application.Dtos;
 using AST.Comercial.Application.Interfaces;
+using AST.Comercial.Application.Propostas;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.AspNetCore.OData.Deltas;
@@ -68,6 +69,7 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
     {
         var entidade = await db.Propostas.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (entidade is null) return null;
+        await RevisoesProposta.ExigirUltimaAsync(db, entidade, ct);
         var chaveOriginal = entidade.Chave;
         var empresaOriginal = entidade.EmpresaId;
         var assinaturaAntes = AssinaturaAprovacao(entidade);
@@ -86,7 +88,12 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
         try
         {
             await ValidarVinculosAsync(entidade, ct);
-            if (!entidade.IsTemplate && entidade.Numero != numeroAntes) await ValidarNumeroAsync(entidade, ct);
+            if (!entidade.IsTemplate && entidade.Numero != numeroAntes)
+            {
+                if (await TemOutrasRevisoesAsync(entidade, numeroAntes, ct))
+                    throw new RegraNegocioException("O número não muda depois que a proposta tem revisões: todas as revisões compartilham o mesmo número.");
+                await ValidarNumeroAsync(entidade, ct);
+            }
             else if (entidade.IsTemplate) entidade.Numero = numeroAntes;
         }
         catch { await db.Entry(entidade).ReloadAsync(ct); throw; }
@@ -115,16 +122,23 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
     {
         var entidade = await db.Propostas.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (entidade is null) return false;
+        if (!entidade.IsTemplate && !entidade.UltimaRevisao)
+            throw new RegraNegocioException("Só a revisão atual pode ser excluída. As anteriores ficam como histórico do que foi enviado.");
         entidade.Ativo = false;
+        await DevolverParaRevisaoAnteriorAsync(entidade, ct);
         await db.SaveChangesAsync(ct);
         return true;
     }
 
-    public Task<SolicitacaoAprovacaoDto> SolicitarAprovacaoAsync(long id, string? observacao, CancellationToken ct = default)
-        => fluxos.SolicitarAprovacaoPropostaAsync(id, observacao, ct);
+    public async Task<SolicitacaoAprovacaoDto> SolicitarAprovacaoAsync(long id, string? observacao, CancellationToken ct = default)
+    {
+        await RevisoesProposta.ExigirUltimaAsync(db, id, ct);
+        return await fluxos.SolicitarAprovacaoPropostaAsync(id, observacao, ct);
+    }
 
     public async Task AprovarAsync(long id, string? comentario, CancellationToken ct = default)
     {
+        await RevisoesProposta.ExigirUltimaAsync(db, id, ct);
         // Com fluxo aplicável: só o aprovador do nível atual (ou Administrador) decide e a proposta avança de nível.
         if (await fluxos.DecidirPropostaAsync(id, true, comentario, ct)) return;
 
@@ -146,6 +160,7 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
 
     public async Task RejeitarAsync(long id, string? comentario, CancellationToken ct = default)
     {
+        await RevisoesProposta.ExigirUltimaAsync(db, id, ct);
         // Com fluxo aplicável o comentário é obrigatório (validado no motor)
         if (await fluxos.DecidirPropostaAsync(id, false, comentario, ct)) return;
 
@@ -170,6 +185,7 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
     {
         var proposta = await db.Propostas.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (proposta is null) return null;
+        await RevisoesProposta.ExigirUltimaAsync(db, proposta, ct);
 
         // Bloqueio por aprovação: só compartilha (envia) proposta que não aguarda nem foi rejeitada na aprovação.
         // Rejeitada por recusa do cliente no link público não conta como bloqueio.
@@ -208,6 +224,7 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
     {
         var proposta = await db.Propostas.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (proposta is null) return null;
+        await RevisoesProposta.ExigirUltimaAsync(db, proposta, ct);
 
         var itens = await db.ItensProposta.Where(i => i.PropostaId == id).ToListAsync(ct);
         decimal subtotal = 0;
@@ -329,7 +346,9 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
             }).ToList(),
             Parcelas = parcelas.Select(x => new ParcelaPropostaPublicaDto { Numero = x.Numero, Vencimento = x.DataVencimento, Valor = x.Valor }).ToList(),
             DocumentoHtml = MontarDocumento(p),
-            PodeResponder = p.AceitaExternamente && resposta is null
+            // Revisão antiga: o cliente ainda vê o que recebeu, mas só a revisão atual aceita resposta.
+            PodeResponder = p.AceitaExternamente && resposta is null && p.UltimaRevisao,
+            SubstituidaPor = p.UltimaRevisao ? null : await RevisoesProposta.CodigoAtualAsync(db, p.UltimaRevisaoId, ct) ?? ""
         };
     }
 
@@ -359,6 +378,9 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
         if (p is null) return new RespostaPublicaResultado(ResultadoRespostaPublica.NaoEncontrada);
         if (!p.AceitaExternamente) return new RespostaPublicaResultado(ResultadoRespostaPublica.NaoAceitaResposta, null, "Esta proposta não aceita resposta online.");
         if (StatusResposta(p) is not null) return new RespostaPublicaResultado(ResultadoRespostaPublica.JaRespondida, null, "Esta proposta já foi respondida.");
+        if (!p.UltimaRevisao)
+            return new RespostaPublicaResultado(ResultadoRespostaPublica.NaoAceitaResposta, null,
+                "Esta proposta foi substituída por uma revisão mais nova. Peça o link atualizado a quem enviou.");
 
         var status = aceitar ? "Aceita" : "Recusada";
         p.StatusResposta = aceitar ? StatusRespostaProposta.Aceita : StatusRespostaProposta.Recusada;
@@ -439,6 +461,7 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
     {
         var entidade = new ItemProposta { EmpresaId = db.EmpresaIdAtual };
         delta.Patch(entidade);
+        await RevisoesProposta.ExigirUltimaAsync(db, entidade.PropostaId, ct);
         NormalizarDatasUtc(entidade);
         db.ItensProposta.Add(entidade);
         await db.SaveChangesAsync(ct);
@@ -452,7 +475,9 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
         if (entidade is null) return null;
         var antes = (entidade.ProdutoId, entidade.Quantidade, entidade.PrecoUnitario, entidade.Desconto);
         var propostaAntes = entidade.PropostaId;
+        await RevisoesProposta.ExigirUltimaAsync(db, propostaAntes, ct);
         delta.Patch(entidade);
+        if (entidade.PropostaId != propostaAntes) await RevisoesProposta.ExigirUltimaAsync(db, entidade.PropostaId, ct);
         NormalizarDatasUtc(entidade);
         await db.SaveChangesAsync(ct);
         if ((entidade.ProdutoId, entidade.Quantidade, entidade.PrecoUnitario, entidade.Desconto) != antes)
@@ -466,6 +491,7 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
     {
         var entidade = await db.ItensProposta.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (entidade is null) return false;
+        await RevisoesProposta.ExigirUltimaAsync(db, entidade.PropostaId, ct);
         entidade.Ativo = false;
         await db.SaveChangesAsync(ct);
         await fluxos.AvaliarPropostaAsync(entidade.PropostaId, ct);
@@ -479,6 +505,7 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
     {
         var entidade = new SecaoProposta { EmpresaId = db.EmpresaIdAtual };
         delta.Patch(entidade);
+        await RevisoesProposta.ExigirUltimaAsync(db, entidade.PropostaId, ct);
         NormalizarDatasUtc(entidade);
         db.SecoesProposta.Add(entidade);
         await db.SaveChangesAsync(ct);
@@ -489,7 +516,10 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
     {
         var entidade = await db.SecoesProposta.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (entidade is null) return null;
+        var secaoDe = entidade.PropostaId;
+        await RevisoesProposta.ExigirUltimaAsync(db, secaoDe, ct);
         delta.Patch(entidade);
+        if (entidade.PropostaId != secaoDe) await RevisoesProposta.ExigirUltimaAsync(db, entidade.PropostaId, ct);
         NormalizarDatasUtc(entidade);
         await db.SaveChangesAsync(ct);
         return entidade;
@@ -499,6 +529,7 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
     {
         var entidade = await db.SecoesProposta.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (entidade is null) return false;
+        await RevisoesProposta.ExigirUltimaAsync(db, entidade.PropostaId, ct);
         entidade.Ativo = false;
         await db.SaveChangesAsync(ct);
         return true;
@@ -511,6 +542,7 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
     {
         var entidade = new ParcelaProposta { EmpresaId = db.EmpresaIdAtual };
         delta.Patch(entidade);
+        await RevisoesProposta.ExigirUltimaAsync(db, entidade.PropostaId, ct);
         NormalizarDatasUtc(entidade);
         db.ParcelasProposta.Add(entidade);
         await db.SaveChangesAsync(ct);
@@ -521,7 +553,10 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
     {
         var entidade = await db.ParcelasProposta.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (entidade is null) return null;
+        var parcelaDe = entidade.PropostaId;
+        await RevisoesProposta.ExigirUltimaAsync(db, parcelaDe, ct);
         delta.Patch(entidade);
+        if (entidade.PropostaId != parcelaDe) await RevisoesProposta.ExigirUltimaAsync(db, entidade.PropostaId, ct);
         NormalizarDatasUtc(entidade);
         await db.SaveChangesAsync(ct);
         return entidade;
@@ -531,6 +566,7 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
     {
         var entidade = await db.ParcelasProposta.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (entidade is null) return false;
+        await RevisoesProposta.ExigirUltimaAsync(db, entidade.PropostaId, ct);
         entidade.Ativo = false;
         await db.SaveChangesAsync(ct);
         return true;

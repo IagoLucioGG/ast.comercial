@@ -147,7 +147,7 @@ public class FormulasController(AppDbContext db) : ControllerBase
                 .Select(x => new RegistroResumo(x.Id, x.Nome)).ToListAsync(ct),
             EntidadeAlvo.Produto => await Filtrar(db.Produtos, x => x.Nome.ToLower().Contains(termo!))
                 .Select(x => new RegistroResumo(x.Id, x.Nome)).ToListAsync(ct),
-            EntidadeAlvo.Proposta => await Filtrar(db.Propostas.Where(x => !x.IsTemplate), x => (x.Titulo ?? "").ToLower().Contains(termo!))
+            EntidadeAlvo.Proposta => await Filtrar(db.Propostas.Where(x => !x.IsTemplate && x.UltimaRevisao), x => (x.Titulo ?? "").ToLower().Contains(termo!))
                 .Select(x => new RegistroResumo(x.Id, x.Titulo ?? ("Proposta " + x.Numero))).ToListAsync(ct),
             _ => await Filtrar(db.Atividades, x => x.Titulo.ToLower().Contains(termo!))
                 .Select(x => new RegistroResumo(x.Id, x.Titulo)).ToListAsync(ct),

@@ -22,6 +22,8 @@ public class PropostaPublicaDto
     public List<ParcelaPropostaPublicaDto> Parcelas { get; set; } = [];
     public string? DocumentoHtml { get; set; }
     public bool PodeResponder { get; set; }
+    /// <summary>Preenchido quando este link é de uma revisão antiga: código da revisão que a substituiu.</summary>
+    public string? SubstituidaPor { get; set; }
 }
 
 public class ItemPropostaPublicoDto
@@ -67,3 +69,7 @@ public sealed record NumeracaoPropostaDto(string Tipo, string Prefixo, int Proxi
 
 /// <summary>Corpo de Duplicar: negócio de destino (opcional; sem ele, fica no mesmo negócio).</summary>
 public sealed record DuplicarPropostaRequest(long? NegocioId);
+/// <summary>Uma revisão da proposta (aba Revisões). <c>Atual</c> = a revisão que vale.</summary>
+public sealed record RevisaoPropostaDto(
+    long Id, int Revisao, string Codigo, string? Titulo, decimal? Valor, long? MoedaId, string? StatusAprovacao,
+    string StatusResposta, bool Compartilhada, DateTime CriadoEm, string? ResponsavelNome, bool Atual);

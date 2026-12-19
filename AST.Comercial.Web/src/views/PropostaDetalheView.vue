@@ -6,6 +6,7 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 import PropostaItensTab from '@/components/propostas/PropostaItensTab.vue'
 import PropostaParcelasTab from '@/components/propostas/PropostaParcelasTab.vue'
 import PropostaDocumentoTab from '@/components/propostas/PropostaDocumentoTab.vue'
+import PropostaRevisoesTab from '@/components/propostas/PropostaRevisoesTab.vue'
 import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import GerarPedidoBotao from '@/components/pedidos/GerarPedidoBotao.vue'
 import PropostaAprovacaoBloco from '@/components/aprovacoes/PropostaAprovacaoBloco.vue'
@@ -45,7 +46,20 @@ const abas = computed<AbaConfig[]>(() => [
   { chave: 'parcelas', rotulo: 'Parcelas', icone: 'mdi-calendar-month-outline', contador: parcelas.value.length },
   { chave: 'condicoes', rotulo: 'Resumo / Condições', icone: 'mdi-clipboard-text-outline' },
   { chave: 'documento', rotulo: 'Documento', icone: 'mdi-file-document-outline' },
+  { chave: 'revisoes', rotulo: 'Revisões', icone: 'mdi-history' },
 ])
+
+// Revisão antiga: só consulta (o servidor também barra qualquer gravação).
+const somenteLeitura = computed(() => proposta.value?.UltimaRevisao === false)
+const codigoAtual = ref('')
+async function carregarCodigoAtual(p: Proposta) {
+  codigoAtual.value = ''
+  if (p.UltimaRevisao !== false || !p.UltimaRevisaoId) return
+  try {
+    const a = await odataRequest<Proposta>('GET', `Propostas(${p.UltimaRevisaoId})${montarQuery({ $select: 'Id,Numero,Prefixo,Revisao,Tipo' })}`)
+    codigoAtual.value = numeroDaProposta(a)
+  } catch { codigoAtual.value = '' }
+}
 
 // Sem status gravado = nenhum fluxo de aprovação exige aprovação desta proposta.
 const statusNome = computed(() => {
@@ -75,6 +89,7 @@ async function carregar() {
     itens.value = its
     parcelas.value = pcs
     carregarComplementos(p)
+    carregarCodigoAtual(p)
     carregarAprovacao()
   } catch (e) {
     erro.value = e instanceof ApiError && e.status === 404 ? 'Proposta não encontrada.' : (e instanceof Error ? e.message : 'Falha ao carregar a proposta.')
@@ -107,6 +122,7 @@ let temporizador: ReturnType<typeof setTimeout> | null = null
 
 function agendarSincronia() {
   versaoDoc.value++
+  if (somenteLeitura.value) return
   if (temporizador) clearTimeout(temporizador)
   temporizador = setTimeout(sincronizar, 600)
 }
@@ -342,6 +358,25 @@ async function duplicar() {
   }
 }
 
+// ---------- revisar ----------
+const revisando = ref(false)
+const versaoRevisoes = ref(0)
+async function revisar() {
+  if (!proposta.value || revisando.value) return
+  revisando.value = true
+  try {
+    const r = await odataRequest<{ id?: number; Id?: number; codigo?: string; Codigo?: string }>('POST', `Propostas(${id.value})/Revisar`, {})
+    const nova = r.id ?? r.Id
+    toast.success(`Revisão criada: ${r.codigo ?? r.Codigo ?? ''}`.trim())
+    versaoRevisoes.value++
+    if (nova) router.push(`/propostas/${nova}`)
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Não foi possível criar a revisão.')
+  } finally {
+    revisando.value = false
+  }
+}
+
 // ---------- resposta do cliente (aceite/recusa pela página pública) ----------
 const respostaNome = computed(() => {
   const v = proposta.value?.StatusResposta
@@ -377,9 +412,14 @@ watch(id, carregar)
     </div>
 
     <template v-else-if="proposta">
+      <div v-if="somenteLeitura" class="aviso-revisao" role="note">
+        <i class="mdi mdi-history"></i>
+        <span>Esta é uma revisão antiga, guardada como histórico, e não pode ser alterada.<template v-if="codigoAtual"> A revisão que vale é a <strong>{{ codigoAtual }}</strong>.</template></span>
+        <RouterLink v-if="proposta.UltimaRevisaoId" :to="`/propostas/${proposta.UltimaRevisaoId}`" class="btn">Abrir a revisão atual</RouterLink>
+      </div>
       <header class="cabecalho">
         <div class="titulos">
-          <span class="numero">{{ numeroExibido }}<template v-if="ehDocumento"> · Documento</template></span>
+          <span class="numero">{{ numeroExibido }}<template v-if="ehDocumento"> · Documento</template><template v-if="somenteLeitura"> · revisão antiga</template></span>
           <h1>{{ proposta.Titulo || 'Sem título' }}</h1>
           <div class="meta">
             <span v-if="clienteNome"><i class="mdi mdi-domain"></i> {{ clienteNome }}</span>
@@ -391,19 +431,24 @@ watch(id, carregar)
           <small>Valor total</small>
           <strong>{{ formatarMoeda(totais.total.value, moeda) }}</strong>
         </div>
-        <div class="acoes">
+        <div v-if="!somenteLeitura" class="acoes">
           <button type="button" class="btn sucesso" :disabled="executando || statusNome === 'Aprovada'" @click="pedirDecisao('aprovar')"><i class="mdi mdi-check"></i> Aprovar</button>
           <button type="button" class="btn perigo" :disabled="executando || statusNome === 'Rejeitada'" @click="pedirDecisao('rejeitar')"><i class="mdi mdi-close"></i> Rejeitar</button>
           <button
             type="button" class="btn primario" :disabled="compartilhando || !!bloqueioCompartilhar"
             :title="bloqueioCompartilhar" @click="compartilhar"
           ><i class="mdi" :class="bloqueioCompartilhar ? 'mdi-lock-outline' : 'mdi-share-variant'"></i> Compartilhar</button>
+          <button type="button" class="btn" :disabled="revisando" title="Cria a próxima revisão com o mesmo número; esta fica como histórico" @click="revisar"><i class="mdi mdi-file-replace-outline"></i> Revisar</button>
           <button type="button" class="btn" :disabled="duplicando" @click="duplicar"><i class="mdi mdi-content-copy"></i> Duplicar</button>
           <GerarPedidoBotao v-if="!ehDocumento" :proposta-id="id" :liberada="statusNome === 'Aprovada' || respostaNome === 'Aceita'" />
+        </div>
+        <div v-else class="acoes">
+          <button type="button" class="btn" :disabled="duplicando" title="Começa uma proposta nova a partir desta revisão" @click="duplicar"><i class="mdi mdi-content-copy"></i> Duplicar</button>
         </div>
       </header>
 
       <PropostaAprovacaoBloco
+        v-if="!somenteLeitura"
         :solicitacoes="solicitacoes" :carregando="carregandoAprov" :erro="erroAprov" :ocupado="executando || solicitando"
         :bloqueio="bloqueioCompartilhar" @solicitar="solicitarAprovacao" @aprovar="pedirDecisao('aprovar')"
         @rejeitar="pedirDecisao('rejeitar')" @recarregar="carregarAprovacao"
@@ -432,10 +477,10 @@ watch(id, carregar)
       <UiTabs v-model="aba" :abas="abas" />
 
       <section class="painel">
-        <PropostaItensTab v-if="aba === 'itens'" v-model="itens" :proposta-id="id" :moeda="moeda" @mudou="agendarSincronia" />
-        <PropostaParcelasTab v-else-if="aba === 'parcelas'" v-model="parcelas" :proposta-id="id" :moeda="moeda" :total="totais.total.value" @mudou="versaoDoc++" />
+        <PropostaItensTab v-if="aba === 'itens'" v-model="itens" :proposta-id="id" :moeda="moeda" :somente-leitura="somenteLeitura" @mudou="agendarSincronia" />
+        <PropostaParcelasTab v-else-if="aba === 'parcelas'" v-model="parcelas" :proposta-id="id" :moeda="moeda" :somente-leitura="somenteLeitura" :total="totais.total.value" @mudou="versaoDoc++" />
 
-        <div v-else-if="aba === 'condicoes'" class="condicoes">
+        <fieldset v-else-if="aba === 'condicoes'" class="condicoes" :disabled="somenteLeitura">
           <div class="grade">
             <label class="campo"><span>Desconto geral ({{ moeda }})</span>
               <input type="number" min="0" step="0.01" :value="desconto" @input="desconto = numeroDe($event)" /></label>
@@ -459,7 +504,7 @@ watch(id, carregar)
           </div>
           <label class="campo"><span>Observações</span>
             <textarea v-model="form.Observacoes" rows="4" maxlength="4000"></textarea></label>
-          <CamposExtrasFormulario ref="extrasRef" entidade="Proposta" :fixos="FIXOS_PROPOSTA" :colunas="2" :registro-id="id" :registro="(proposta as unknown as Record<string, unknown>)" />
+          <CamposExtrasFormulario ref="extrasRef" entidade="Proposta" :fixos="FIXOS_PROPOSTA" :colunas="2" :registro-id="id" :registro="(proposta as unknown as Record<string, unknown>)" :somente-leitura="somenteLeitura" />
 
           <dl class="resumo">
             <div><dt>Subtotal</dt><dd>{{ formatarMoeda(totais.subtotal.value, moeda) }}</dd></div>
@@ -467,8 +512,10 @@ watch(id, carregar)
             <div><dt>Frete</dt><dd>{{ formatarMoeda(totais.frete.value, moeda) }}</dd></div>
             <div class="total"><dt>Total</dt><dd>{{ formatarMoeda(totais.total.value, moeda) }}</dd></div>
           </dl>
-          <div><button type="button" class="btn primario" :disabled="salvandoCondicoes" @click="salvarCondicoes">{{ salvandoCondicoes ? 'Salvando...' : 'Salvar condições' }}</button></div>
-        </div>
+          <div v-if="!somenteLeitura"><button type="button" class="btn primario" :disabled="salvandoCondicoes" @click="salvarCondicoes">{{ salvandoCondicoes ? 'Salvando...' : 'Salvar condições' }}</button></div>
+        </fieldset>
+
+        <PropostaRevisoesTab v-else-if="aba === 'revisoes'" :proposta-id="id" :moeda="moeda" :versao="versaoRevisoes" />
 
         <PropostaDocumentoTab v-else :proposta-id="id" :modelo-inicial="modeloInicial" :versao="versaoDoc" />
       </section>
@@ -515,7 +562,11 @@ h1 { margin: 2px 0 8px; font-size: 20px; font-weight: 600; overflow-wrap: anywhe
 .link input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text-primary); font-size: 13px; }
 .link input:focus { outline: none; }
 .painel { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
-.condicoes { display: flex; flex-direction: column; gap: 14px; }
+.condicoes { display: flex; flex-direction: column; gap: 14px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.aviso-revisao { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border: 1px solid #f59e0b; border-radius: 10px; background: color-mix(in srgb, #f59e0b 10%, transparent); font-size: 13px; }
+.aviso-revisao .mdi { color: #f59e0b; font-size: 18px; }
+.aviso-revisao span { flex: 1 1 260px; }
+.aviso-revisao .btn { text-decoration: none; }
 .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
 .campo { display: flex; flex-direction: column; gap: 5px; }
 .campo > span { font-size: 12px; color: var(--text-secondary); }

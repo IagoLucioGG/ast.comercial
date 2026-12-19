@@ -116,6 +116,26 @@ public class PropostasController(IPropostaServico servico) : ODataController
         catch (KeyNotFoundException) { return NotFound(); }
     }
 
+    /// <summary>Revisão seguinte (mesmo número) a partir da revisão atual; a anterior fica só para consulta.</summary>
+    [HttpPost("odata/Propostas({key})/Revisar")]
+    public async Task<ActionResult> Revisar(long key, CancellationToken ct)
+    {
+        try
+        {
+            var nova = await servico.RevisarAsync(key, ct);
+            return StatusCode(StatusCodes.Status201Created, new { nova.Id, nova.Numero, nova.Revisao, Codigo = CodigoProposta.De(nova) });
+        }
+        catch (KeyNotFoundException) { return NotFound(); }
+    }
+
+    /// <summary>Todas as revisões do mesmo número, da mais nova para a mais antiga.</summary>
+    [HttpGet("odata/Propostas({key})/Revisoes")]
+    public async Task<ActionResult> Revisoes(long key, CancellationToken ct)
+    {
+        var lista = await servico.ListarRevisoesAsync(key, ct);
+        return lista is null ? NotFound() : new JsonResult(lista, OpcoesApi);
+    }
+
     private static readonly JsonSerializerOptions OpcoesApi = new(JsonSerializerDefaults.Web);
 
     [EnableQuery]

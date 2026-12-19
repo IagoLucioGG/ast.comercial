@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Linq.Expressions;
 using System.Text.Json;
 using AST.Comercial.Application.Dtos;
@@ -151,7 +151,7 @@ public static class RelatorioMotor
         // ----- Propostas -----
         var statusResp = new[] { O("Aguardando", "Aguardando resposta"), O("Aceita", "Aceita"), O("Recusada", "Recusada") };
         var statusAprov = new[] { O("Pendente", "Pendente"), O("Aprovada", "Aprovada"), O("Rejeitada", "Rejeitada"), O("EmRevisao", "Em revisão") };
-        var proposta = new EntidadeRel<Proposta>("Proposta", "Propostas", db => db.Propostas.AsNoTracking().Where(p => !p.IsTemplate), e => e.MoedaId, "Data");
+        var proposta = new EntidadeRel<Proposta>("Proposta", "Propostas", db => db.Propostas.AsNoTracking().Where(p => !p.IsTemplate && p.UltimaRevisao), e => e.MoedaId, "Data");
         proposta.Valores.Add(new("Valor", "Valor", true, e => e.Valor));
         proposta.Valores.Add(new("Desconto", "Desconto", true, e => e.Desconto));
         proposta.Dims.Add(new("StatusResposta", "Resposta do cliente", "texto", EnumTexto<Proposta, StatusRespostaProposta>(e => e.StatusResposta), null) { Rotulos = Dic(statusResp) });

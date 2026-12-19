@@ -31,6 +31,8 @@ public interface IFluxoAprovacaoServico
     // ---- Motor de aprovação de propostas ----
     /// <summary>Avaliação automática ao salvar. Cria/cancela/mantém a solicitação conforme os fluxos ativos.</summary>
     Task AvaliarPropostaAsync(long propostaId, CancellationToken ct = default);
+    /// <summary>A proposta foi revisada: cancela a aprovação em andamento dela (a nova revisão é avaliada à parte).</summary>
+    Task CancelarAprovacaoPorRevisaoAsync(long propostaId, string codigoNovaRevisao, CancellationToken ct = default);
     /// <summary>Pedido explícito. 422 se nenhum fluxo se aplicar ou se a proposta já estiver aprovada/aguardando.</summary>
     Task<SolicitacaoAprovacaoDto> SolicitarAprovacaoPropostaAsync(long propostaId, string? observacao, CancellationToken ct = default);
     /// <summary>A proposta está sob controle de um fluxo (solicitação em andamento ou fluxo aplicável)?</summary>

@@ -16,7 +16,11 @@ public interface IPropostaServico
     Task<SolicitacaoAprovacaoDto> SolicitarAprovacaoAsync(long id, string? observacao, CancellationToken ct = default);
     Task<CompartilhamentoPropostaDto?> CompartilharAsync(long id, CancellationToken ct = default);
     Task<Proposta?> RecalcularAsync(long id, CancellationToken ct = default);
-    Task<PropostaPublicaDto?> ObterPublicaAsync(string chave, CancellationToken ct = default);
+    /// <summary>Visão pública; registra a abertura (com o código do envio, se veio de um envio).</summary>
+    Task<PropostaPublicaDto?> ObterPublicaAsync(string chave, string? tokenEnvio = null, string? navegador = null, string? ip = null, CancellationToken ct = default);
+    Task<ResultadoEnvioPropostaDto?> EnviarEmailAsync(long id, EnviarEmailPropostaRequest requisicao, CancellationToken ct = default);
+    Task<ResultadoEnvioPropostaDto?> RegistrarEnvioAsync(long id, RegistrarEnvioPropostaRequest requisicao, CancellationToken ct = default);
+    Task<EnviosPropostaDto?> ListarEnviosAsync(long id, CancellationToken ct = default);
     Task<RespostaPublicaResultado> AceitarPublicaAsync(string chave, string? nome, string? email, string? ip, CancellationToken ct = default);
     Task<RespostaPublicaResultado> RecusarPublicaAsync(string chave, string? motivo, string? ip, CancellationToken ct = default);
 

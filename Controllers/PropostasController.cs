@@ -144,6 +144,38 @@ public class PropostasController(IPropostaServico servico) : ODataController
         return r is null ? NotFound() : new JsonResult(r, OpcoesApi);
     }
 
+    /// <summary>Envia a proposta por e-mail (compartilha, gera o documento e registra o envio com link próprio).</summary>
+    [HttpPost("odata/Propostas({key})/EnviarEmail")]
+    public async Task<ActionResult> EnviarEmail(long key, [FromBody] EnviarEmailPropostaRequest corpo, CancellationToken ct)
+    {
+        try
+        {
+            var r = await servico.EnviarEmailAsync(key, corpo, ct);
+            if (r is null) return NotFound();
+            // Falha do servidor de e-mail: o envio fica registrado como "Falhou", com o motivo.
+            return r.Situacao == "Falhou"
+                ? StatusCode(StatusCodes.Status502BadGateway, new { erro = $"O servidor de e-mail recusou o envio: {r.Erro}", status = 502, envio = r })
+                : new JsonResult(r, OpcoesApi);
+        }
+        catch (AST.Comercial.Infrastructure.Email.EmailIndisponivelException e) { return StatusCode(StatusCodes.Status503ServiceUnavailable, new { erro = e.Message, status = 503 }); }
+    }
+
+    /// <summary>Registra envio por WhatsApp ou link copiado e devolve o link com código próprio (e o wa.me).</summary>
+    [HttpPost("odata/Propostas({key})/RegistrarEnvio")]
+    public async Task<ActionResult> RegistrarEnvio(long key, [FromBody] RegistrarEnvioPropostaRequest corpo, CancellationToken ct)
+    {
+        var r = await servico.RegistrarEnvioAsync(key, corpo, ct);
+        return r is null ? NotFound() : new JsonResult(r, OpcoesApi);
+    }
+
+    /// <summary>Envios da proposta e aberturas do link.</summary>
+    [HttpGet("odata/Propostas({key})/Envios")]
+    public async Task<ActionResult> Envios(long key, CancellationToken ct)
+    {
+        var r = await servico.ListarEnviosAsync(key, ct);
+        return r is null ? NotFound() : new JsonResult(r, OpcoesApi);
+    }
+
     /// <summary>PDF do documento salvo (ou gerado com o modelo, se ainda não houver).</summary>
     [HttpGet("odata/Propostas({key})/Pdf")]
     public async Task<ActionResult> Pdf(long key, CancellationToken ct)

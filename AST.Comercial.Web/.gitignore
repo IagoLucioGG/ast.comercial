@@ -42,3 +42,4 @@ __screenshots__/
 
 # Vite
 *.timestamp-*-*.mjs
+/e2e/.emails/

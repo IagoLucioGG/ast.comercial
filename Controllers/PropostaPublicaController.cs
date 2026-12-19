@@ -27,7 +27,8 @@ public class PropostaPublicaController(IPropostaServico servico) : ControllerBas
     public async Task<ActionResult> Obter(string chave, CancellationToken ct)
     {
         ProtegerCache();
-        var dto = await servico.ObterPublicaAsync(chave, ct);
+        var dto = await servico.ObterPublicaAsync(chave, Request.Query["e"].FirstOrDefault(), Request.Headers.UserAgent.ToString(),
+            HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
         return dto is null ? Erro(404, "Proposta não encontrada.") : Ok(dto);
     }
 

@@ -70,6 +70,8 @@ builder.Services.AddScoped<IChecklistServico, ChecklistServico>();
 builder.Services.AddScoped<IAtividadeServico, AtividadeServico>();
 builder.Services.AddScoped<IAutenticacaoServico, AutenticacaoServico>();
 builder.Services.AddScoped<IPropostaServico, PropostaServico>();
+// E-mail (SMTP pela configuração Email:*; em desenvolvimento, Mailpit ou pasta).
+builder.Services.AddSingleton<AST.Comercial.Infrastructure.Email.IEnvioEmail, AST.Comercial.Infrastructure.Email.EnvioEmailSmtp>();
 // Um navegador headless para o processo todo (PDF do documento da proposta).
 builder.Services.AddSingleton<AST.Comercial.Infrastructure.Pdf.IGeradorPdf, AST.Comercial.Infrastructure.Pdf.GeradorPdf>();
 builder.Services.AddScoped<IProdutoServico, ProdutoServico>();

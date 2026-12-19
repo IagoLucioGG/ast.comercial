@@ -9,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace AST.Comercial.Application.Servicos;
 
 public partial class PropostaServico(
-    AppDbContext db, IFilaAutomacaoPublicador publicador, IFluxoAprovacaoServico fluxos, Infrastructure.Pdf.IGeradorPdf pdf) : IPropostaServico
+    AppDbContext db, IFilaAutomacaoPublicador publicador, IFluxoAprovacaoServico fluxos, Infrastructure.Pdf.IGeradorPdf pdf,
+    Infrastructure.Email.IEnvioEmail email, Microsoft.Extensions.Configuration.IConfiguration configuracao) : IPropostaServico
 {
     public IQueryable<Proposta> ObterTodos()
         => db.Propostas.AsNoTracking();
@@ -80,10 +81,12 @@ public partial class PropostaServico(
         var (tipoAntes, prefixoAntes, numeroAntes, revisaoAntes, ultimaAntes, ultimaIdAntes, templateAntes) =
             (entidade.Tipo, entidade.Prefixo, entidade.Numero, entidade.Revisao, entidade.UltimaRevisao, entidade.UltimaRevisaoId, entidade.IsTemplate);
         var (clienteAntes, contatoAntes) = (entidade.ClienteId, entidade.PessoaContatoId);
+        var aberturasAntes = entidade.AberturasExternas;
         var documentoAntes = (entidade.CodigoFonteHeader, entidade.CodigoFonteBody, entidade.CodigoFonteFooter, entidade.CodigoFontePreview, entidade.DocumentoGeradoEm);
         delta.Patch(entidade);
         // O documento só muda por Gerar documento (ou ao compartilhar), nunca por PATCH.
         (entidade.CodigoFonteHeader, entidade.CodigoFonteBody, entidade.CodigoFonteFooter, entidade.CodigoFontePreview, entidade.DocumentoGeradoEm) = documentoAntes;
+        entidade.AberturasExternas = aberturasAntes;
         // Tipo, prefixo e revisão não mudam por PATCH (o número pertence à sequência do tipo); o número pode ser editado.
         (entidade.Tipo, entidade.Prefixo, entidade.Revisao, entidade.UltimaRevisao, entidade.UltimaRevisaoId, entidade.IsTemplate) =
             (tipoAntes, prefixoAntes, revisaoAntes, ultimaAntes, ultimaIdAntes, templateAntes);
@@ -290,19 +293,16 @@ public partial class PropostaServico(
 
     /// <summary>
     /// Resolve a proposta pela chave, ignorando o filtro de tenant (não há usuário). Só vale se a proposta está
-    /// ativa, compartilhada e não expirada. Depois de achada, o tenant do contexto passa a ser o da proposta,
+    /// ativa e compartilhada (vencida abre, para o cliente ver o aviso, mas não aceita resposta). Depois de achada, o tenant do contexto passa a ser o da proposta,
     /// de modo que todas as consultas seguintes continuam isoladas pelo filtro global.
     /// </summary>
     private async Task<Proposta?> ResolverPorChaveAsync(string chave, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(chave) || !RegexChave().IsMatch(chave)) return null;
 
-        var agora = DateTime.UtcNow;
         var proposta = await db.Propostas
             .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(p => p.Chave == chave
-                && p.Ativo && p.Compartilhada && !p.IsTemplate
-                && (p.DataExpiracao == null || p.DataExpiracao > agora), ct);
+            .FirstOrDefaultAsync(p => p.Chave == chave && p.Ativo && p.Compartilhada && !p.IsTemplate, ct);
         if (proposta is null) return null;
 
         db.EmpresaIdAtual = proposta.EmpresaId;
@@ -313,13 +313,14 @@ public partial class PropostaServico(
     /// <summary>"Aceita"/"Recusada" quando já houve resposta pública; null enquanto aguarda.</summary>
     private static string? StatusResposta(Proposta p)
         => p.StatusResposta == StatusRespostaProposta.Aguardando ? null : p.StatusResposta.ToString();
-    public async Task<PropostaPublicaDto?> ObterPublicaAsync(string chave, CancellationToken ct = default)
+    private static bool Vencida(Proposta p) => p.DataExpiracao is { } d && d <= DateTime.UtcNow;
+
+    public async Task<PropostaPublicaDto?> ObterPublicaAsync(string chave, string? tokenEnvio = null, string? navegador = null, string? ip = null, CancellationToken ct = default)
     {
         var p = await ResolverPorChaveAsync(chave, ct);
         if (p is null) return null;
 
-        p.UltimaAberturaExterna = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await RegistrarAberturaAsync(p, tokenEnvio, navegador, ip, ct);
 
         var itens = await db.ItensProposta.AsNoTracking().Include(i => i.Produto)
             .Where(i => i.PropostaId == p.Id).OrderBy(i => i.Ordem).ThenBy(i => i.Id).ToListAsync(ct);
@@ -357,7 +358,8 @@ public partial class PropostaServico(
             Parcelas = parcelas.Select(x => new ParcelaPropostaPublicaDto { Numero = x.Numero, Vencimento = x.DataVencimento, Valor = x.Valor }).ToList(),
             DocumentoHtml = MontarDocumento(p),
             // Revisão antiga: o cliente ainda vê o que recebeu, mas só a revisão atual aceita resposta.
-            PodeResponder = p.AceitaExternamente && resposta is null && p.UltimaRevisao,
+            PodeResponder = p.AceitaExternamente && resposta is null && p.UltimaRevisao && !Vencida(p),
+            Vencida = resposta is null && Vencida(p),
             SubstituidaPor = p.UltimaRevisao ? null : await RevisoesProposta.CodigoAtualAsync(db, p.UltimaRevisaoId, ct) ?? ""
         };
     }
@@ -388,6 +390,9 @@ public partial class PropostaServico(
         if (p is null) return new RespostaPublicaResultado(ResultadoRespostaPublica.NaoEncontrada);
         if (!p.AceitaExternamente) return new RespostaPublicaResultado(ResultadoRespostaPublica.NaoAceitaResposta, null, "Esta proposta não aceita resposta online.");
         if (StatusResposta(p) is not null) return new RespostaPublicaResultado(ResultadoRespostaPublica.JaRespondida, null, "Esta proposta já foi respondida.");
+        if (Vencida(p))
+            return new RespostaPublicaResultado(ResultadoRespostaPublica.NaoAceitaResposta, null,
+                "O prazo desta proposta terminou. Fale com quem enviou para receber uma proposta atualizada.");
         if (!p.UltimaRevisao)
             return new RespostaPublicaResultado(ResultadoRespostaPublica.NaoAceitaResposta, null,
                 "Esta proposta foi substituída por uma revisão mais nova. Peça o link atualizado a quem enviou.");

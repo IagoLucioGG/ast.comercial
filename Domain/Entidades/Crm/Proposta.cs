@@ -52,6 +52,8 @@ public class Proposta : EntidadeBase
     /// guarda a página pronta (cabeçalho, seções, rodapé e margens) que o cliente vê no link.
     /// </summary>
     public DateTime? DocumentoGeradoEm { get; set; }
+    /// <summary>Quantas vezes o cliente abriu o link (aberturas repetidas em 30 min contam uma vez).</summary>
+    public int AberturasExternas { get; set; }
     public bool TemCapa { get; set; }
     public bool TemPaginacao { get; set; }
     public int? MargemSuperior { get; set; }

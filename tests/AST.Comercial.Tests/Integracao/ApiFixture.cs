@@ -29,6 +29,9 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public Cenario Cenario { get; private set; } = null!;
 
+    /// <summary>E-mails enviados pela API durante os testes.</summary>
+    public CaixaEmailTeste Emails { get; } = new();
+
     public async Task InitializeAsync()
     {
         var conexao = ObterConexao();
@@ -48,6 +51,8 @@ public sealed class ApiFixture : IAsyncLifetime
                 var hospedados = s.Where(d => d.ServiceType == typeof(IHostedService)
                     && d.ImplementationType?.Namespace?.StartsWith("AST.Comercial", StringComparison.Ordinal) == true).ToList();
                 foreach (var d in hospedados) s.Remove(d);
+                foreach (var d in s.Where(d => d.ServiceType == typeof(AST.Comercial.Infrastructure.Email.IEnvioEmail)).ToList()) s.Remove(d);
+                s.AddSingleton<AST.Comercial.Infrastructure.Email.IEnvioEmail>(Emails);
             });
         });
 

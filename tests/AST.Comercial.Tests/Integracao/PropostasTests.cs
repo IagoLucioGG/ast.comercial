@@ -154,7 +154,7 @@ public class PropostasTests(ApiFixture api) : TesteApi(api)
     }
 
     [Fact]
-    public async Task Proposta_vencida_some_do_link_publico()
+    public async Task Proposta_vencida_abre_com_aviso_e_nao_responde()
     {
         using var admin = await ComoAsync(Cenario.EmailAdminA);
         var id = await NovaPropostaAsync(admin);
@@ -162,7 +162,11 @@ public class PropostasTests(ApiFixture api) : TesteApi(api)
         await EsperarAsync(await PatchAsync(admin, $"/odata/Propostas({id})", new { DataExpiracao = DateTime.UtcNow.AddDays(-1).ToString("O") }), HttpStatusCode.OK);
 
         using var anonimo = Api.ClienteAnonimo();
-        await EsperarAsync(await anonimo.GetAsync($"/api/publico/propostas/{chave}"), HttpStatusCode.NotFound);
+        // O cliente ainda vê a proposta, com o aviso de prazo encerrado, mas não responde.
+        var publica = await LerJsonAsync(await anonimo.GetAsync($"/api/publico/propostas/{chave}"));
+        Assert.True(publica.GetProperty("vencida").GetBoolean());
+        Assert.False(publica.GetProperty("podeResponder").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await anonimo.PostAsJsonAsync($"/api/publico/propostas/{chave}/aceitar", new { nome = "X" })).StatusCode);
     }
 
     [Fact]

@@ -54,6 +54,10 @@ const api = spawn('dotnet', [path.join(saida, 'AST.Comercial.dll'), '--urls', `h
     ASPNETCORE_ENVIRONMENT: 'Development',
     ConnectionStrings__DefaultConnection: conexao,
     DOTNET_CLI_TELEMETRY_OPTOUT: '1',
+    // E-mails gravados como .eml (sem servidor de e-mail); o SMTP local de desenvolvimento não vale aqui.
+    Email__Smtp__Host: '',
+    App__UrlPublica: '', // link com a origem da tela de teste
+    Email__Pasta: path.join(raiz, 'AST.Comercial.Web', 'e2e', '.emails'),
     Logging__LogLevel__Default: 'Warning',
     Logging__LogLevel__Microsoft__EntityFrameworkCore: 'Warning',
   },

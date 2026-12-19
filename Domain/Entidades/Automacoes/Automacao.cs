@@ -1,4 +1,4 @@
-﻿namespace AST.Comercial.Domain.Entidades;
+namespace AST.Comercial.Domain.Entidades;
 
 /// <summary>
 /// Automação configurável pelo admin.
@@ -65,5 +65,7 @@ public enum TipoGatilho
     PropostaEnviada = 10,
     PropostaExpirada = 11,
     EtiquetaAdicionada = 12,
-    Periodicamente = 13
+    Periodicamente = 13,
+    /// <summary>O cliente abriu o link da proposta pela primeira vez.</summary>
+    PropostaVisualizada = 14
 }

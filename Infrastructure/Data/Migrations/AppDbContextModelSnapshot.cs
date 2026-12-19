@@ -24,6 +24,53 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.AberturaProposta", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("Em")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("EnvioPropostaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Navegador")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("OrigemHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("PropostaId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "PropostaId", "Em");
+
+                    b.ToTable("AberturaProposta");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.AcaoAutomacao", b =>
                 {
                     b.Property<long>("Id")
@@ -1052,6 +1099,95 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Empresa");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.EnvioProposta", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Aberturas")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Assunto")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Canal")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("ComPdf")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Copia")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Destinatarios")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Erro")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Mensagem")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("PrimeiraAberturaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("PropostaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Situacao")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("UltimaAberturaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("UsuarioId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("UsuarioNome")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropostaId", "Token")
+                        .IsUnique();
+
+                    b.HasIndex("EmpresaId", "PropostaId", "CriadoEm");
+
+                    b.ToTable("EnvioProposta");
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.Equipe", b =>
@@ -3806,6 +3942,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<int>("AberturasExternas")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("AceitaExternamente")
                         .HasColumnType("boolean");
 
@@ -5233,6 +5372,17 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("DepartamentoPai");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.EnvioProposta", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.Proposta", "Proposta")
+                        .WithMany()
+                        .HasForeignKey("PropostaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Proposta");
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.EtapaFluxoIntegracao", b =>

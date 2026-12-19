@@ -63,6 +63,7 @@ public static partial class CatalogoAutomacao
         new(TipoGatilho.PropostaCriada, "Proposta criada", true, [EntidadeAlvo.Proposta], null),
         new(TipoGatilho.PropostaAprovada, "Proposta aprovada", true, [EntidadeAlvo.Proposta], "Aprovação interna ou aceite pelo link público."),
         new(TipoGatilho.PropostaEnviada, "Proposta enviada", true, [EntidadeAlvo.Proposta], "Disparado ao compartilhar a proposta pela primeira vez."),
+        new(TipoGatilho.PropostaVisualizada, "Proposta visualizada", true, [EntidadeAlvo.Proposta], "Disparado quando o cliente abre o link pela primeira vez."),
         new(TipoGatilho.Periodicamente, "Periodicamente", true, EntidadesAlvo,
             "Executa uma vez por dia no horário informado (UTC), sem registro associado; só aceita as ações CriarTarefa, CriarRegistroInteracao e ExecutarWebhook."),
         new(TipoGatilho.CampoAlterado, "Campo alterado", false, [], "Ainda não há emissor do evento."),

@@ -7,6 +7,8 @@ import PropostaItensTab from '@/components/propostas/PropostaItensTab.vue'
 import PropostaParcelasTab from '@/components/propostas/PropostaParcelasTab.vue'
 import PropostaDocumentoTab from '@/components/propostas/PropostaDocumentoTab.vue'
 import PropostaRevisoesTab from '@/components/propostas/PropostaRevisoesTab.vue'
+import PropostaEnviosTab from '@/components/propostas/PropostaEnviosTab.vue'
+import EnviarPropostaModal from '@/components/propostas/EnviarPropostaModal.vue'
 import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import GerarPedidoBotao from '@/components/pedidos/GerarPedidoBotao.vue'
 import PropostaAprovacaoBloco from '@/components/aprovacoes/PropostaAprovacaoBloco.vue'
@@ -14,6 +16,7 @@ import DecisaoModal from '@/components/aprovacoes/DecisaoModal.vue'
 import { apiAprov, type Solicitacao } from '@/components/aprovacoes/aprovacaoApi'
 import { ApiError, odataAction, odataRequest, montarQuery } from '@/services/api'
 import { useToast } from '@/composables/useToast'
+import { useAuthStore } from '@/stores/auth'
 import {
   listarTodos, numeroDaProposta, statusAprovacaoNome, statusAprovacaoVisual, paraInputData, deInputData,
   type Proposta, type ItemProposta, type ParcelaProposta, type Moeda,
@@ -46,6 +49,7 @@ const abas = computed<AbaConfig[]>(() => [
   { chave: 'parcelas', rotulo: 'Parcelas', icone: 'mdi-calendar-month-outline', contador: parcelas.value.length },
   { chave: 'condicoes', rotulo: 'Resumo / Condições', icone: 'mdi-clipboard-text-outline' },
   { chave: 'documento', rotulo: 'Documento', icone: 'mdi-file-document-outline' },
+  { chave: 'envios', rotulo: 'Envios', icone: 'mdi-send-outline' },
   { chave: 'revisoes', rotulo: 'Revisões', icone: 'mdi-history' },
 ])
 
@@ -358,6 +362,17 @@ async function duplicar() {
   }
 }
 
+// ---------- enviar ----------
+const modalEnviar = ref(false)
+const versaoEnvios = ref(0)
+// Assinatura da mensagem: quem está enviando.
+const responsavelNome = computed(() => useAuthStore().nome || null)
+async function aoEnviar() {
+  versaoEnvios.value++
+  versaoDoc.value++
+  await recarregarAprovacao()
+}
+
 // ---------- revisar ----------
 const revisando = ref(false)
 const versaoRevisoes = ref(0)
@@ -438,6 +453,10 @@ watch(id, carregar)
             type="button" class="btn primario" :disabled="compartilhando || !!bloqueioCompartilhar"
             :title="bloqueioCompartilhar" @click="compartilhar"
           ><i class="mdi" :class="bloqueioCompartilhar ? 'mdi-lock-outline' : 'mdi-share-variant'"></i> Compartilhar</button>
+          <button
+            type="button" class="btn primario" :disabled="!!bloqueioCompartilhar" :title="bloqueioCompartilhar || 'Enviar por e-mail, WhatsApp ou link'"
+            @click="modalEnviar = true"
+          ><i class="mdi mdi-send-outline"></i> Enviar</button>
           <button type="button" class="btn" :disabled="revisando" title="Cria a próxima revisão com o mesmo número; esta fica como histórico" @click="revisar"><i class="mdi mdi-file-replace-outline"></i> Revisar</button>
           <button type="button" class="btn" :disabled="duplicando" @click="duplicar"><i class="mdi mdi-content-copy"></i> Duplicar</button>
           <GerarPedidoBotao v-if="!ehDocumento" :proposta-id="id" :liberada="statusNome === 'Aprovada' || respostaNome === 'Aceita'" />
@@ -515,6 +534,7 @@ watch(id, carregar)
           <div v-if="!somenteLeitura"><button type="button" class="btn primario" :disabled="salvandoCondicoes" @click="salvarCondicoes">{{ salvandoCondicoes ? 'Salvando...' : 'Salvar condições' }}</button></div>
         </fieldset>
 
+        <PropostaEnviosTab v-else-if="aba === 'envios'" :proposta-id="id" :versao="versaoEnvios" />
         <PropostaRevisoesTab v-else-if="aba === 'revisoes'" :proposta-id="id" :moeda="moeda" :versao="versaoRevisoes" />
 
         <PropostaDocumentoTab
@@ -533,6 +553,10 @@ watch(id, carregar)
       </footer>
     </template>
 
+    <EnviarPropostaModal
+      v-if="proposta" v-model="modalEnviar" :proposta-id="id" :codigo="numeroExibido" :titulo="proposta.Titulo ?? ''"
+      :contato-id="proposta.PessoaContatoId ?? null" :responsavel="responsavelNome" @enviado="aoEnviar"
+    />
     <DecisaoModal
       v-model="modalDecisao" :modo="modoDecisao" :obrigatorio="modoDecisao === 'rejeitar' && emFluxo" :enviando="executando"
       :contexto="proposta?.Titulo ?? ''" @confirmar="decidir(modoDecisao, $event)"

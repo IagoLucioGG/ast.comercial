@@ -23,6 +23,8 @@ interface PropostaPublica {
   podeResponder?: boolean
   /** Link de revisão antiga: código da revisão que a substituiu. */
   substituidaPor?: string | null
+  /** O prazo terminou sem resposta. */
+  vencida?: boolean
 }
 
 type Estado = 'carregando' | 'ok' | 'naoEncontrada' | 'erro'
@@ -53,7 +55,9 @@ async function carregar() {
   resultado.value = ''
   modo.value = null
   try {
-    const res = await fetch(url(), { headers: { Accept: 'application/json' } })
+    // O código do envio (?e=) diz de qual e-mail ou WhatsApp veio a abertura.
+    const envio = typeof route.query.e === 'string' && /^[\w-]{1,64}$/.test(route.query.e) ? `?e=${route.query.e}` : ''
+    const res = await fetch(url(envio), { headers: { Accept: 'application/json' } })
     if (res.status === 404) { estado.value = 'naoEncontrada'; return }
     if (!res.ok) throw new Error(`Falha ao carregar a proposta (${res.status}).`)
     dados.value = (await res.json()) as PropostaPublica
@@ -230,6 +234,7 @@ watch(chave, carregar)
             </div>
           </form>
         </section>
+        <p v-else-if="dados.vencida" class="aviso" role="note">O prazo desta proposta terminou<template v-if="dados.validadeAte"> em {{ new Date(dados.validadeAte).toLocaleDateString('pt-BR') }}</template>. Fale com quem enviou para receber uma proposta atualizada.</p>
         <p v-else-if="!resultado && dados.substituidaPor == null" class="aviso">{{ ['Aceita', 'Recusada'].includes(dados.status ?? '') ? `Esta proposta já foi respondida (${dados.status}).` : 'Esta proposta não está recebendo respostas no momento.' }}</p>
       </template>
     </main>

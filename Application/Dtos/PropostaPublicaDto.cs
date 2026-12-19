@@ -24,6 +24,8 @@ public class PropostaPublicaDto
     public bool PodeResponder { get; set; }
     /// <summary>Preenchido quando este link é de uma revisão antiga: código da revisão que a substituiu.</summary>
     public string? SubstituidaPor { get; set; }
+    /// <summary>O prazo (validade) terminou sem resposta: o cliente vê, mas não responde.</summary>
+    public bool Vencida { get; set; }
 }
 
 public class ItemPropostaPublicoDto
@@ -80,3 +82,20 @@ public sealed record DocumentoPropostaDto(string? Html, IReadOnlyList<string> Av
 public sealed record DocumentoPropostaRequest(long? ModeloId, bool Salvo = false);
 /// <summary>PDF gerado: conteúdo e nome sugerido para download.</summary>
 public sealed record ArquivoPdf(byte[] Conteudo, string NomeArquivo);
+/// <summary>Enviar por e-mail: destinatários, assunto, mensagem e se anexa o PDF. Origem = endereço da tela (para o link).</summary>
+public sealed record EnviarEmailPropostaRequest(List<string>? Para, List<string>? Copia, string? Assunto, string? Mensagem, bool AnexarPdf, string? Origem);
+
+/// <summary>Registrar envio por WhatsApp (celular) ou link copiado.</summary>
+public sealed record RegistrarEnvioPropostaRequest(string? Canal, string? Destinatario, string? Mensagem, string? Origem);
+
+/// <summary>Resultado do envio: link com o código do envio e, no WhatsApp, o endereço wa.me pronto.</summary>
+public sealed record ResultadoEnvioPropostaDto(long EnvioId, string Link, string Situacao, string? Erro, string? WhatsApp);
+
+public sealed record EnvioPropostaDto(
+    long Id, string Canal, string? Destinatarios, string? Copia, string? Assunto, bool ComPdf, string Situacao, string? Erro,
+    string? UsuarioNome, DateTime CriadoEm, int Aberturas, DateTime? PrimeiraAberturaEm, DateTime? UltimaAberturaEm);
+
+public sealed record AberturaPropostaDto(DateTime Em, string? Navegador, string? Canal);
+
+/// <summary>Envios da proposta e aberturas do link (total, última e as mais recentes).</summary>
+public sealed record EnviosPropostaDto(List<EnvioPropostaDto> Envios, int Aberturas, DateTime? UltimaAbertura, List<AberturaPropostaDto> UltimasAberturas);

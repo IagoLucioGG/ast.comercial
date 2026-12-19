@@ -26,6 +26,28 @@ refeitas depois das mudanças; as demais são da revisão original.
 - **M5**: colunas Código, Título, Cliente, Valor, Validade (com aviso), Aprovação, Resposta, Criada em; "1 registro".
   Responsável ficou de fora: a proposta não tem essa navegação no OData.
 
+Lote 2 feito (commit 1644bc1): M3, M6, M7, M8, M9, M10 e B1 a B5. Com isso, todos os itens da revisão estão feitos.
+As capturas 03, 04, 06, 07, 08, 10, 11, 12 e 14 foram refeitas, e `08b-modal-enviar-previa.png` é nova.
+- **M3**: Itens e Parcelas viraram a aba **Itens e pagamento** (itens, totais e parcelas). Envios e a resposta do
+  cliente não foram juntados: a resposta já fica à vista acima das abas (M2), então a aba Envios continua só com os
+  envios. Ficaram 5 abas.
+- **M6**: preço dos itens e valor das parcelas com máscara de moeda (CampoMoeda, com o símbolo) e "%" no desconto; na
+  revisão antiga, itens e valores das parcelas como texto.
+- **M7**: celular como +55 (11) 98765-4321; "Aberto no WhatsApp" e "Link copiado"; **Reenviar** no e-mail que falhou
+  (`POST odata/Propostas({id})/Reenviar`, com os dados gravados no envio).
+- **M8**: "Você está aqui" e a comparação com a revisão anterior já aparece ao abrir a aba.
+- **M9**: gaveta **Configurações** (Uso, Página e Seções, com renomear e ordenar); aviso de alterações não salvas e
+  confirmação ao sair; folha A4 com as margens do modelo; dicas nos botões da barra; textos da barra lateral maiores;
+  atalho para criar equipes. Arrastar seções ficou como botões subir/descer.
+- **M10**: Para e Cópia em etiquetas, com sugestão dos contatos do cliente e validação de cada endereço;
+  **Ver como o cliente recebe**.
+- **B1**: modal Enviar com **Cancelar** (vira **Fechar** depois de gerar o link), como a Nova proposta.
+- **B2**: ícones com `aria-hidden` nas telas de propostas, modelos e aprovação de proposta.
+- **B3**: numeração com um só **Salvar**, que grava só o tipo alterado.
+- **B4**: Destinatário com o mesmo estilo dos outros campos.
+- **B5**: **Baixar PDF de teste** na pré-visualização do editor (`GET odata/Propostas({id})/Pdf?modeloId=`, sem gravar).
+- **B6**: feito no lote 1 (altura do conteúdo).
+
 ## Resumo
 
 | Prioridade | Quantidade | O que são |

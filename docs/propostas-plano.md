@@ -160,3 +160,25 @@ Cada fase fecha com testes de integração e de tela, documentação e commit lo
 - **Testes**: `MotorDocumentoTests` (18 unitários, inclusive o HTML real da Ploomes), `PropostasDocumentoTests`
   (5 de integração, inclusive "todo campo do catálogo é preenchido") e `e2e/propostas-documento.e2e.ts` (2 de tela).
   Totais: back 417, vitest 82, ponta a ponta 82.
+
+### P4. PDF ✅ (commit `9a54efa`)
+
+- **Decisão**: PDF pelo navegador no servidor (Chromium headless via PuppeteerSharp), igual ao que se vê na tela.
+  Caminho do navegador: `Pdf:Chromium` na configuração ou variável `AST_CHROMIUM`; sem isso, o servidor procura
+  Chrome, Edge ou Chromium nos lugares comuns (Windows, Linux, macOS). Sem navegador, o PDF responde 503 com o motivo.
+  Em servidor Linux: instalar o pacote `chromium` (o gerador já usa `--no-sandbox` e `--disable-dev-shm-usage`).
+- **Página**: A4 com as margens do modelo. Cabeçalho e rodapé repetem em toda página (modelos de cabeçalho/rodapé
+  do Chromium), com "Página N de M" opcional. Alturas reservadas para cabeçalho e rodapé e a numeração ficam no
+  modelo (aba Página do editor; migração `ModeloPdfCabecalhoRodape`). Seções começam em página nova (quando marcado).
+- **Endpoints**: `GET odata/Propostas({id})/Pdf` (equipe: documento salvo ou, sem ele, gerado com o modelo, sem gravar)
+  e `GET api/publico/propostas/{chave}/pdf` (cliente, só o documento compartilhado). Nome do arquivo
+  `PRO-252-1 - Título.pdf`.
+- **Segurança**: JavaScript desligado na página do PDF. Imagens, fontes e CSS externos passam pelo nosso cliente HTTP,
+  que só conecta em endereço público (checado no IP real da conexão, contra SSRF e DNS rebinding), com limite de 5 MB
+  e 10 s por recurso. Imagens do cabeçalho/rodapé entram embutidas. No máximo 2 PDFs ao mesmo tempo, 45 s por PDF,
+  cache de 10 minutos pelo conteúdo. Um navegador por processo, reaberto se cair.
+- **Tela**: "Baixar PDF" na aba Documento da proposta e no link do cliente.
+- **Testes**: `PropostasPdfTests` (16: PDF da equipe com uma página por seção e nome pelo código, cache, link público,
+  proposta sem modelo, bloqueio de endereços internos) e o e2e de documento baixando o PDF pela equipe e pelo cliente.
+  Conferência visual: cabeçalho e rodapé repetidos em todas as páginas de uma tabela longa. Totais: back 433,
+  vitest 82, ponta a ponta 82.

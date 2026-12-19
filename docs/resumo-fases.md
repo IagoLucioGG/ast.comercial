@@ -105,6 +105,10 @@ acessibilidade e botões conforme a permissão.
 
 Não iniciadas. Escopo em `docs/paridade-configuracao-ploomes.md`, seção "Ordem sugerida".
 
+## Propostas (trilha separada)
+
+Plano e andamento em `docs/propostas-plano.md`. P1 (tipo, código com prefixo, destinatário, modelo e duplicar) concluída.
+
 ## Pendências conhecidas
 
 - Importação ainda não respeita as regras de remanejamento do funil (a automação "Mover etapa" já respeita).

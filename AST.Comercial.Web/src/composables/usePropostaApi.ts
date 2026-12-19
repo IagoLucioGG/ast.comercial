@@ -16,6 +16,8 @@ export interface Proposta {
   /** false = revisão antiga (só consulta); a que vale é UltimaRevisaoId. */
   UltimaRevisao?: boolean
   UltimaRevisaoId?: number | null
+  /** Quando o documento foi gerado do modelo e salvo na proposta. */
+  DocumentoGeradoEm?: string | null
   /** Destinatário: contato do cliente. */
   PessoaContatoId?: number | null
   /** Modelo de documento usado. */

@@ -153,7 +153,7 @@ public partial class PropostaServico
         ModeloDocumentoId = origem.ModeloDocumentoId, ResponsavelId = origem.ResponsavelId,
         CodigoFonteHeader = origem.CodigoFonteHeader, AlturaHeader = origem.AlturaHeader, CodigoFonteFooter = origem.CodigoFonteFooter,
         AlturaFooter = origem.AlturaFooter, CodigoFonteBody = origem.CodigoFonteBody, CodigoFontePreview = origem.CodigoFontePreview,
-        CodigoFonteCapa = origem.CodigoFonteCapa, TemCapa = origem.TemCapa, TemPaginacao = origem.TemPaginacao,
+        CodigoFonteCapa = origem.CodigoFonteCapa, DocumentoGeradoEm = origem.DocumentoGeradoEm, TemCapa = origem.TemCapa, TemPaginacao = origem.TemPaginacao,
         MargemSuperior = origem.MargemSuperior, MargemInferior = origem.MargemInferior, MargemLateral = origem.MargemLateral,
         UltimaRevisao = true,
     };

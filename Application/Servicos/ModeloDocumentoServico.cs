@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AST.Comercial.Application.Servicos;
 
-public partial class ModeloDocumentoServico(AppDbContext db) : IModeloDocumentoServico
+public class ModeloDocumentoServico(AppDbContext db) : IModeloDocumentoServico
 {
     public IQueryable<ModeloDocumento> ObterTodos() => db.ModelosDocumento.AsNoTracking();
 
@@ -72,67 +72,7 @@ public partial class ModeloDocumentoServico(AppDbContext db) : IModeloDocumentoS
         return true;
     }
 
+    /// <summary>Página do documento da proposta com este modelo (pré-visualização; não grava nada).</summary>
     public async Task<string> RenderizarAsync(long modeloId, long registroId, CancellationToken ct = default)
-    {
-        var modelo = await db.ModelosDocumento.AsNoTracking()
-            .Include(m => m.Secoes.OrderBy(s => s.Ordem))
-            .FirstOrDefaultAsync(m => m.Id == modeloId, ct);
-
-        if (modelo is null) return string.Empty;
-
-        var proposta = await db.Propostas.AsNoTracking()
-            .Include(p => p.Produtos)
-            .Include(p => p.Secoes)
-            .FirstOrDefaultAsync(p => p.Id == registroId, ct);
-
-        if (proposta is null) return string.Empty;
-
-        var cliente = proposta.ClienteId.HasValue
-            ? await db.Clientes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == proposta.ClienteId, ct)
-            : null;
-
-        var contexto = new Dictionary<string, object?>
-        {
-            ["$proposta"] = proposta,
-            ["$cliente"] = cliente,
-            ["$empresa"] = await db.Empresas.AsNoTracking().FirstOrDefaultAsync(e => e.Id == db.EmpresaIdAtual, ct),
-        };
-
-        var htmlFinal = new System.Text.StringBuilder();
-        foreach (var secao in modelo.Secoes)
-        {
-            var html = SubstituirPlaceholders(secao.ConteudoHtml, contexto);
-            htmlFinal.Append(html);
-        }
-
-        return htmlFinal.ToString();
-    }
-
-    private static string SubstituirPlaceholders(string html, Dictionary<string, object?> contexto)
-    {
-        // Substituir tags <field key="$entidade.campo" ...>[entidade.campo]</field> pelo valor real
-        return FieldRegex().Replace(html, match =>
-        {
-            var key = match.Groups[1].Value; // $proposta.Valor
-            var partes = key.TrimStart('$').Split('.', 2);
-            if (partes.Length != 2) return match.Value;
-
-            var variavel = $"${partes[0]}";
-            var campo = partes[1];
-
-            if (contexto.TryGetValue(variavel, out var obj) && obj is not null)
-            {
-                var prop = obj.GetType().GetProperty(campo);
-                if (prop is not null)
-                {
-                    var valor = prop.GetValue(obj);
-                    return valor?.ToString() ?? "";
-                }
-            }
-            return "";
-        });
-    }
-
-    [GeneratedRegex(@"<field[^>]*key=""([^""]+)""[^>]*>.*?</field>", RegexOptions.Singleline)]
-    private static partial Regex FieldRegex();
+        => (await Documentos.GeradorDocumento.MontarAsync(db, modeloId, registroId, ct))?.Pagina ?? string.Empty;
 }

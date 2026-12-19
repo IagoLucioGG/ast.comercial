@@ -320,6 +320,9 @@ public static partial class MapaPermissaoRotas
             case "importar-modelo-ploomes":
                 return new RegraRota(TipoRegra.SomenteAdministrador);
             // Prefixo e próximo número das propostas: todos leem (a tela mostra o código); só o administrador muda.
+            // Catálogo de campos do editor de modelos (só nomes e tipos, sem dados): qualquer usuário.
+            case "campos-documento":
+                return metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) ? RegraRota.Livre : new RegraRota(TipoRegra.SomenteAdministrador);
             case "numeracao-propostas":
                 return metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) ? RegraRota.Livre : new RegraRota(TipoRegra.SomenteAdministrador);
             // Estado dos campos (ocultos/obrigatórios/bloqueados) de um registro: quem o enxerga pode consultar

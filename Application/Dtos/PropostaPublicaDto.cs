@@ -73,3 +73,8 @@ public sealed record DuplicarPropostaRequest(long? NegocioId);
 public sealed record RevisaoPropostaDto(
     long Id, int Revisao, string Codigo, string? Titulo, decimal? Valor, long? MoedaId, string? StatusAprovacao,
     string StatusResposta, bool Compartilhada, DateTime CriadoEm, string? ResponsavelNome, bool Atual);
+/// <summary>Documento da proposta: página HTML, avisos do modelo, modelo usado e quando foi gravado.</summary>
+public sealed record DocumentoPropostaDto(string? Html, IReadOnlyList<string> Avisos, long? ModeloId, DateTime? GeradoEm, bool Desatualizado);
+
+/// <summary>Corpo de Gerar/Renderizar documento: modelo (opcional) e, na pré-visualização, se quer o documento salvo.</summary>
+public sealed record DocumentoPropostaRequest(long? ModeloId, bool Salvo = false);

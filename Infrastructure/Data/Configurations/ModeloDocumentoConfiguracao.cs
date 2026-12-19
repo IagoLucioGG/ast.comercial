@@ -18,6 +18,9 @@ public class ModeloDocumentoConfiguracao : IEntityTypeConfiguration<ModeloDocume
             .OnDelete(DeleteBehavior.SetNull);
 
         builder.HasIndex(m => new { m.EmpresaId, m.EntidadeAlvo, m.Nome });
+        builder.Property(m => m.CabecalhoHtml).HasColumnType("text");
+        builder.Property(m => m.RodapeHtml).HasColumnType("text");
+        builder.Property(m => m.QuebraEntreSecoes).HasDefaultValue(true);
     }
 }
 

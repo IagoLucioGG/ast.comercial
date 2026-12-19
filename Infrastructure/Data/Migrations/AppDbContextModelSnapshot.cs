@@ -2883,6 +2883,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<DateTime?>("AtualizadoEm")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("CabecalhoHtml")
+                        .HasColumnType("text");
+
                     b.Property<string>("ChaveExterna")
                         .HasColumnType("text");
 
@@ -2903,6 +2906,15 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<long?>("EquipeId")
                         .HasColumnType("bigint");
 
+                    b.Property<int?>("MargemInferior")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MargemLateral")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MargemSuperior")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -2913,6 +2925,14 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.Property<bool>("Padrao")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("QuebraEntreSecoes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("RodapeHtml")
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 
@@ -3850,6 +3870,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<string>("Descricao")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime?>("DocumentoGeradoEm")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<long>("EmpresaId")
                         .HasColumnType("bigint");

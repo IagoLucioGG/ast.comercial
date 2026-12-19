@@ -47,6 +47,11 @@ public class Proposta : EntidadeBase
     public string? CodigoFonteBody { get; set; }
     public string? CodigoFontePreview { get; set; }
     public string? CodigoFonteCapa { get; set; }
+    /// <summary>
+    /// Quando o documento foi gerado do modelo (Gerar documento ou Compartilhar). Com valor, <see cref="CodigoFontePreview"/>
+    /// guarda a página pronta (cabeçalho, seções, rodapé e margens) que o cliente vê no link.
+    /// </summary>
+    public DateTime? DocumentoGeradoEm { get; set; }
     public bool TemCapa { get; set; }
     public bool TemPaginacao { get; set; }
     public int? MargemSuperior { get; set; }

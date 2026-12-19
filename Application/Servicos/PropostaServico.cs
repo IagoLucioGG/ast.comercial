@@ -79,7 +79,10 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
         var (tipoAntes, prefixoAntes, numeroAntes, revisaoAntes, ultimaAntes, ultimaIdAntes, templateAntes) =
             (entidade.Tipo, entidade.Prefixo, entidade.Numero, entidade.Revisao, entidade.UltimaRevisao, entidade.UltimaRevisaoId, entidade.IsTemplate);
         var (clienteAntes, contatoAntes) = (entidade.ClienteId, entidade.PessoaContatoId);
+        var documentoAntes = (entidade.CodigoFonteHeader, entidade.CodigoFonteBody, entidade.CodigoFonteFooter, entidade.CodigoFontePreview, entidade.DocumentoGeradoEm);
         delta.Patch(entidade);
+        // O documento só muda por Gerar documento (ou ao compartilhar), nunca por PATCH.
+        (entidade.CodigoFonteHeader, entidade.CodigoFonteBody, entidade.CodigoFonteFooter, entidade.CodigoFontePreview, entidade.DocumentoGeradoEm) = documentoAntes;
         // Tipo, prefixo e revisão não mudam por PATCH (o número pertence à sequência do tipo); o número pode ser editado.
         (entidade.Tipo, entidade.Prefixo, entidade.Revisao, entidade.UltimaRevisao, entidade.UltimaRevisaoId, entidade.IsTemplate) =
             (tipoAntes, prefixoAntes, revisaoAntes, ultimaAntes, ultimaIdAntes, templateAntes);
@@ -193,6 +196,12 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
             throw new RegraNegocioException("Esta proposta está aguardando aprovação e só pode ser compartilhada depois de aprovada.");
         if (proposta.StatusAprovacao == StatusAprovacaoProposta.Rejeitada && proposta.StatusResposta != StatusRespostaProposta.Recusada)
             throw new RegraNegocioException("Esta proposta foi rejeitada na aprovação e não pode ser compartilhada. Ajuste-a e solicite uma nova aprovação.");
+
+        // O cliente vê o documento atual: gera de novo enquanto ele não respondeu (depois, fica o que ele respondeu).
+        if (proposta.StatusResposta == StatusRespostaProposta.Aguardando
+            && await Documentos.GeradorDocumento.ModeloParaAsync(db, proposta, null, ct) is { } modeloId
+            && await Documentos.GeradorDocumento.MontarAsync(db, modeloId, proposta.Id, ct) is { } documento)
+            Documentos.GeradorDocumento.Gravar(proposta, documento);
 
         var primeiraVez = !proposta.Compartilhada || proposta.DataCompartilhamento is null;
         if (!proposta.Compartilhada) proposta.AceitaExternamente = true;
@@ -423,6 +432,8 @@ public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador p
 
     private static string? MontarDocumento(Proposta p)
     {
+        // Gerado do modelo: página pronta (cabeçalho, seções, rodapé e margens).
+        if (p.DocumentoGeradoEm is not null && !string.IsNullOrWhiteSpace(p.CodigoFontePreview)) return SanitizarHtml(p.CodigoFontePreview);
         var partes = new[] { p.CodigoFonteHeader, p.CodigoFonteBody ?? p.CodigoFontePreview, p.CodigoFonteFooter }
             .Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
         if (partes.Count == 0) return null;

@@ -517,7 +517,10 @@ watch(id, carregar)
 
         <PropostaRevisoesTab v-else-if="aba === 'revisoes'" :proposta-id="id" :moeda="moeda" :versao="versaoRevisoes" />
 
-        <PropostaDocumentoTab v-else :proposta-id="id" :modelo-inicial="modeloInicial" :versao="versaoDoc" />
+        <PropostaDocumentoTab
+          v-else :proposta-id="id" :modelo-inicial="modeloInicial ?? proposta.ModeloDocumentoId ?? null" :versao="versaoDoc"
+          :somente-leitura="somenteLeitura" :respondida="respostaNome !== 'Aguardando'" @gerado="proposta.DocumentoGeradoEm = new Date().toISOString()"
+        />
       </section>
 
       <footer v-if="aba === 'itens'" class="totais" aria-live="polite">

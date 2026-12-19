@@ -29,6 +29,18 @@ public class ModeloDocumento : EntidadeBase
     public Equipe? Equipe { get; set; }
 
     public ICollection<SecaoModelo> Secoes { get; set; } = [];
+
+    /// <summary>Cabeçalho e rodapé (HTML com os mesmos campos das seções).</summary>
+    public string? CabecalhoHtml { get; set; }
+    public string? RodapeHtml { get; set; }
+
+    /// <summary>Margens da página A4, em milímetros (nulo = 15).</summary>
+    public int? MargemSuperior { get; set; }
+    public int? MargemInferior { get; set; }
+    public int? MargemLateral { get; set; }
+
+    /// <summary>Cada seção começa em página nova na impressão e no PDF.</summary>
+    public bool QuebraEntreSecoes { get; set; } = true;
 }
 
 /// <summary>

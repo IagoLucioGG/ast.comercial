@@ -1,100 +1,233 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { odataGet, odataPatch, odataPost, odataDelete } from '@/services/api'
+import { odataGet, odataPatch, odataPost, odataDelete, odataRequest, apiRequest, montarQuery } from '@/services/api'
+import { useToast } from '@/composables/useToast'
 
+/**
+ * Editor de modelo de documento: seções (páginas), cabeçalho, rodapé e margens; campos do catálogo do servidor
+ * (os mesmos que o documento preenche), blocos prontos (tabela de itens, blocos, parcelas, condição) e
+ * pré-visualização com uma proposta real, com os avisos do modelo.
+ */
 interface Secao { Id: number; Nome: string; Ordem: number; ConteudoHtml: string; ModeloDocumentoId: number }
-interface CampoDisp { nome: string; tipo: string; caminho: string; chave: string }
+interface CampoCatalogo { caminho: string; rotulo: string; tipo: string }
+interface GrupoCatalogo { raiz: string; rotulo: string; repeticao: string | null; campos: CampoCatalogo[] }
+interface Modelo {
+  Id: number; Nome: string; CabecalhoHtml?: string | null; RodapeHtml?: string | null
+  MargemSuperior?: number | null; MargemInferior?: number | null; MargemLateral?: number | null; QuebraEntreSecoes?: boolean
+}
 
 const route = useRoute()
 const router = useRouter()
+const toast = useToast()
 const modeloId = Number(route.params.id)
 
-const modeloNome = ref('')
+const modelo = ref<Modelo | null>(null)
 const secoes = ref<Secao[]>([])
-const secaoAtiva = ref<Secao | null>(null)
+/** Parte em edição: uma seção, o cabeçalho ou o rodapé. */
+const parte = ref<{ tipo: 'secao'; secao: Secao } | { tipo: 'cabecalho' | 'rodape' } | null>(null)
 const salvando = ref(false)
-const mensagem = ref('')
 const modoFonte = ref(false)
 const editorRef = ref<HTMLDivElement | null>(null)
+const paginaAberta = ref(false)
 
 const abaLateral = ref<'campos' | 'blocos'>('campos')
-const entidades = ['Proposta', 'Cliente', 'Produto', 'ItemProposta', 'SecaoProposta', 'Usuario', 'Empresa']
-const entidadeAberta = ref<string | null>(null)
-const camposPorEntidade = ref<Record<string, CampoDisp[]>>({})
+const catalogo = ref<GrupoCatalogo[]>([])
+const grupoAberto = ref<string | null>('proposta')
+const busca = ref('')
+const formato = ref('')
 const modalSecao = ref(false)
 const novaSecaoNome = ref('')
 
-const varPrefixo: Record<string, string> = { Proposta: '$proposta', Cliente: '$cliente', Produto: '$produto', ItemProposta: '$item', SecaoProposta: '$bloco', Usuario: '$usuario', Empresa: '$empresa' }
-const labelEnt: Record<string, string> = { Proposta: 'Proposta', Cliente: 'Cliente', Produto: 'Produto', ItemProposta: 'Produto da proposta', SecaoProposta: 'Bloco', Usuario: 'Usuário', Empresa: 'Sua empresa' }
+const FORMATOS = [
+  { valor: '', rotulo: 'Automático' }, { valor: 'moeda', rotulo: 'Moeda (R$ 1.234,56)' }, { valor: 'extenso', rotulo: 'Por extenso' },
+  { valor: 'data', rotulo: 'Data (31/12/2026)' }, { valor: 'datahora', rotulo: 'Data e hora' }, { valor: 'numero', rotulo: 'Número inteiro' },
+  { valor: 'decimal', rotulo: 'Número com 2 casas' }, { valor: 'percentual', rotulo: 'Percentual' }, { valor: 'maiusculas', rotulo: 'MAIÚSCULAS' },
+]
+
+const gruposFiltrados = computed(() => {
+  const termo = busca.value.trim().toLowerCase()
+  if (!termo) return catalogo.value
+  return catalogo.value
+    .map((g) => ({ ...g, campos: g.campos.filter((c) => c.rotulo.toLowerCase().includes(termo) || c.caminho.toLowerCase().includes(termo)) }))
+    .filter((g) => g.campos.length > 0)
+})
+
+const htmlAtual = computed({
+  get: () => {
+    const p = parte.value
+    if (!p) return ''
+    if (p.tipo === 'secao') return p.secao.ConteudoHtml
+    return (p.tipo === 'cabecalho' ? modelo.value?.CabecalhoHtml : modelo.value?.RodapeHtml) ?? ''
+  },
+  set: (v: string) => {
+    const p = parte.value
+    if (!p) return
+    if (p.tipo === 'secao') p.secao.ConteudoHtml = v
+    else if (modelo.value) modelo.value[p.tipo === 'cabecalho' ? 'CabecalhoHtml' : 'RodapeHtml'] = v
+  },
+})
 
 async function carregar() {
-  const res = await odataGet<any>('ModelosDocumento', { filter: `Id eq ${modeloId}`, top: 1 })
-  if (res.value.length) modeloNome.value = res.value[0].Nome
-  const resS = await odataGet<Secao>('SecoesModelo', { filter: `ModeloDocumentoId eq ${modeloId}`, orderby: 'Ordem asc', top: 20 })
+  const res = await odataGet<Modelo>('ModelosDocumento', { filter: `Id eq ${modeloId}`, top: 1 })
+  modelo.value = res.value[0] ?? null
+  const resS = await odataGet<Secao>('SecoesModelo', { filter: `ModeloDocumentoId eq ${modeloId}`, orderby: 'Ordem asc', top: 50 })
   secoes.value = resS.value
-  if (secoes.value.length && !secaoAtiva.value) { secaoAtiva.value = secoes.value[0] ?? null; await nextTick(); sincronizarEditor() }
+  if (!parte.value && secoes.value[0]) { parte.value = { tipo: 'secao', secao: secoes.value[0] }; await nextTick(); sincronizarEditor() }
 }
 
-async function carregarCampos() {
-  for (const ent of entidades) {
-    try {
-      const res = await fetch(`/odata/Campos@Esquema(${ent})`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })
-      if (res.ok) {
-        const data = await res.json()
-        const props = data?.['$registro']?.propriedades ?? data?.['$registro']?.Propriedades ?? {}
-        camposPorEntidade.value[ent] = Object.entries(props).map(([nome, info]: any) => ({
-          nome,
-          tipo: info?.tipo ?? info?.Tipo ?? 'string',
-          caminho: `${varPrefixo[ent]}.${nome}`,
-          chave: info?.chave ?? info?.Chave ?? `${ent}_${nome}`
-        }))
-      } else { camposPorEntidade.value[ent] = [] }
-    } catch { camposPorEntidade.value[ent] = [] }
-  }
+async function carregarCatalogo() {
+  try { catalogo.value = await apiRequest<GrupoCatalogo[]>('GET', '/api/campos-documento') } catch { catalogo.value = [] }
 }
 
-function selecionarSecao(s: Secao) { if (editorRef.value && secaoAtiva.value && !modoFonte.value) secaoAtiva.value.ConteudoHtml = editorRef.value.innerHTML; secaoAtiva.value = s; modoFonte.value = false; nextTick(() => sincronizarEditor()) }
-function sincronizarEditor() { if (editorRef.value && secaoAtiva.value) editorRef.value.innerHTML = secaoAtiva.value.ConteudoHtml }
-function onEditorInput() { if (editorRef.value && secaoAtiva.value) secaoAtiva.value.ConteudoHtml = editorRef.value.innerHTML }
+function guardarEditor() { if (editorRef.value && parte.value && !modoFonte.value) htmlAtual.value = editorRef.value.innerHTML }
+function abrir(p: NonNullable<typeof parte.value>) { guardarEditor(); parte.value = p; modoFonte.value = false; nextTick(() => sincronizarEditor()) }
+function sincronizarEditor() { if (editorRef.value) editorRef.value.innerHTML = htmlAtual.value }
+function onEditorInput() { if (editorRef.value) htmlAtual.value = editorRef.value.innerHTML }
+const ehAtiva = (tipo: string, id?: number) => parte.value?.tipo === tipo && (id === undefined || (parte.value.tipo === 'secao' && parte.value.secao.Id === id))
 
 function toggleFonte() {
   if (modoFonte.value) { modoFonte.value = false; nextTick(() => sincronizarEditor()) }
-  else { if (editorRef.value && secaoAtiva.value) secaoAtiva.value.ConteudoHtml = editorRef.value.innerHTML; modoFonte.value = true }
+  else { guardarEditor(); modoFonte.value = true }
 }
 
-function inserirCampo(c: CampoDisp) {
-  if (!secaoAtiva.value) return
-  const entidade = (c.caminho.split('.')[0] ?? '').replace('$', '')
-  const fieldHtml = `<field key="${c.chave}" entity="${entidade}" path="${c.caminho}" contenteditable="false">[${entidade}.${c.nome}]</field>&nbsp;`
-  if (modoFonte.value) { secaoAtiva.value.ConteudoHtml += fieldHtml; return }
+function inserirHtml(html: string) {
+  if (!parte.value) { toast.warning('Escolha uma seção para inserir.'); return }
+  if (modoFonte.value) { htmlAtual.value += html; return }
   editorRef.value?.focus()
-  document.execCommand('insertHTML', false, fieldHtml)
+  document.execCommand('insertHTML', false, html)
   onEditorInput()
 }
 
+const escapar = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/** Campo como etiqueta não editável; o servidor lê path e format. */
+function campoHtml(c: CampoCatalogo, grupo: string, fmt = formato.value) {
+  const f = fmt ? ` format="${fmt}"` : ''
+  return `<field path="${escapar(c.caminho)}"${f} contenteditable="false">[${escapar(grupo)} · ${escapar(c.rotulo)}]</field>&nbsp;`
+}
+function inserirCampo(c: CampoCatalogo, g: GrupoCatalogo) { inserirHtml(campoHtml(c, g.rotulo)) }
+
+const c = (caminho: string, rotulo: string, grupo: string, fmt = '') => campoHtml({ caminho, rotulo, tipo: '' }, grupo, fmt)
+const BLOCOS = [
+  {
+    nome: 'Tabela de itens', icone: 'mdi-table', dica: 'Uma linha por item da proposta, com subtotal e total.',
+    html: () => `<table style="width:100%;border-collapse:collapse" border="1" cellpadding="6"><thead><tr><th>Produto</th><th>Qtd.</th><th>Preço unit.</th><th>Desc.</th><th>Total</th></tr></thead>`
+      + `<tbody><tr data-each="itens"><td>${c('$item.ProdutoNome', 'Produto', 'Item')}</td><td>${c('$item.Quantidade', 'Quantidade', 'Item')}</td><td>${c('$item.PrecoUnitario', 'Preço unitário', 'Item')}</td><td>${c('$item.Desconto', 'Desconto', 'Item')}</td><td>${c('$item.Total', 'Total', 'Item')}</td></tr></tbody>`
+      + `<tfoot><tr><td colspan="4"><b>Total</b></td><td><b>${c('$proposta.Valor', 'Valor total', 'Proposta')}</b></td></tr></tfoot></table><p></p>`,
+  },
+  {
+    nome: 'Itens por bloco', icone: 'mdi-view-split-horizontal', dica: 'Um título e uma tabela para cada bloco de produtos, com o subtotal do bloco.',
+    html: () => `<div data-each="blocos"><h3>${c('$bloco.Nome', 'Nome do bloco', 'Bloco')}</h3><table style="width:100%;border-collapse:collapse" border="1" cellpadding="6"><tbody>`
+      + `<tr data-each="itens"><td>${c('$item.ProdutoNome', 'Produto', 'Item')}</td><td>${c('$item.Quantidade', 'Quantidade', 'Item')}</td><td>${c('$item.Total', 'Total', 'Item')}</td></tr>`
+      + `<tr><td colspan="2"><b>Subtotal</b></td><td><b>${c('$bloco.Subtotal', 'Subtotal', 'Bloco')}</b></td></tr></tbody></table></div><p></p>`,
+  },
+  {
+    nome: 'Parcelas', icone: 'mdi-calendar-month-outline', dica: 'Uma linha por parcela.',
+    html: () => `<table style="width:100%;border-collapse:collapse" border="1" cellpadding="6"><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th></tr></thead>`
+      + `<tbody><tr data-each="parcelas"><td>${c('$parcela.Numero', 'Número', 'Parcela')}</td><td>${c('$parcela.DataVencimento', 'Vencimento', 'Parcela')}</td><td>${c('$parcela.Valor', 'Valor', 'Parcela')}</td></tr></tbody></table><p></p>`,
+  },
+  {
+    nome: 'Valor por extenso', icone: 'mdi-alphabetical-variant', dica: 'Total da proposta em reais por extenso.',
+    html: () => `${c('$proposta.Valor', 'Valor total', 'Proposta')} (${c('$proposta.Valor', 'Valor por extenso', 'Proposta', 'extenso')})`,
+  },
+  {
+    nome: 'Mostrar só se houver desconto', icone: 'mdi-eye-check-outline', dica: 'Exemplo de condição. Edite a condição no código fonte (data-if).',
+    html: () => `<div data-if="$proposta.Desconto > 0"><p>Desconto concedido: ${c('$proposta.Desconto', 'Desconto', 'Proposta')}</p></div><p></p>`,
+  },
+  { nome: 'Data de hoje', icone: 'mdi-calendar-today', dica: 'Data em que o documento é gerado.', html: () => c('$hoje', 'Data de hoje', 'Data') },
+  { nome: 'Quebra de página', icone: 'mdi-format-page-break', dica: 'Começa uma página nova na impressão e no PDF.', html: () => '<div style="break-after:page;page-break-after:always"></div><p></p>' },
+]
+
 function execCmd(cmd: string, val?: string) { document.execCommand(cmd, false, val); editorRef.value?.focus(); onEditorInput() }
 
-async function salvarTudo() {
-  if (editorRef.value && secaoAtiva.value && !modoFonte.value) secaoAtiva.value.ConteudoHtml = editorRef.value.innerHTML
-  salvando.value = true; mensagem.value = ''
-  try { for (const s of secoes.value) await odataPatch('SecoesModelo', s.Id, { ConteudoHtml: s.ConteudoHtml }); mensagem.value = 'Salvo!' } finally { salvando.value = false; setTimeout(() => mensagem.value = '', 2000) }
+async function salvarTudo(avisar = true) {
+  guardarEditor()
+  salvando.value = true
+  try {
+    for (const s of secoes.value) await odataPatch('SecoesModelo', s.Id, { ConteudoHtml: s.ConteudoHtml })
+    if (modelo.value) {
+      const m = modelo.value
+      await odataPatch('ModelosDocumento', modeloId, {
+        CabecalhoHtml: m.CabecalhoHtml || null, RodapeHtml: m.RodapeHtml || null,
+        MargemSuperior: numeroOuNulo(m.MargemSuperior), MargemInferior: numeroOuNulo(m.MargemInferior), MargemLateral: numeroOuNulo(m.MargemLateral),
+        QuebraEntreSecoes: m.QuebraEntreSecoes !== false,
+      } as Partial<Modelo>)
+    }
+    if (avisar) toast.success('Modelo salvo.')
+    return true
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Não foi possível salvar o modelo.')
+    return false
+  } finally { salvando.value = false }
 }
+const numeroOuNulo = (v: unknown) => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Math.max(0, Math.min(60, Number(v))))
 
-async function criarSecao() { if (!novaSecaoNome.value.trim()) return; await odataPost('SecoesModelo', { Nome: novaSecaoNome.value, Ordem: secoes.value.length, ConteudoHtml: '<p></p>', ModeloDocumentoId: modeloId }); modalSecao.value = false; novaSecaoNome.value = ''; await carregar() }
-async function excluirSecao(s: Secao) { if (!confirm(`Excluir "${s.Nome}"?`)) return; await odataDelete('SecoesModelo', s.Id); secaoAtiva.value = null; await carregar() }
+async function criarSecao() {
+  if (!novaSecaoNome.value.trim()) return
+  await odataPost('SecoesModelo', { Nome: novaSecaoNome.value, Ordem: secoes.value.length, ConteudoHtml: '<p></p>', ModeloDocumentoId: modeloId })
+  modalSecao.value = false; novaSecaoNome.value = ''; await carregar()
+}
+async function excluirSecao(s: Secao) {
+  if (!confirm(`Excluir "${s.Nome}"?`)) return
+  await odataDelete('SecoesModelo', s.Id)
+  if (parte.value?.tipo === 'secao' && parte.value.secao.Id === s.Id) parte.value = null
+  await carregar()
+}
 function voltar() { router.push({ name: 'admin-painel', params: { painel: 'modelos-documentos' } }) }
-onMounted(async () => { await carregar(); await carregarCampos() })
+
+// ---------- pré-visualização com uma proposta ----------
+const previaAberta = ref(false)
+const propostas = ref<{ Id: number; Titulo: string | null; Numero: number | null; Prefixo: string | null; Revisao: number | null }[]>([])
+const propostaPrevia = ref<number | null>(null)
+const previaHtml = ref('')
+const previaAvisos = ref<string[]>([])
+const previaCarregando = ref(false)
+
+async function abrirPrevia() {
+  if (!(await salvarTudo(false))) return
+  previaAberta.value = true
+  if (!propostas.value.length) {
+    try {
+      const r = await odataRequest<{ value: typeof propostas.value }>('GET', `Propostas${montarQuery({ $select: 'Id,Titulo,Numero,Prefixo,Revisao', $filter: 'IsTemplate eq false and UltimaRevisao eq true', $orderby: 'CriadoEm desc', $top: 30 })}`)
+      propostas.value = r.value ?? []
+      propostaPrevia.value ??= propostas.value[0]?.Id ?? null
+    } catch { propostas.value = [] }
+  }
+  await renderizarPrevia()
+}
+async function renderizarPrevia() {
+  previaHtml.value = ''; previaAvisos.value = []
+  if (!propostaPrevia.value) return
+  previaCarregando.value = true
+  try {
+    const r = await odataRequest<{ html: string | null; avisos: string[] }>('POST', `Propostas(${propostaPrevia.value})/RenderizarDocumento`, { modeloId })
+    previaHtml.value = r.html ?? ''; previaAvisos.value = r.avisos ?? []
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Não foi possível pré-visualizar.')
+  } finally { previaCarregando.value = false }
+}
+const codigo = (p: { Id: number; Numero: number | null; Prefixo: string | null; Revisao: number | null }) => `${p.Prefixo || 'PRO'}-${p.Numero ?? p.Id}-${p.Revisao ?? 1}`
+
+onMounted(async () => { await carregar(); await carregarCatalogo() })
 </script>
 
 <template>
 <div class="em-root">
   <div class="em-header">
-    <button class="em-back" @click="voltar"><i class="mdi mdi-arrow-left"></i></button>
-    <span class="em-titulo">{{ modeloNome }}</span>
-    <span v-if="mensagem" class="em-msg">{{ mensagem }}</span>
+    <button class="em-back" aria-label="Voltar" @click="voltar"><i class="mdi mdi-arrow-left"></i></button>
+    <span class="em-titulo">{{ modelo?.Nome }}</span>
     <div style="flex:1"></div>
-    <button class="em-btn-save" :disabled="salvando" @click="salvarTudo"><i class="mdi mdi-content-save"></i> Salvar</button>
+    <button class="em-btn-sec" :class="{ ativo: paginaAberta }" @click="paginaAberta = !paginaAberta"><i class="mdi mdi-page-layout-header-footer"></i> Página</button>
+    <button class="em-btn-sec" :disabled="salvando" @click="abrirPrevia"><i class="mdi mdi-eye-outline"></i> Pré-visualizar</button>
+    <button class="em-btn-save" :disabled="salvando" @click="salvarTudo()"><i class="mdi mdi-content-save"></i> Salvar</button>
+  </div>
+  <div v-if="paginaAberta && modelo" class="em-pagina" role="group" aria-label="Configuração da página">
+    <span>Margens (mm):</span>
+    <label>Superior <input v-model.number="modelo.MargemSuperior" type="number" min="0" max="60" placeholder="15" /></label>
+    <label>Inferior <input v-model.number="modelo.MargemInferior" type="number" min="0" max="60" placeholder="15" /></label>
+    <label>Laterais <input v-model.number="modelo.MargemLateral" type="number" min="0" max="60" placeholder="15" /></label>
+    <label class="em-check"><input v-model="modelo.QuebraEntreSecoes" type="checkbox" /> Cada seção começa em página nova</label>
   </div>
   <div class="em-toolbar">
     <button @click="execCmd('bold')"><i class="mdi mdi-format-bold"></i></button>
@@ -114,30 +247,62 @@ onMounted(async () => { await carregar(); await carregarCampos() })
     <span class="em-sep"></span>
     <button :class="{ativo:modoFonte}" @click="toggleFonte"><i class="mdi mdi-code-tags"></i> Código fonte</button>
   </div>
-  <div class="em-tabs">
+  <div class="em-tabs" role="tablist" aria-label="Partes do modelo">
+    <button class="em-tab" :class="{ativo:ehAtiva('cabecalho')}" @click="abrir({ tipo: 'cabecalho' })"><i class="mdi mdi-page-layout-header"></i> Cabeçalho</button>
+    <button v-for="s in secoes" :key="s.Id" class="em-tab" :class="{ativo:ehAtiva('secao', s.Id)}" @click="abrir({ tipo: 'secao', secao: s })">{{s.Nome}}<i class="mdi mdi-close em-tab-x" :aria-label="`Excluir ${s.Nome}`" @click.stop="excluirSecao(s)"></i></button>
+    <button class="em-tab" :class="{ativo:ehAtiva('rodape')}" @click="abrir({ tipo: 'rodape' })"><i class="mdi mdi-page-layout-footer"></i> Rodapé</button>
     <button class="em-tab em-tab-new" @click="modalSecao=true"><i class="mdi mdi-plus"></i> Nova seção</button>
-    <button v-for="s in secoes" :key="s.Id" class="em-tab" :class="{ativo:secaoAtiva?.Id===s.Id}" @click="selecionarSecao(s)">{{s.Nome}}<i class="mdi mdi-close em-tab-x" @click.stop="excluirSecao(s)"></i></button>
   </div>
   <div class="em-body">
     <aside class="em-sidebar">
       <div class="em-sidebar-tabs"><button :class="{ativo:abaLateral==='campos'}" @click="abaLateral='campos'">Campos</button><button :class="{ativo:abaLateral==='blocos'}" @click="abaLateral='blocos'">Blocos</button></div>
       <div v-if="abaLateral==='campos'" class="em-entities">
-        <div v-for="ent in entidades" :key="ent" class="em-ent">
-          <button class="em-ent-head" @click="entidadeAberta=entidadeAberta===ent?null:ent"><span>{{labelEnt[ent]||ent}}</span><i class="mdi" :class="entidadeAberta===ent?'mdi-chevron-down':'mdi-chevron-right'"></i></button>
-          <div v-if="entidadeAberta===ent" class="em-campos"><button v-for="c in (camposPorEntidade[ent]||[])" :key="c.caminho" class="em-campo" @click="inserirCampo(c)">{{c.nome}}</button></div>
+        <div class="em-filtros">
+          <input v-model="busca" type="search" placeholder="Buscar campo..." aria-label="Buscar campo" />
+          <select v-model="formato" aria-label="Formato ao inserir"><option v-for="f in FORMATOS" :key="f.valor" :value="f.valor">{{ f.rotulo }}</option></select>
+        </div>
+        <div v-for="g in gruposFiltrados" :key="g.raiz" class="em-ent">
+          <button class="em-ent-head" @click="grupoAberto=grupoAberto===g.raiz?null:g.raiz"><span>{{ g.rotulo }}</span><i class="mdi" :class="grupoAberto===g.raiz||busca?'mdi-chevron-down':'mdi-chevron-right'"></i></button>
+          <div v-if="grupoAberto===g.raiz||busca" class="em-campos">
+            <p v-if="g.repeticao" class="em-dica">Use dentro de uma repetição de {{ g.repeticao }} (aba Blocos).</p>
+            <button v-for="c2 in g.campos" :key="c2.caminho" class="em-campo" :title="c2.caminho" @click="inserirCampo(c2, g)">{{ c2.rotulo }}</button>
+          </div>
         </div>
       </div>
-      <div v-else class="em-blocos-info"><p>Blocos (em breve)</p></div>
+      <div v-else class="em-blocos">
+        <button v-for="b in BLOCOS" :key="b.nome" class="em-bloco" :title="b.dica" @click="inserirHtml(b.html())"><i class="mdi" :class="b.icone"></i> {{ b.nome }}</button>
+        <p class="em-dica">Repetições (data-each) e condições (data-if) aparecem com borda tracejada. A condição usa a mesma linguagem das fórmulas, por exemplo <code>$proposta.Valor &gt; 10000</code>.</p>
+      </div>
     </aside>
     <div class="em-main">
-      <div v-if="!secaoAtiva" class="em-placeholder"><p>Selecione ou crie uma seção</p></div>
+      <div v-if="!parte" class="em-placeholder"><p>Selecione ou crie uma seção</p></div>
       <template v-else>
         <div v-show="!modoFonte" ref="editorRef" class="em-wysiwyg" contenteditable="true" @input="onEditorInput"></div>
-        <textarea v-show="modoFonte" v-model="secaoAtiva.ConteudoHtml" class="em-code"></textarea>
+        <textarea v-show="modoFonte" v-model="htmlAtual" class="em-code" aria-label="Código fonte"></textarea>
       </template>
     </div>
   </div>
   <div v-if="modalSecao" class="em-overlay" @click.self="modalSecao=false"><div class="em-modal"><h3>Nova Seção</h3><input v-model="novaSecaoNome" placeholder="Nome" @keyup.enter="criarSecao"/><button :disabled="!novaSecaoNome.trim()" @click="criarSecao">Criar</button></div></div>
+  <div v-if="previaAberta" class="em-overlay" @click.self="previaAberta=false">
+    <div class="em-previa" role="dialog" aria-label="Pré-visualização do modelo">
+      <div class="em-previa-barra">
+        <label>Proposta
+          <select v-model="propostaPrevia" aria-label="Proposta da pré-visualização" @change="renderizarPrevia">
+            <option v-for="p in propostas" :key="p.Id" :value="p.Id">{{ codigo(p) }} · {{ p.Titulo || 'Sem título' }}</option>
+          </select>
+        </label>
+        <div style="flex:1"></div>
+        <button class="em-btn-sec" @click="previaAberta=false">Fechar</button>
+      </div>
+      <p v-if="!propostas.length" class="em-dica">Crie uma proposta para pré-visualizar o modelo.</p>
+      <details v-if="previaAvisos.length" class="em-avisos" open>
+        <summary>{{ previaAvisos.length === 1 ? '1 aviso' : `${previaAvisos.length} avisos` }}</summary>
+        <ul><li v-for="a in previaAvisos" :key="a">{{ a }}</li></ul>
+      </details>
+      <p v-if="previaCarregando" class="em-dica">Montando...</p>
+      <iframe v-else-if="previaHtml" class="em-previa-frame" sandbox="" :srcdoc="previaHtml" title="Pré-visualização do modelo"></iframe>
+    </div>
+  </div>
 </div>
 </template>
 
@@ -179,4 +344,24 @@ onMounted(async () => { await carregar(); await carregarCampos() })
 .em-modal h3{font-size:14px;font-weight:600;color:var(--text-primary);margin:0}
 .em-modal input{background:var(--bg-surface);border:1px solid var(--border);border-radius:6px;padding:8px 10px;color:var(--text-primary);font-size:13px;outline:none}.em-modal input:focus{border-color:var(--accent)}
 .em-modal button{padding:8px;border:none;border-radius:6px;background:var(--accent);color:#000;font-weight:600;font-size:12px;cursor:pointer}.em-modal button:disabled{opacity:.4}
+.em-btn-sec{display:flex;align-items:center;gap:4px;padding:6px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg-surface);color:var(--text-primary);font-size:12px;cursor:pointer}.em-btn-sec:hover{border-color:var(--accent)}.em-btn-sec.ativo{border-color:var(--accent);color:var(--accent)}.em-btn-sec:disabled{opacity:.4}
+.em-pagina{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text-secondary);background:var(--bg-secondary)}
+.em-pagina label{display:flex;align-items:center;gap:6px}
+.em-pagina input[type=number]{width:60px;padding:4px 6px;background:var(--bg-surface);border:1px solid var(--border);border-radius:5px;color:var(--text-primary)}
+.em-filtros{display:flex;flex-direction:column;gap:6px;padding:8px}
+.em-filtros input,.em-filtros select{width:100%;box-sizing:border-box;padding:5px 7px;background:var(--bg-surface);border:1px solid var(--border);border-radius:5px;color:var(--text-primary);font-size:11px}
+.em-dica{margin:4px 8px;font-size:10px;color:var(--text-muted);line-height:1.4}
+.em-dica code{font-size:10px}
+.em-blocos{display:flex;flex-direction:column;gap:4px;padding:8px;overflow-y:auto}
+.em-bloco{display:flex;align-items:center;gap:6px;width:100%;text-align:left;padding:7px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg-surface);color:var(--text-primary);font-size:11px;cursor:pointer}.em-bloco:hover{border-color:var(--accent);color:var(--accent)}
+.em-wysiwyg :deep([data-each]){outline:1px dashed #43a047;outline-offset:2px}
+.em-wysiwyg :deep([data-if]){outline:1px dashed #fb8c00;outline-offset:2px}
+.em-previa{background:var(--bg-primary);border:1px solid var(--border);border-radius:10px;padding:14px;width:min(1000px,94vw);height:90vh;display:flex;flex-direction:column;gap:10px}
+.em-previa-barra{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-secondary)}
+.em-previa-barra label{display:flex;align-items:center;gap:8px}
+.em-previa-barra select{padding:6px 8px;background:var(--bg-surface);border:1px solid var(--border);border-radius:6px;color:var(--text-primary);max-width:520px}
+.em-previa-frame{flex:1;width:100%;border:1px solid var(--border);border-radius:8px;background:#fff}
+.em-avisos{font-size:12px;color:#f59e0b}.em-avisos ul{margin:4px 0 0;padding-left:18px;color:var(--text-secondary)}
+.em-sidebar{width:220px}
 </style>
+

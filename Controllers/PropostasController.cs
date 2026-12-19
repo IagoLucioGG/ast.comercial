@@ -128,6 +128,22 @@ public class PropostasController(IPropostaServico servico) : ODataController
         catch (KeyNotFoundException) { return NotFound(); }
     }
 
+    /// <summary>Pré-visualização do documento (não grava). Corpo opcional: { "modeloId": 3 } ou { "salvo": true }.</summary>
+    [HttpPost("odata/Propostas({key})/RenderizarDocumento")]
+    public async Task<ActionResult> RenderizarDocumento(long key, [FromBody] DocumentoPropostaRequest? corpo, CancellationToken ct)
+    {
+        var r = await servico.RenderizarDocumentoAsync(key, corpo?.ModeloId, corpo?.Salvo ?? false, ct);
+        return r is null ? NotFound() : new JsonResult(r, OpcoesApi);
+    }
+
+    /// <summary>Gera o documento com o modelo e grava na proposta (o que o cliente vê no link).</summary>
+    [HttpPost("odata/Propostas({key})/GerarDocumento")]
+    public async Task<ActionResult> GerarDocumento(long key, [FromBody] DocumentoPropostaRequest? corpo, CancellationToken ct)
+    {
+        var r = await servico.GerarDocumentoAsync(key, corpo?.ModeloId, ct);
+        return r is null ? NotFound() : new JsonResult(r, OpcoesApi);
+    }
+
     /// <summary>Todas as revisões do mesmo número, da mais nova para a mais antiga.</summary>
     [HttpGet("odata/Propostas({key})/Revisoes")]
     public async Task<ActionResult> Revisoes(long key, CancellationToken ct)

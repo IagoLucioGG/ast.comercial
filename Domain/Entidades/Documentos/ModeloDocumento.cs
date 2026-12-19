@@ -41,6 +41,13 @@ public class ModeloDocumento : EntidadeBase
 
     /// <summary>Cada seção começa em página nova na impressão e no PDF.</summary>
     public bool QuebraEntreSecoes { get; set; } = true;
+
+    /// <summary>Altura reservada no PDF para o cabeçalho e o rodapé (repetidos em toda página), em mm (nulo = 20).</summary>
+    public int? AlturaCabecalho { get; set; }
+    public int? AlturaRodape { get; set; }
+
+    /// <summary>"Página 1 de 3" no rodapé do PDF.</summary>
+    public bool NumerarPaginas { get; set; } = true;
 }
 
 /// <summary>

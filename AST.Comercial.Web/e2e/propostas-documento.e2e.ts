@@ -68,6 +68,11 @@ test.describe('Propostas: documento', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Documento salvo em' })).toBeVisible()
     await expect(page.frameLocator('iframe[title="Documento salvo"]').getByText('Consultoria técnica')).toBeVisible()
 
+    // PDF pelo Chromium do servidor, com o código no nome do arquivo.
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: /Baixar PDF/ }).click()
+    expect((await download).suggestedFilename()).toMatch(/^PRO-\d+-1 - Proposta com documento .+\.pdf$/)
+
     await page.getByRole('button', { name: 'Compartilhar' }).click()
     await expect(toast(page, 'Link gerado.')).toBeVisible()
     const link = await page.getByLabel('Link público da proposta').inputValue()
@@ -78,6 +83,9 @@ test.describe('Propostas: documento', () => {
     const documento = publica.frameLocator('iframe[title="Documento da proposta"]')
     await expect(documento.getByRole('heading', { name: titulo })).toBeVisible()
     await expect(documento.getByText('Consultoria técnica')).toBeVisible()
+    const pdfCliente = publica.waitForEvent('download')
+    await publica.getByRole('link', { name: /Baixar PDF/ }).click()
+    expect((await pdfCliente).suggestedFilename()).toMatch(/\.pdf$/)
     await anonimo.close()
   })
 })

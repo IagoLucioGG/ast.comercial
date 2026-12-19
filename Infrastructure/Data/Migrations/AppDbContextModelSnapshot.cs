@@ -2877,6 +2877,12 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<int?>("AlturaCabecalho")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("AlturaRodape")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("Ativo")
                         .HasColumnType("boolean");
 
@@ -2919,6 +2925,11 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
+
+                    b.Property<bool>("NumerarPaginas")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
 
                     b.Property<int>("Ordem")
                         .HasColumnType("integer");

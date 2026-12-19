@@ -144,6 +144,19 @@ public class PropostasController(IPropostaServico servico) : ODataController
         return r is null ? NotFound() : new JsonResult(r, OpcoesApi);
     }
 
+    /// <summary>PDF do documento salvo (ou gerado com o modelo, se ainda não houver).</summary>
+    [HttpGet("odata/Propostas({key})/Pdf")]
+    public async Task<ActionResult> Pdf(long key, CancellationToken ct)
+    {
+        try
+        {
+            var arquivo = await servico.PdfAsync(key, ct);
+            return arquivo is null ? NotFound() : File(arquivo.Conteudo, "application/pdf", arquivo.NomeArquivo);
+        }
+        catch (AST.Comercial.Infrastructure.Pdf.PdfIndisponivelException e) { return StatusCode(StatusCodes.Status503ServiceUnavailable, new { erro = e.Message, status = 503 }); }
+        catch (TimeoutException e) { return StatusCode(StatusCodes.Status504GatewayTimeout, new { erro = e.Message, status = 504 }); }
+    }
+
     /// <summary>Todas as revisões do mesmo número, da mais nova para a mais antiga.</summary>
     [HttpGet("odata/Propostas({key})/Revisoes")]
     public async Task<ActionResult> Revisoes(long key, CancellationToken ct)

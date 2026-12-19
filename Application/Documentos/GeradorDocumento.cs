@@ -48,7 +48,8 @@ public static class GeradorDocumento
         var rodape = Parte(modelo.RodapeHtml);
         var layout = new LayoutDocumento(
             LayoutDocumento.Limitar(modelo.MargemSuperior, 15), LayoutDocumento.Limitar(modelo.MargemInferior, 15),
-            LayoutDocumento.Limitar(modelo.MargemLateral, 15), modelo.QuebraEntreSecoes);
+            LayoutDocumento.Limitar(modelo.MargemLateral, 15), modelo.QuebraEntreSecoes,
+            LayoutDocumento.Limitar(modelo.AlturaCabecalho, 20), LayoutDocumento.Limitar(modelo.AlturaRodape, 15), modelo.NumerarPaginas);
         var pagina = ComposicaoDocumento.Montar(cabecalho, corpo.ToString(), rodape, layout, titulo);
         return new DocumentoMontado(modelo.Id, cabecalho, corpo.ToString(), rodape, pagina, layout, avisos.ToList());
     }
@@ -64,8 +65,16 @@ public static class GeradorDocumento
         p.MargemSuperior = d.Layout.MargemSuperior;
         p.MargemInferior = d.Layout.MargemInferior;
         p.MargemLateral = d.Layout.MargemLateral;
+        p.AlturaHeader = d.Layout.AlturaCabecalho;
+        p.AlturaFooter = d.Layout.AlturaRodape;
+        p.TemPaginacao = d.Layout.NumerarPaginas;
         p.DocumentoGeradoEm = DateTime.UtcNow;
     }
+
+    /// <summary>Layout gravado na proposta junto com o documento.</summary>
+    public static LayoutDocumento LayoutDe(Proposta p) => new(
+        LayoutDocumento.Limitar(p.MargemSuperior, 15), LayoutDocumento.Limitar(p.MargemInferior, 15), LayoutDocumento.Limitar(p.MargemLateral, 15), true,
+        LayoutDocumento.Limitar(p.AlturaHeader, 20), LayoutDocumento.Limitar(p.AlturaFooter, 15), p.DocumentoGeradoEm is null || p.TemPaginacao);
 
     /// <summary>
     /// O documento salvo é diferente do que o modelo geraria agora? (mudança na proposta, nos itens, nos campos ou no

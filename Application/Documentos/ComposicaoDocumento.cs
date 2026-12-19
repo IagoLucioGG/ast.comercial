@@ -4,7 +4,9 @@ using System.Text;
 namespace AST.Comercial.Application.Documentos;
 
 /// <summary>Margens em milímetros e quebra de página entre seções (vale na impressão e no PDF).</summary>
-public sealed record LayoutDocumento(int MargemSuperior = 15, int MargemInferior = 15, int MargemLateral = 15, bool QuebraEntreSecoes = true)
+public sealed record LayoutDocumento(
+    int MargemSuperior = 15, int MargemInferior = 15, int MargemLateral = 15, bool QuebraEntreSecoes = true,
+    int AlturaCabecalho = 20, int AlturaRodape = 15, bool NumerarPaginas = true)
 {
     public static int Limitar(int? mm, int padrao) => Math.Clamp(mm ?? padrao, 0, 60);
 }

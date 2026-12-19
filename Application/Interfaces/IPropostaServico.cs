@@ -1,4 +1,4 @@
-﻿using AST.Comercial.Application.Dtos;
+using AST.Comercial.Application.Dtos;
 using AST.Comercial.Domain.Entidades;
 using Microsoft.AspNetCore.OData.Deltas;
 
@@ -26,6 +26,10 @@ public interface IPropostaServico
     Task<DocumentoPropostaDto?> RenderizarDocumentoAsync(long id, long? modeloId, bool salvo, CancellationToken ct = default);
     /// <summary>Gera o documento com o modelo e grava na proposta.</summary>
     Task<DocumentoPropostaDto?> GerarDocumentoAsync(long id, long? modeloId, CancellationToken ct = default);
+    /// <summary>PDF do documento (salvo ou, sem ele, gerado com o modelo); null se a proposta não existe.</summary>
+    Task<ArquivoPdf?> PdfAsync(long id, CancellationToken ct = default);
+    /// <summary>PDF do documento compartilhado, pelo link público.</summary>
+    Task<ArquivoPdf?> PdfPublicoAsync(string chave, CancellationToken ct = default);
     /// <summary>Cria a revisão seguinte (mesmo número) a partir da revisão atual.</summary>
     Task<Proposta> RevisarAsync(long id, CancellationToken ct = default);
     /// <summary>Revisões do mesmo número; null se a proposta não existe.</summary>

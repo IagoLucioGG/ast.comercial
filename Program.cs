@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Application.Servicos;
 using AST.Comercial.Domain.Entidades;
@@ -70,6 +70,8 @@ builder.Services.AddScoped<IChecklistServico, ChecklistServico>();
 builder.Services.AddScoped<IAtividadeServico, AtividadeServico>();
 builder.Services.AddScoped<IAutenticacaoServico, AutenticacaoServico>();
 builder.Services.AddScoped<IPropostaServico, PropostaServico>();
+// Um navegador headless para o processo todo (PDF do documento da proposta).
+builder.Services.AddSingleton<AST.Comercial.Infrastructure.Pdf.IGeradorPdf, AST.Comercial.Infrastructure.Pdf.GeradorPdf>();
 builder.Services.AddScoped<IProdutoServico, ProdutoServico>();
 builder.Services.AddScoped<IListaPrecoServico, ListaPrecoServico>();
 builder.Services.AddScoped<ICampoServico, CampoServico>();

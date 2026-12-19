@@ -21,6 +21,7 @@ public class ModeloDocumentoConfiguracao : IEntityTypeConfiguration<ModeloDocume
         builder.Property(m => m.CabecalhoHtml).HasColumnType("text");
         builder.Property(m => m.RodapeHtml).HasColumnType("text");
         builder.Property(m => m.QuebraEntreSecoes).HasDefaultValue(true);
+        builder.Property(m => m.NumerarPaginas).HasDefaultValue(true);
     }
 }
 

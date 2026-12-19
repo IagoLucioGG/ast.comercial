@@ -78,3 +78,5 @@ public sealed record DocumentoPropostaDto(string? Html, IReadOnlyList<string> Av
 
 /// <summary>Corpo de Gerar/Renderizar documento: modelo (opcional) e, na pré-visualização, se quer o documento salvo.</summary>
 public sealed record DocumentoPropostaRequest(long? ModeloId, bool Salvo = false);
+/// <summary>PDF gerado: conteúdo e nome sugerido para download.</summary>
+public sealed record ArquivoPdf(byte[] Conteudo, string NomeArquivo);

@@ -195,7 +195,11 @@ watch(chave, carregar)
         </section>
 
         <section v-if="dados.documentoHtml" class="cartao">
-          <h2>Documento</h2>
+          <div class="doc-titulo">
+            <h2>Documento</h2>
+            <!-- Link direto (sem token): o servidor devolve o PDF como anexo. -->
+            <a class="baixar" :href="url('/pdf')" download><i class="mdi mdi-file-pdf-box" aria-hidden="true"></i> Baixar PDF</a>
+          </div>
           <!-- HTML do servidor só dentro de iframe com sandbox (sem scripts) -->
           <iframe class="doc" sandbox="" :srcdoc="dados.documentoHtml" title="Documento da proposta"></iframe>
         </section>
@@ -243,6 +247,10 @@ watch(chave, carregar)
 .estado { text-align: center; color: var(--p-suave); margin-top: 60px; }
 .cartao { background: var(--p-card); border: 1px solid var(--p-borda); border-radius: 12px; padding: 16px; }
 .estado.cartao { margin-top: 60px; }
+.doc-titulo { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.doc-titulo h2 { margin: 0; }
+.baixar { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid var(--p-borda); border-radius: 8px; color: inherit; text-decoration: none; font-size: 14px; }
+.baixar:hover { border-color: currentColor; }
 .topo { padding: 4px 2px; }
 .empresa { margin: 0; font-size: 13px; font-weight: 600; color: var(--p-acento); text-transform: uppercase; letter-spacing: .05em; }
 .numero { margin: 2px 0 0; font-size: 13px; color: var(--p-suave); }

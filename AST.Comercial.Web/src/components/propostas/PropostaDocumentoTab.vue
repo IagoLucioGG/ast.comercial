@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { odataRequest, montarQuery } from '@/services/api'
 import { useToast } from '@/composables/useToast'
-import { listar } from '@/composables/usePropostaApi'
+import { baixarPdf, listar } from '@/composables/usePropostaApi'
 
 /**
  * Documento da proposta: pré-visualização com o modelo (não grava), "Gerar e salvar" (o que o cliente vê no link)
@@ -75,6 +75,12 @@ async function gerar() {
   }
 }
 
+const baixando = ref(false)
+async function pdf() {
+  baixando.value = true
+  try { await baixarPdf(`/odata/Propostas(${props.propostaId})/Pdf`) } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível gerar o PDF.') } finally { baixando.value = false }
+}
+
 function dataHora(iso: string | null) {
   return iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''
 }
@@ -103,6 +109,9 @@ watch(() => props.versao, () => { carregarSalvo(); if (vista.value === 'previa')
       </div>
       <button v-if="podeGerar" type="button" class="btn primario" :disabled="gerando || carregando" @click="gerar">
         <i class="mdi mdi-content-save-outline"></i> {{ gerando ? 'Gerando...' : 'Gerar e salvar' }}
+      </button>
+      <button type="button" class="btn" :disabled="baixando" :title="salvo?.html ? 'PDF do documento salvo' : 'PDF com o modelo (o documento ainda não foi salvo)'" @click="pdf">
+        <i class="mdi mdi-file-pdf-box"></i> {{ baixando ? 'Gerando PDF...' : 'Baixar PDF' }}
       </button>
     </div>
 

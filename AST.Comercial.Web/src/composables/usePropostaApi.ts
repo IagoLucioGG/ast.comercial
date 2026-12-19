@@ -167,3 +167,35 @@ export function paraInputData(iso: string | null | undefined): string {
 export function deInputData(v: string): string | null {
   return v ? `${v}T12:00:00Z` : null
 }
+
+/** Nome do arquivo no Content-Disposition (filename*=UTF-8'' tem preferência). */
+function nomeDoArquivo(cabecalho: string | null, padrao: string): string {
+  if (!cabecalho) return padrao
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(cabecalho)
+  if (utf8?.[1]) { try { return decodeURIComponent(utf8[1]) } catch { /* usa o simples */ } }
+  const simples = /filename="?([^";]+)"?/i.exec(cabecalho)
+  return simples?.[1] ?? padrao
+}
+
+/**
+ * Baixa o PDF do documento (equipe: /odata/Propostas(id)/Pdf; cliente: /api/publico/propostas/{chave}/pdf)
+ * e abre o "salvar como" do navegador.
+ */
+export async function baixarPdf(url: string, nomePadrao = 'proposta.pdf'): Promise<void> {
+  const token = localStorage.getItem('token')
+  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  if (!res.ok) {
+    let mensagem = 'Não foi possível gerar o PDF.'
+    try { const corpo = await res.json(); mensagem = corpo?.erro ?? corpo?.mensagem ?? corpo?.error?.message ?? mensagem } catch { /* sem corpo */ }
+    throw new Error(mensagem)
+  }
+  const blob = await res.blob()
+  const objeto = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = objeto
+  link.download = nomeDoArquivo(res.headers.get('Content-Disposition'), nomePadrao)
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(objeto), 5000)
+}

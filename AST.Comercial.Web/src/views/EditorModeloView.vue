@@ -15,6 +15,7 @@ interface GrupoCatalogo { raiz: string; rotulo: string; repeticao: string | null
 interface Modelo {
   Id: number; Nome: string; CabecalhoHtml?: string | null; RodapeHtml?: string | null
   MargemSuperior?: number | null; MargemInferior?: number | null; MargemLateral?: number | null; QuebraEntreSecoes?: boolean
+  AlturaCabecalho?: number | null; AlturaRodape?: number | null; NumerarPaginas?: boolean
 }
 
 const route = useRoute()
@@ -152,6 +153,7 @@ async function salvarTudo(avisar = true) {
         CabecalhoHtml: m.CabecalhoHtml || null, RodapeHtml: m.RodapeHtml || null,
         MargemSuperior: numeroOuNulo(m.MargemSuperior), MargemInferior: numeroOuNulo(m.MargemInferior), MargemLateral: numeroOuNulo(m.MargemLateral),
         QuebraEntreSecoes: m.QuebraEntreSecoes !== false,
+        AlturaCabecalho: numeroOuNulo(m.AlturaCabecalho), AlturaRodape: numeroOuNulo(m.AlturaRodape), NumerarPaginas: m.NumerarPaginas !== false,
       } as Partial<Modelo>)
     }
     if (avisar) toast.success('Modelo salvo.')
@@ -228,6 +230,10 @@ onMounted(async () => { await carregar(); await carregarCatalogo() })
     <label>Inferior <input v-model.number="modelo.MargemInferior" type="number" min="0" max="60" placeholder="15" /></label>
     <label>Laterais <input v-model.number="modelo.MargemLateral" type="number" min="0" max="60" placeholder="15" /></label>
     <label class="em-check"><input v-model="modelo.QuebraEntreSecoes" type="checkbox" /> Cada seção começa em página nova</label>
+    <span title="O cabeçalho e o rodapé se repetem em toda página do PDF, dentro destas alturas">No PDF (mm):</span>
+    <label>Cabeçalho <input v-model.number="modelo.AlturaCabecalho" type="number" min="0" max="60" placeholder="20" aria-label="Altura do cabeçalho no PDF" /></label>
+    <label>Rodapé <input v-model.number="modelo.AlturaRodape" type="number" min="0" max="60" placeholder="15" aria-label="Altura do rodapé no PDF" /></label>
+    <label class="em-check"><input :checked="modelo.NumerarPaginas !== false" type="checkbox" @change="modelo.NumerarPaginas = ($event.target as HTMLInputElement).checked" /> Numerar páginas</label>
   </div>
   <div class="em-toolbar">
     <button @click="execCmd('bold')"><i class="mdi mdi-format-bold"></i></button>

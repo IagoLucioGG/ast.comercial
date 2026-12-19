@@ -8,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AST.Comercial.Application.Servicos;
 
-public partial class PropostaServico(AppDbContext db, IFilaAutomacaoPublicador publicador, IFluxoAprovacaoServico fluxos) : IPropostaServico
+public partial class PropostaServico(
+    AppDbContext db, IFilaAutomacaoPublicador publicador, IFluxoAprovacaoServico fluxos, Infrastructure.Pdf.IGeradorPdf pdf) : IPropostaServico
 {
     public IQueryable<Proposta> ObterTodos()
         => db.Propostas.AsNoTracking();

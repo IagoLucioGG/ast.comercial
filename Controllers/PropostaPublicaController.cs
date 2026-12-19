@@ -31,6 +31,20 @@ public class PropostaPublicaController(IPropostaServico servico) : ControllerBas
         return dto is null ? Erro(404, "Proposta não encontrada.") : Ok(dto);
     }
 
+    /// <summary>PDF do documento compartilhado (o mesmo que o cliente vê na página).</summary>
+    [HttpGet("{chave}/pdf")]
+    public async Task<ActionResult> Pdf(string chave, CancellationToken ct)
+    {
+        ProtegerCache();
+        try
+        {
+            var arquivo = await servico.PdfPublicoAsync(chave, ct);
+            return arquivo is null ? Erro(404, "Documento não encontrado.") : File(arquivo.Conteudo, "application/pdf", arquivo.NomeArquivo);
+        }
+        catch (AST.Comercial.Infrastructure.Pdf.PdfIndisponivelException) { return Erro(503, "O PDF não está disponível no momento. Tente mais tarde."); }
+        catch (TimeoutException) { return Erro(504, "O PDF demorou demais para ser gerado. Tente de novo."); }
+    }
+
     [HttpPost("{chave}/aceitar")]
     public async Task<ActionResult> Aceitar(string chave, [FromBody] AceitePropostaEntradaDto? corpo, CancellationToken ct)
     {

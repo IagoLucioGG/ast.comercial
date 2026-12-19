@@ -4,7 +4,8 @@ import BuscaAssincrona, { type OpcaoBusca } from './BuscaAssincrona.vue'
 import { odataRequest } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { buscarProdutos, type ItemProposta } from '@/composables/usePropostaApi'
-import { totalLinha, formatarMoeda, arredondar } from '@/composables/usePropostaTotais'
+import { totalLinha, formatarMoeda, arredondar, simboloMoeda } from '@/composables/usePropostaTotais'
+import CampoMoeda from '@/components/detalhe/CampoMoeda.vue'
 
 const props = defineProps<{
   propostaId: number
@@ -125,7 +126,18 @@ function numero(i: ItemProposta, campo: 'Quantidade' | 'PrecoUnitario' | 'Descon
           <tr v-if="!itens.length">
             <td colspan="6" class="vazio">Nenhum item. Adicione o primeiro produto.</td>
           </tr>
-          <tr v-for="i in itens" :key="i.Id">
+          <!-- Revisão antiga: valores como texto (não parecem editáveis). -->
+          <template v-if="somenteLeitura">
+            <tr v-for="i in itens" :key="i.Id" class="leitura">
+              <td class="c-prod">{{ i.ProdutoNome || '-' }}<small v-if="i.ProdutoCodigo" class="cod">{{ i.ProdutoCodigo }}</small></td>
+              <td class="c-num">{{ Number(i.Quantidade ?? 0).toLocaleString('pt-BR') }}</td>
+              <td class="c-num">{{ formatarMoeda(i.PrecoUnitario ?? 0, moeda) }}</td>
+              <td class="c-num">{{ Number(i.Desconto ?? 0).toLocaleString('pt-BR') }}%</td>
+              <td class="c-tot">{{ formatarMoeda(totalLinha(i), moeda) }}</td>
+              <td class="c-acao"></td>
+            </tr>
+          </template>
+          <tr v-for="i in (somenteLeitura ? [] : itens)" :key="i.Id">
             <td class="c-prod">
               <BuscaAssincrona
                 :texto="i.ProdutoNome ?? ''"
@@ -140,21 +152,27 @@ function numero(i: ItemProposta, campo: 'Quantidade' | 'PrecoUnitario' | 'Descon
               <small v-if="i.ProdutoCodigo" class="cod">{{ i.ProdutoCodigo }}</small>
             </td>
             <td class="c-num">
-              <input type="number" min="0" step="any" aria-label="Quantidade" :value="i.Quantidade ?? 0" :disabled="somenteLeitura"
+              <input type="number" min="0" step="any" aria-label="Quantidade" :value="i.Quantidade ?? 0"
                 @input="numero(i, 'Quantidade', $event)" @change="salvar(i)" />
             </td>
-            <td class="c-num">
-              <input type="number" min="0" step="0.01" aria-label="Preço unitário" :value="i.PrecoUnitario ?? 0" :disabled="somenteLeitura"
-                @input="numero(i, 'PrecoUnitario', $event)" @change="salvar(i)" />
+            <td class="c-preco">
+              <!-- Máscara de moeda (os dígitos entram pelos centavos); grava ao sair do campo. -->
+              <CampoMoeda
+                :model-value="i.PrecoUnitario ?? 0" :simbolo="simboloMoeda(moeda)" aria-label="Preço unitário"
+                @update:model-value="(v) => (i.PrecoUnitario = v === '' ? 0 : v)" @change="salvar(i)"
+              />
             </td>
             <td class="c-num">
-              <input type="number" min="0" max="100" step="0.01" aria-label="Desconto em porcentagem" :value="i.Desconto ?? 0" :disabled="somenteLeitura"
-                @input="numero(i, 'Desconto', $event)" @change="salvar(i)" />
+              <div class="sufixo">
+                <input type="number" min="0" max="100" step="0.01" aria-label="Desconto em porcentagem" :value="i.Desconto ?? 0"
+                  @input="numero(i, 'Desconto', $event)" @change="salvar(i)" />
+                <span aria-hidden="true">%</span>
+              </div>
             </td>
             <td class="c-tot">{{ formatarMoeda(totalLinha(i), moeda) }}</td>
             <td class="c-acao">
               <button v-if="!somenteLeitura" type="button" class="icone" aria-label="Remover item" :disabled="salvandoIds.has(i.Id)" @click="remover(i)">
-                <i class="mdi mdi-delete-outline"></i>
+                <i aria-hidden="true" class="mdi mdi-delete-outline"></i>
               </button>
             </td>
           </tr>
@@ -162,7 +180,7 @@ function numero(i: ItemProposta, campo: 'Quantidade' | 'PrecoUnitario' | 'Descon
       </table>
     </div>
     <button v-if="!somenteLeitura" type="button" class="btn" :disabled="adicionando" @click="adicionar">
-      <i class="mdi mdi-plus"></i> Adicionar item
+      <i aria-hidden="true" class="mdi mdi-plus"></i> Adicionar item
     </button>
   </div>
 </template>
@@ -180,6 +198,14 @@ th.c-tot { text-align: right; }
 .c-acao { width: 44px; text-align: center; }
 .c-num input { width: 100%; padding: 6px 8px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font-size: 13px; text-align: right; }
 .c-num input:focus { outline: none; border-color: var(--accent); }
+.c-preco { width: 160px; }
+.c-preco :deep(.cm) { border-radius: 6px; }
+.c-preco :deep(.cm-input) { padding: 6px 8px; font-size: 13px; }
+.c-preco :deep(.cm-simbolo) { padding: 0 8px; font-size: 12px; }
+.sufixo { display: flex; align-items: center; gap: 4px; }
+.sufixo span { color: var(--text-muted); font-size: 12px; }
+tr.leitura td { color: var(--text-secondary); font-size: 13px; }
+tr.leitura .c-num { text-align: right; font-variant-numeric: tabular-nums; }
 .cod { display: block; margin-top: 2px; font-size: 11px; color: var(--text-muted); }
 .vazio { text-align: center; color: var(--text-muted); font-size: 13px; padding: 24px; }
 .icone { background: none; border: 0; color: var(--text-secondary); cursor: pointer; font-size: 18px; padding: 4px; border-radius: 4px; }

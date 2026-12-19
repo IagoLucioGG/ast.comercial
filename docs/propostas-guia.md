@@ -21,8 +21,10 @@ escolhido, aparece o **destinatário** (contato do cliente). O **modelo de docum
 do negócio ou, sem ele, o padrão da empresa. Só aparecem os modelos que você pode usar.
 
 ### Itens, parcelas e condições
-- **Itens**: produto ou descrição, quantidade, preço e desconto em %. O total é calculado na hora e conferido pelo servidor.
-- **Parcelas**: vencimento, valor e descrição de cada parcela.
+Aba **Itens e pagamento**:
+- **Itens**: produto ou descrição, quantidade, preço (com máscara de moeda: os dígitos entram pelos centavos) e
+  desconto em %. O total é calculado na hora e conferido pelo servidor. Na revisão antiga os valores aparecem como texto.
+- **Parcelas**, logo abaixo dos totais: vencimento, valor e descrição de cada parcela.
 - **Resumo / Condições**: desconto geral, frete, forma de pagamento, nº de parcelas, prazo de entrega, validade,
   destinatário, observações e campos personalizados. Clique em **Salvar condições**.
 
@@ -37,7 +39,9 @@ Aba **Documento**:
 ### Enviar
 Botão **Enviar**:
 - **E-mail**: o e-mail do destinatário já vem preenchido. Assunto e mensagem também. Pode anexar o PDF. O e-mail leva um
-  botão com o link da proposta, e a resposta do cliente vai para o responsável.
+  botão com o link da proposta, e a resposta do cliente vai para o responsável. Para e Cópia são etiquetas: Enter,
+  vírgula ou espaço separam os endereços, os contatos do cliente aparecem como sugestão e e-mail inválido fica marcado
+  (e não deixa enviar). **Ver como o cliente recebe** mostra o e-mail antes de enviar.
 - **WhatsApp**: abre o WhatsApp com o celular do destinatário, a mensagem e o link prontos.
 - **Link**: gera um link e copia para colar onde quiser.
 
@@ -54,7 +58,9 @@ não respondeu.
 
 ### Acompanhar
 - Aba **Envios**: quando, como, para quem e por quem cada envio saiu, se falhou (e por quê), e quantas vezes o cliente
-  abriu cada um. Mostra também as aberturas recentes (navegador e sistema).
+  abriu cada um. Mostra também as aberturas recentes (navegador e sistema). Celular aparece como +55 (11) 98765-4321;
+  WhatsApp aparece como **Aberto no WhatsApp** e link como **Link copiado** (o sistema não sabe se o vendedor terminou o
+  envio). E-mail que falhou tem **Reenviar** (mesmos destinatários, assunto, mensagem e anexo).
 - **Resposta do cliente** (aparece depois da resposta): aceita ou recusada, quando, por quem. No aceite, mostra a
   assinatura desenhada, a origem e o início do código do documento aceito.
 - No cabeçalho, **Vence hoje**, **Vence amanhã** e **Vence em N dias** aparecem nos últimos 3 dias da validade (dias de
@@ -66,8 +72,9 @@ não respondeu.
 - **Revisar**: cria a próxima revisão com o mesmo número e todo o conteúdo. A anterior fica só para consulta, com um aviso
   e o link para a atual. Aprovação em andamento da anterior é cancelada, e o link antigo do cliente avisa que há uma
   revisão mais nova.
-- Aba **Revisões**: todas as revisões, com valor, aprovação e resposta. **Comparar revisões** mostra o que mudou
-  (condições, itens incluídos, removidos e alterados, parcelas).
+- Aba **Revisões**: todas as revisões, com valor, aprovação e resposta; a aberta aparece como **Você está aqui**. Ao abrir
+  a aba, a comparação com a revisão anterior já aparece (condições, itens incluídos, removidos e alterados, parcelas);
+  para comparar outras, escolha De e Para e clique em **Comparar**.
 - **Duplicar**: nova proposta (número novo), com todo o conteúdo, sem aprovação nem link. Também funciona em revisão antiga.
 
 ### Aprovação e pedido
@@ -78,8 +85,8 @@ não respondeu.
 ## Para quem administra
 
 ### Numeração
-Configurações → Propostas e vendas → **Numeração de propostas**: prefixo e próximo número de propostas e de documentos.
-Mudar o prefixo vale para as próximas; as que já existem mantêm o código.
+Configurações → Propostas e vendas → **Numeração de propostas**: prefixo e próximo número de propostas e de documentos,
+com um só **Salvar** (grava o que mudou). Mudar o prefixo vale para as próximas; as que já existem mantêm o código.
 
 ### Modelos de documento
 Configurações → Propostas e vendas → **Modelos de documento**: lista com onde cada modelo vale (padrão da empresa,
@@ -93,10 +100,15 @@ padrão em funis, equipes e funis) e as ações **Editar**, **Duplicar** (cópia
   (`$cliente.Nome`) ficam destacados em amarelo.
 - **Blocos** prontos: tabela de itens, itens por bloco (com subtotal), parcelas, valor por extenso, "mostrar só se houver
   desconto", data de hoje e quebra de página.
-- **Página**: margens em mm, alturas do cabeçalho e do rodapé no PDF e "Numerar páginas".
-- **Uso**: padrão da empresa, equipes que usam o modelo (nenhuma marcada = todos), funis em que pode ser usado e funis
-  em que é o padrão. Marcar como padrão tira a marca dos outros modelos.
-- **Pré-visualizar**: monta o modelo com uma proposta real e mostra os avisos.
+- A área de edição é uma folha com a largura do A4 e as margens do modelo. Os botões da barra têm dica.
+- **Configurações** (gaveta lateral):
+  - **Uso**: padrão da empresa, equipes que usam o modelo (nenhuma marcada = todos; sem equipes, há o atalho para
+    criar), funis em que pode ser usado e funis em que é o padrão. Marcar como padrão tira a marca dos outros modelos.
+  - **Página**: margens em mm, alturas do cabeçalho e do rodapé no PDF e "Numerar páginas".
+  - **Seções**: renomear e mudar a ordem (vale na hora).
+- **Alterações não salvas** aparece no topo enquanto houver mudança; sair da tela pede confirmação.
+- **Pré-visualizar**: salva, monta o modelo com uma proposta real e mostra os avisos. **Baixar PDF de teste** gera o PDF
+  com este modelo e a proposta escolhida, sem gravar nada.
 
 #### Como escrever campos no modelo
 | Forma | Exemplo | Observação |

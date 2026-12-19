@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import { odataRequest } from '@/services/api'
+import { useToast } from '@/composables/useToast'
 
 /** Envios da proposta (e-mail, WhatsApp, link) e aberturas do link pelo cliente. */
 const props = defineProps<{ propostaId: number; versao?: number }>()
@@ -38,6 +39,40 @@ function navegador(ua: string | null) {
   return sistema ? `${nome} · ${sistema}` : nome
 }
 
+/** "5511987654321" → "+55 (11) 98765-4321"; outros formatos ficam como vieram. */
+function telefone(t: string | null): string {
+  const d = (t ?? '').replace(/\D/g, '')
+  const m = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(d)
+  return m ? `+55 (${m[1]}) ${m[2]}-${m[3]}` : (t ?? '')
+}
+const para = (e: Envio) => (e.canal === 'WhatsApp' ? telefone(e.destinatarios) : e.destinatarios) || '—'
+
+/** O sistema só sabe que o e-mail saiu; WhatsApp e link dependem do vendedor terminar o envio. */
+function situacao(e: Envio): { rotulo: string; tom: 'perigo' | 'sucesso' | 'info' } {
+  if (e.situacao === 'Falhou') return { rotulo: 'Falhou', tom: 'perigo' }
+  if (e.canal === 'WhatsApp') return { rotulo: 'Aberto no WhatsApp', tom: 'info' }
+  if (e.canal === 'Link') return { rotulo: 'Link copiado', tom: 'info' }
+  return { rotulo: 'Enviado', tom: 'sucesso' }
+}
+
+const emit = defineEmits<{ reenviado: [] }>()
+const toast = useToast()
+const reenviando = ref<number | null>(null)
+async function reenviar(e: Envio) {
+  reenviando.value = e.id
+  try {
+    await odataRequest('POST', `Propostas(${props.propostaId})/Reenviar`, { envioId: e.id, origem: window.location.origin })
+    toast.success('E-mail reenviado.')
+    emit('reenviado')
+    await carregar()
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : 'Não foi possível reenviar.')
+    await carregar()
+  } finally {
+    reenviando.value = null
+  }
+}
+
 watch(() => [props.propostaId, props.versao], carregar, { immediate: true })
 </script>
 
@@ -57,12 +92,16 @@ watch(() => [props.propostaId, props.versao], carregar, { immediate: true })
         <tbody>
           <tr v-for="e in dados.envios" :key="e.id">
             <td>{{ quando(e.criadoEm) }}</td>
-            <td><i class="mdi" :class="CANAL[e.canal]?.icone"></i> {{ CANAL[e.canal]?.rotulo ?? e.canal }}<span v-if="e.comPdf" class="mudo"> · com PDF</span></td>
-            <td class="para">{{ e.destinatarios || '—' }}<span v-if="e.copia" class="mudo"> (cópia: {{ e.copia }})</span></td>
+            <td><i aria-hidden="true" class="mdi" :class="CANAL[e.canal]?.icone"></i> {{ CANAL[e.canal]?.rotulo ?? e.canal }}<span v-if="e.comPdf" class="mudo"> · com PDF</span></td>
+            <td class="para">{{ para(e) }}<span v-if="e.copia" class="mudo"> (cópia: {{ e.copia }})</span></td>
             <td>{{ e.usuarioNome || '—' }}</td>
             <td>
-              <UiBadge :tom="e.situacao === 'Falhou' ? 'perigo' : 'sucesso'">{{ e.situacao === 'Falhou' ? 'Falhou' : 'Enviado' }}</UiBadge>
+              <UiBadge :tom="situacao(e).tom">{{ situacao(e).rotulo }}</UiBadge>
               <div v-if="e.erro" class="erro pequeno">{{ e.erro }}</div>
+              <button
+                v-if="e.situacao === 'Falhou' && e.canal === 'Email'" type="button" class="reenviar" :disabled="reenviando !== null"
+                @click="reenviar(e)"
+              ><i class="mdi mdi-refresh" aria-hidden="true"></i> {{ reenviando === e.id ? 'Reenviando...' : 'Reenviar' }}</button>
             </td>
             <td>
               <template v-if="e.aberturas">{{ e.aberturas }} · última {{ quando(e.ultimaAberturaEm) }}</template>
@@ -92,6 +131,9 @@ watch(() => [props.propostaId, props.versao], carregar, { immediate: true })
 .tabela th { text-align: left; font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 .tabela td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .para { overflow-wrap: anywhere; }
+.reenviar { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text-primary); font-size: 12px; cursor: pointer; font-family: inherit; }
+.reenviar:hover:not(:disabled) { border-color: var(--accent); }
+.reenviar:disabled { opacity: .5; cursor: default; }
 .aberturas h3 { margin: 0 0 6px; font-size: 13px; }
 .aberturas ul { margin: 0; padding-left: 18px; color: var(--text-secondary); }
 </style>

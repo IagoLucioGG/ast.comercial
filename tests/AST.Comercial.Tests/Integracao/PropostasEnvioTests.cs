@@ -85,6 +85,29 @@ public class PropostasEnvioTests(ApiFixture api) : TesteApi(api)
     }
 
     [Fact]
+    public async Task Reenviar_tenta_de_novo_so_o_email_que_falhou_com_os_mesmos_dados()
+    {
+        using var admin = await ComoAsync(Cenario.EmailAdminA);
+        var id = await PropostaAsync(admin);
+        var ok = await LerJsonAsync(await EnviarAsync(admin, id, new { para = new[] { "chega@cliente.teste" }, assunto = "Proposta", origem = Origem }));
+        Assert.Equal(HttpStatusCode.BadGateway, (await EnviarAsync(admin, id, new { para = new[] { "recusa@cliente.teste" }, assunto = "Assunto original", mensagem = "Texto", origem = Origem })).StatusCode);
+        var falhou = Prop(await LerJsonAsync(await admin.GetAsync($"/odata/Propostas({id})/Envios")), "Envios").EnumerateArray()
+            .Single(e => Prop(e, "Situacao").GetString() == "Falhou");
+
+        var reenvio = await admin.PostAsJsonAsync($"/odata/Propostas({id})/Reenviar", new { envioId = Prop(falhou, "Id").GetInt64(), origem = Origem });
+        Assert.Equal(HttpStatusCode.BadGateway, reenvio.StatusCode); // o servidor de teste continua recusando esse endereço
+        var envios = Prop(await LerJsonAsync(await admin.GetAsync($"/odata/Propostas({id})/Envios")), "Envios").EnumerateArray().ToList();
+        Assert.Equal(3, envios.Count);
+        var novo = envios.First(); // mais recente primeiro
+        Assert.Equal(("recusa@cliente.teste", "Assunto original"), (Prop(novo, "Destinatarios").GetString(), Prop(novo, "Assunto").GetString()));
+
+        // E-mail que saiu, envio de outra proposta e envio inexistente não são reenviados.
+        await EsperarAsync(await admin.PostAsJsonAsync($"/odata/Propostas({id})/Reenviar", new { envioId = Prop(ok, "EnvioId").GetInt64(), origem = Origem }), HttpStatusCode.UnprocessableEntity);
+        var outra = await PropostaAsync(admin);
+        await EsperarAsync(await admin.PostAsJsonAsync($"/odata/Propostas({outra})/Reenviar", new { envioId = Prop(falhou, "Id").GetInt64(), origem = Origem }), HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task Whatsapp_monta_o_link_com_o_celular_e_a_mensagem()
     {
         using var admin = await ComoAsync(Cenario.EmailAdminA);

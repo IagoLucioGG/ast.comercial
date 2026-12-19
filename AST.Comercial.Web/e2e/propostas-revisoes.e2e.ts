@@ -50,7 +50,9 @@ test.describe('Propostas: revisões', () => {
     await expect(page.getByRole('button', { name: 'Revisar' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Compartilhar' })).toHaveCount(0)
     await page.getByRole('tab', { name: /Itens/ }).click()
-    await expect(page.getByLabel('Quantidade', { exact: true }).first()).toBeDisabled()
+    // Revisão antiga: itens como texto, sem campos de edição.
+    await expect(page.getByLabel('Quantidade', { exact: true })).toHaveCount(0)
+    await expect(page.locator('tr.leitura').first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'Adicionar item' })).toHaveCount(0)
     await page.getByRole('tab', { name: /Resumo/ }).click()
     await expect(page.getByLabel('Forma de pagamento')).toBeDisabled()
@@ -82,7 +84,8 @@ test.describe('Propostas: revisões', () => {
     await page.reload()
     await page.getByRole('tab', { name: /Revisões/ }).click()
     await expect(page.getByLabel('Revisão de origem')).toHaveValue(String(p.Id))
-    await page.getByRole('button', { name: 'Comparar', exact: true }).click()
+    await expect(page.getByRole('row').filter({ hasText: 'Você está aqui' })).toContainText(`-2`)
+    // A comparação com a revisão anterior já aparece ao abrir a aba.
     const r = page.getByRole('region', { name: /Diferenças/ })
     await expect(r.getByRole('table', { name: 'Condições alteradas' })).toContainText('Forma de pagamento')
     await expect(r.getByRole('table', { name: 'Condições alteradas' })).toContainText('Pix')

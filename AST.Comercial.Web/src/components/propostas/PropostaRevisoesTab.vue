@@ -37,6 +37,8 @@ async function carregar() {
     else if (aberta && i > 0) { de.value = aberta.id; para.value = revisoes.value[i - 1]!.id }
     else { de.value = null; para.value = null }
     resultado.value = null
+    // Já mostra o que mudou da revisão anterior para esta; o vendedor pode trocar as revisões e comparar de novo.
+    if (de.value && para.value) void comparar()
   } catch (e) {
     erro.value = e instanceof Error ? e.message : 'Não foi possível carregar as revisões.'
   } finally {
@@ -104,7 +106,7 @@ watch(() => [props.propostaId, props.versao], carregar, { immediate: true })
             <td><UiBadge :tom="aprovacao(r.statusAprovacao).tom">{{ aprovacao(r.statusAprovacao).rotulo }}</UiBadge></td>
             <td>{{ RESPOSTA[r.statusResposta] ?? r.statusResposta }}<template v-if="r.compartilhada"> · enviada</template></td>
             <td>
-              <span v-if="r.id === propostaId" class="mudo">Aberta</span>
+              <span v-if="r.id === propostaId" class="mudo">Você está aqui</span>
               <RouterLink v-else :to="`/propostas/${r.id}`">Abrir</RouterLink>
             </td>
           </tr>

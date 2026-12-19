@@ -46,8 +46,8 @@ const frete = ref<number>(0)
 const totais = usePropostaTotais(itens, desconto, frete)
 
 const abas = computed<AbaConfig[]>(() => [
-  { chave: 'itens', rotulo: 'Itens', icone: 'mdi-format-list-bulleted', contador: itens.value.length },
-  { chave: 'parcelas', rotulo: 'Parcelas', icone: 'mdi-calendar-month-outline', contador: parcelas.value.length },
+  // Itens e parcelas na mesma aba: o vendedor monta o preço e o pagamento juntos.
+  { chave: 'itens', rotulo: 'Itens e pagamento', icone: 'mdi-format-list-bulleted', contador: itens.value.length },
   { chave: 'condicoes', rotulo: 'Resumo / Condições', icone: 'mdi-clipboard-text-outline' },
   { chave: 'documento', rotulo: 'Documento', icone: 'mdi-file-document-outline' },
   { chave: 'envios', rotulo: 'Envios', icone: 'mdi-send-outline' },
@@ -446,7 +446,7 @@ watch(id, carregar)
 
 <template>
   <div class="detalhe">
-    <button type="button" class="voltar" @click="router.push('/propostas')"><i class="mdi mdi-arrow-left"></i> Propostas</button>
+    <button type="button" class="voltar" @click="router.push('/propostas')"><i aria-hidden="true" class="mdi mdi-arrow-left"></i> Propostas</button>
 
     <p v-if="carregando" class="estado">Carregando proposta...</p>
     <div v-else-if="erro" class="estado erro" role="alert">
@@ -456,7 +456,7 @@ watch(id, carregar)
 
     <template v-else-if="proposta">
       <div v-if="somenteLeitura" class="aviso-revisao" role="note">
-        <i class="mdi mdi-history"></i>
+        <i aria-hidden="true" class="mdi mdi-history"></i>
         <span>Esta é uma revisão antiga, guardada como histórico, e não pode ser alterada.<template v-if="codigoAtual"> A revisão que vale é a <strong>{{ codigoAtual }}</strong>.</template></span>
         <RouterLink v-if="proposta.UltimaRevisaoId" :to="`/propostas/${proposta.UltimaRevisaoId}`" class="btn">Abrir a revisão atual</RouterLink>
       </div>
@@ -508,7 +508,7 @@ watch(id, carregar)
           </UiMenu>
         </div>
         <div v-else class="acoes">
-          <button type="button" class="btn" :disabled="duplicando" title="Começa uma proposta nova a partir desta revisão" @click="duplicar"><i class="mdi mdi-content-copy"></i> Duplicar</button>
+          <button type="button" class="btn" :disabled="duplicando" title="Começa uma proposta nova a partir desta revisão" @click="duplicar"><i aria-hidden="true" class="mdi mdi-content-copy"></i> Duplicar</button>
         </div>
       </header>
 
@@ -546,8 +546,21 @@ watch(id, carregar)
       <UiTabs v-model="aba" :abas="abas" />
 
       <section class="painel">
-        <PropostaItensTab v-if="aba === 'itens'" v-model="itens" :proposta-id="id" :moeda="moeda" :somente-leitura="somenteLeitura" @mudou="agendarSincronia" />
-        <PropostaParcelasTab v-else-if="aba === 'parcelas'" v-model="parcelas" :proposta-id="id" :moeda="moeda" :somente-leitura="somenteLeitura" :total="totais.total.value" @mudou="versaoDoc++" />
+        <div v-if="aba === 'itens'" class="itens-pagamento">
+          <PropostaItensTab v-model="itens" :proposta-id="id" :moeda="moeda" :somente-leitura="somenteLeitura" @mudou="agendarSincronia" />
+          <div class="totais" aria-live="polite">
+            <div><span>Subtotal</span><b>{{ formatarMoeda(totais.subtotal.value, moeda) }}</b></div>
+            <div><span>Desconto</span><b>− {{ formatarMoeda(totais.desconto.value, moeda) }}</b></div>
+            <div><span>Frete</span><b>{{ formatarMoeda(totais.frete.value, moeda) }}</b></div>
+            <div class="total"><span>Total</span><b>{{ formatarMoeda(totais.total.value, moeda) }}</b></div>
+            <p v-if="servidorRecalcula === false" class="nota">Total calculado no navegador; o servidor ainda não oferece recálculo.</p>
+            <p v-if="divergencia" class="nota aviso">O servidor calculou um valor diferente: {{ formatarMoeda(proposta.Valor, moeda) }}.</p>
+          </div>
+          <section aria-label="Parcelas" class="bloco-parcelas">
+            <h2>Parcelas <small v-if="parcelas.length">({{ parcelas.length }})</small></h2>
+            <PropostaParcelasTab v-model="parcelas" :proposta-id="id" :moeda="moeda" :somente-leitura="somenteLeitura" :total="totais.total.value" @mudou="versaoDoc++" />
+          </section>
+        </div>
 
         <fieldset v-else-if="aba === 'condicoes'" class="condicoes" :disabled="somenteLeitura">
           <div class="grade">
@@ -584,7 +597,7 @@ watch(id, carregar)
           <div v-if="!somenteLeitura"><button type="button" class="btn primario" :disabled="salvandoCondicoes" @click="salvarCondicoes">{{ salvandoCondicoes ? 'Salvando...' : 'Salvar condições' }}</button></div>
         </fieldset>
 
-        <PropostaEnviosTab v-else-if="aba === 'envios'" :proposta-id="id" :versao="versaoEnvios" />
+        <PropostaEnviosTab v-else-if="aba === 'envios'" :proposta-id="id" :versao="versaoEnvios" @reenviado="carregarResumoEnvios" />
         <PropostaRevisoesTab v-else-if="aba === 'revisoes'" :proposta-id="id" :moeda="moeda" :versao="versaoRevisoes" />
 
         <PropostaDocumentoTab
@@ -593,19 +606,11 @@ watch(id, carregar)
         />
       </section>
 
-      <footer v-if="aba === 'itens'" class="totais" aria-live="polite">
-        <div><span>Subtotal</span><b>{{ formatarMoeda(totais.subtotal.value, moeda) }}</b></div>
-        <div><span>Desconto</span><b>− {{ formatarMoeda(totais.desconto.value, moeda) }}</b></div>
-        <div><span>Frete</span><b>{{ formatarMoeda(totais.frete.value, moeda) }}</b></div>
-        <div class="total"><span>Total</span><b>{{ formatarMoeda(totais.total.value, moeda) }}</b></div>
-        <p v-if="servidorRecalcula === false" class="nota">Total calculado no navegador; o servidor ainda não oferece recálculo.</p>
-        <p v-if="divergencia" class="nota aviso">O servidor calculou um valor diferente: {{ formatarMoeda(proposta.Valor, moeda) }}.</p>
-      </footer>
     </template>
 
     <EnviarPropostaModal
       v-if="proposta" v-model="modalEnviar" :proposta-id="id" :codigo="numeroExibido" :titulo="proposta.Titulo ?? ''"
-      :contato-id="proposta.PessoaContatoId ?? null" :responsavel="responsavelNome" @enviado="aoEnviar"
+      :contato-id="proposta.PessoaContatoId ?? null" :cliente-id="proposta.ClienteId ?? null" :responsavel="responsavelNome" @enviado="aoEnviar"
     />
     <DecisaoModal
       v-model="modalDecisao" :modo="modoDecisao" :obrigatorio="modoDecisao === 'rejeitar' && emFluxo" :enviando="executando"
@@ -656,13 +661,18 @@ h1 { margin: 2px 0 8px; font-size: 20px; font-weight: 600; overflow-wrap: anywhe
 .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
 .campo { display: flex; flex-direction: column; gap: 5px; }
 .campo > span { font-size: 12px; color: var(--text-secondary); }
-.campo input, .campo textarea { padding: 7px 10px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font-size: 13px; font-family: inherit; }
-.campo input:focus, .campo textarea:focus { outline: none; border-color: var(--accent); }
+.campo input, .campo textarea, .campo select { padding: 7px 10px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font-size: 13px; font-family: inherit; }
+.campo select { height: 34px; }
+.campo input:focus, .campo textarea:focus, .campo select:focus { outline: none; border-color: var(--accent); }
 .resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }
 .resumo div { padding: 10px 12px; background: var(--bg-elevated); border-radius: 8px; }
 .resumo dt { font-size: 11px; color: var(--text-muted); text-transform: uppercase; }
 .resumo dd { margin: 2px 0 0; font-size: 15px; font-variant-numeric: tabular-nums; }
 .resumo .total dd { color: var(--accent); font-weight: 700; }
+.itens-pagamento { display: flex; flex-direction: column; gap: 16px; }
+.bloco-parcelas { border-top: 1px solid var(--border); padding-top: 14px; }
+.bloco-parcelas h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+.bloco-parcelas h2 small { color: var(--text-muted); font-weight: 400; }
 .totais { display: flex; flex-wrap: wrap; gap: 18px; justify-content: flex-end; align-items: baseline; padding: 10px 16px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
 .totais span { color: var(--text-secondary); margin-right: 6px; }
 .totais b { font-variant-numeric: tabular-nums; }

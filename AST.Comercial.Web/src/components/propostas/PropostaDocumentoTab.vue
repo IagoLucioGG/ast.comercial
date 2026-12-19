@@ -110,10 +110,10 @@ watch(() => props.versao, () => { carregarSalvo(); if (vista.value === 'previa')
         <button type="button" class="btn" :class="{ ativo: vista === 'salvo' }" :disabled="!salvo?.html" @click="vista = 'salvo'">Documento salvo</button>
       </div>
       <button v-if="podeGerar" type="button" class="btn primario" :disabled="gerando || carregando" @click="gerar">
-        <i class="mdi mdi-content-save-outline"></i> {{ gerando ? 'Gerando...' : 'Gerar e salvar' }}
+        <i aria-hidden="true" class="mdi mdi-content-save-outline"></i> {{ gerando ? 'Gerando...' : 'Gerar e salvar' }}
       </button>
       <button type="button" class="btn" :disabled="baixando" :title="salvo?.html ? 'PDF do documento salvo' : 'PDF com o modelo (o documento ainda não foi salvo)'" @click="pdf">
-        <i class="mdi mdi-file-pdf-box"></i> {{ baixando ? 'Gerando PDF...' : 'Baixar PDF' }}
+        <i aria-hidden="true" class="mdi mdi-file-pdf-box"></i> {{ baixando ? 'Gerando PDF...' : 'Baixar PDF' }}
       </button>
     </div>
 

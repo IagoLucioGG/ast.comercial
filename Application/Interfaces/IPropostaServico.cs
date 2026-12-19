@@ -21,6 +21,10 @@ public interface IPropostaServico
     Task<ResultadoEnvioPropostaDto?> EnviarEmailAsync(long id, EnviarEmailPropostaRequest requisicao, CancellationToken ct = default);
     Task<ResultadoEnvioPropostaDto?> RegistrarEnvioAsync(long id, RegistrarEnvioPropostaRequest requisicao, CancellationToken ct = default);
     Task<EnviosPropostaDto?> ListarEnviosAsync(long id, CancellationToken ct = default);
+    /// <summary>PDF de teste da proposta com o modelo escolhido (não grava).</summary>
+    Task<ArquivoPdf?> PdfComModeloAsync(long id, long modeloId, CancellationToken ct = default);
+    /// <summary>Reenvia um e-mail que falhou (novo envio com os mesmos dados).</summary>
+    Task<ResultadoEnvioPropostaDto?> ReenviarAsync(long id, long envioId, string? origem, CancellationToken ct = default);
     Task<RespostaPublicaResultado> AceitarPublicaAsync(string chave, string? nome, string? email, string? ip, CancellationToken ct = default);
     Task<RespostaPublicaResultado> RecusarPublicaAsync(string chave, string? motivo, string? ip, CancellationToken ct = default);
     /// <summary>Aceite com assinatura desenhada (PNG) e o navegador de quem aceitou.</summary>

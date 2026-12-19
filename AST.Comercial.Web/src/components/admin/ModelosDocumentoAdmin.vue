@@ -125,9 +125,9 @@ onMounted(carregar)
 <template>
   <div class="adm-tela">
     <div class="adm-barra">
-      <button type="button" class="adm-btn primario" @click="abrirNovo"><i class="mdi mdi-plus"></i> Novo modelo</button>
+      <button type="button" class="adm-btn primario" @click="abrirNovo"><i aria-hidden="true" class="mdi mdi-plus"></i> Novo modelo</button>
       <button type="button" class="adm-btn" :disabled="importando" @click="importarPloomes">
-        <i class="mdi mdi-cloud-download-outline"></i> {{ importando ? 'Importando...' : 'Importar Ploomes' }}
+        <i aria-hidden="true" class="mdi mdi-cloud-download-outline"></i> {{ importando ? 'Importando...' : 'Importar Ploomes' }}
       </button>
       <span class="adm-total">{{ modelos.length === 1 ? '1 modelo' : `${modelos.length} modelos` }}</span>
     </div>
@@ -163,9 +163,9 @@ onMounted(carregar)
               </div>
             </td>
             <td class="adm-acoes">
-              <button type="button" class="adm-icone" :aria-label="`Editar ${m.Nome}`" title="Editar" @click="editar(m)"><i class="mdi mdi-pencil-outline"></i></button>
-              <button type="button" class="adm-icone" :disabled="ocupado" :aria-label="`Duplicar ${m.Nome}`" title="Duplicar" @click="duplicar(m)"><i class="mdi mdi-content-copy"></i></button>
-              <button type="button" class="adm-icone perigo" :disabled="ocupado" :aria-label="`Excluir ${m.Nome}`" title="Excluir" @click="pedirExclusao(m)"><i class="mdi mdi-delete-outline"></i></button>
+              <button type="button" class="adm-icone" :aria-label="`Editar ${m.Nome}`" title="Editar" @click="editar(m)"><i aria-hidden="true" class="mdi mdi-pencil-outline"></i></button>
+              <button type="button" class="adm-icone" :disabled="ocupado" :aria-label="`Duplicar ${m.Nome}`" title="Duplicar" @click="duplicar(m)"><i aria-hidden="true" class="mdi mdi-content-copy"></i></button>
+              <button type="button" class="adm-icone perigo" :disabled="ocupado" :aria-label="`Excluir ${m.Nome}`" title="Excluir" @click="pedirExclusao(m)"><i aria-hidden="true" class="mdi mdi-delete-outline"></i></button>
             </td>
           </tr>
         </tbody>

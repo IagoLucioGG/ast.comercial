@@ -99,6 +99,9 @@ public sealed record EnviarEmailPropostaRequest(List<string>? Para, List<string>
 /// <summary>Registrar envio por WhatsApp (celular) ou link copiado.</summary>
 public sealed record RegistrarEnvioPropostaRequest(string? Canal, string? Destinatario, string? Mensagem, string? Origem);
 
+/// <summary>Reenviar um e-mail que falhou. Origem = endereço da tela (para o link).</summary>
+public sealed record ReenviarPropostaRequest(long EnvioId, string? Origem);
+
 /// <summary>Resultado do envio: link com o código do envio e, no WhatsApp, o endereço wa.me pronto.</summary>
 public sealed record ResultadoEnvioPropostaDto(long EnvioId, string Link, string Situacao, string? Erro, string? WhatsApp);
 

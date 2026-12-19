@@ -29,7 +29,9 @@ async function preencherItem(page: Page, i: number, descricao: string, qtd: stri
   const descricaoInput = page.getByLabel('Produto ou descrição').nth(i)
   await descricaoInput.fill(descricao)
   await descricaoInput.press('Tab')
-  for (const [rotulo, valor] of [['Quantidade', qtd], ['Preço unitário', preco], ['Desconto em porcentagem', desconto]] as const) {
+  // O preço tem máscara de moeda: os dígitos entram pelos centavos (1500 → "150000" → 1.500,00).
+  const centavos = String(Math.round(Number(preco) * 100))
+  for (const [rotulo, valor] of [['Quantidade', qtd], ['Preço unitário', centavos], ['Desconto em porcentagem', desconto]] as const) {
     const campo = page.getByLabel(rotulo, { exact: true }).nth(i)
     await campo.fill(valor)
     await campo.press('Tab')

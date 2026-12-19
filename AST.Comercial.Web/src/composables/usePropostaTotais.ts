@@ -30,6 +30,12 @@ export function registrarSimbolos(moedas: { Codigo?: string | null; Simbolo?: st
   for (const m of moedas) if (m.Codigo && m.Simbolo) simbolos.set(m.Codigo.toUpperCase(), m.Simbolo)
 }
 
+/** Símbolo da moeda para prefixar campos ("R$"); sem cadastro, o código; sem moeda, vazio. */
+export function simboloMoeda(moeda?: string | null): string {
+  const codigo = (moeda ?? '').trim().toUpperCase()
+  return codigo ? (simbolos.get(codigo) ?? codigo) : ''
+}
+
 /**
  * Formata dinheiro na moeda da proposta (código ISO). Usa o símbolo cadastrado em Moedas;
  * sem cadastro, usa o formato internacional do código; sem moeda conhecida, só o número

@@ -72,9 +72,12 @@ test.describe('Propostas: código, tipo e duplicar', () => {
     const antes = (await ok<Numeracao[]>(await api.get('/api/numeracao-propostas'))).find((n) => n.tipo === 'Documento')!
     try {
       await page.goto('/admin/numeracao-propostas')
-      const form = page.getByRole('form', { name: /Numeração de Documentos/ })
-      await form.getByLabel('Prefixo').fill('CTR')
-      await expect(form.getByText(`A próxima será CTR-${antes.proximoNumero}-1`)).toBeVisible()
+      const form = page.getByRole('form', { name: 'Numeração de propostas' })
+      const documentos = form.getByRole('group', { name: /Numeração de Documentos/ })
+      await documentos.getByLabel('Prefixo').fill('CTR')
+      await expect(documentos.getByText(`A próxima será CTR-${antes.proximoNumero}-1`)).toBeVisible()
+      // Um só Salvar para os dois tipos.
+      await expect(form.getByRole('button', { name: 'Salvar' })).toHaveCount(1)
       await form.getByRole('button', { name: 'Salvar' }).click()
       await expect(toast(page, 'Numeração salva.')).toBeVisible()
 

@@ -160,6 +160,21 @@ public class PropostasController(IPropostaServico servico) : ODataController
         catch (AST.Comercial.Infrastructure.Email.EmailIndisponivelException e) { return StatusCode(StatusCodes.Status503ServiceUnavailable, new { erro = e.Message, status = 503 }); }
     }
 
+    /// <summary>Reenvia um e-mail que falhou (aba Envios → Reenviar).</summary>
+    [HttpPost("odata/Propostas({key})/Reenviar")]
+    public async Task<ActionResult> Reenviar(long key, [FromBody] ReenviarPropostaRequest corpo, CancellationToken ct)
+    {
+        try
+        {
+            var r = await servico.ReenviarAsync(key, corpo.EnvioId, corpo.Origem, ct);
+            if (r is null) return NotFound();
+            return r.Situacao == "Falhou"
+                ? StatusCode(StatusCodes.Status502BadGateway, new { erro = $"O servidor de e-mail recusou o envio: {r.Erro}", status = 502, envio = r })
+                : new JsonResult(r, OpcoesApi);
+        }
+        catch (AST.Comercial.Infrastructure.Email.EmailIndisponivelException e) { return StatusCode(StatusCodes.Status503ServiceUnavailable, new { erro = e.Message, status = 503 }); }
+    }
+
     /// <summary>Registra envio por WhatsApp ou link copiado e devolve o link com código próprio (e o wa.me).</summary>
     [HttpPost("odata/Propostas({key})/RegistrarEnvio")]
     public async Task<ActionResult> RegistrarEnvio(long key, [FromBody] RegistrarEnvioPropostaRequest corpo, CancellationToken ct)
@@ -178,11 +193,12 @@ public class PropostasController(IPropostaServico servico) : ODataController
 
     /// <summary>PDF do documento salvo (ou gerado com o modelo, se ainda não houver).</summary>
     [HttpGet("odata/Propostas({key})/Pdf")]
-    public async Task<ActionResult> Pdf(long key, CancellationToken ct)
+    /// <remarks>Com <c>?modeloId=</c>, PDF de teste com esse modelo (sem gravar), para o editor de modelos.</remarks>
+    public async Task<ActionResult> Pdf(long key, [FromQuery] long? modeloId, CancellationToken ct)
     {
         try
         {
-            var arquivo = await servico.PdfAsync(key, ct);
+            var arquivo = modeloId is { } m ? await servico.PdfComModeloAsync(key, m, ct) : await servico.PdfAsync(key, ct);
             return arquivo is null ? NotFound() : File(arquivo.Conteudo, "application/pdf", arquivo.NomeArquivo);
         }
         catch (AST.Comercial.Infrastructure.Pdf.PdfIndisponivelException e) { return StatusCode(StatusCodes.Status503ServiceUnavailable, new { erro = e.Message, status = 503 }); }

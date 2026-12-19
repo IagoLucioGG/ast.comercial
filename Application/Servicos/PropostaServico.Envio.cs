@@ -105,6 +105,17 @@ public partial class PropostaServico
         return new ResultadoEnvioPropostaDto(envio.Id, link, envio.Situacao.ToString(), null, whatsapp);
     }
 
+    /// <summary>Tenta de novo um e-mail que falhou, com os mesmos destinatários, assunto, mensagem e anexo (novo envio).</summary>
+    public async Task<ResultadoEnvioPropostaDto?> ReenviarAsync(long id, long envioId, string? origem, CancellationToken ct = default)
+    {
+        var e = await db.EnviosProposta.AsNoTracking().FirstOrDefaultAsync(x => x.Id == envioId && x.PropostaId == id, ct);
+        if (e is null) return null;
+        if (e.Canal != CanalEnvioProposta.Email) throw new RegraNegocioException("Só e-mail pode ser reenviado por aqui; para WhatsApp, use Enviar.");
+        if (e.Situacao != SituacaoEnvioProposta.Falhou) throw new RegraNegocioException("Este e-mail já foi enviado.");
+        return await EnviarEmailAsync(id, new EnviarEmailPropostaRequest([e.Destinatarios ?? ""], e.Copia is null ? null : [e.Copia],
+            e.Assunto, e.Mensagem, e.ComPdf, origem), ct);
+    }
+
     public async Task<EnviosPropostaDto?> ListarEnviosAsync(long id, CancellationToken ct = default)
     {
         var p = await db.Propostas.AsNoTracking().Where(x => x.Id == id).Select(x => new { x.Id, x.AberturasExternas, x.UltimaAberturaExterna }).FirstOrDefaultAsync(ct);

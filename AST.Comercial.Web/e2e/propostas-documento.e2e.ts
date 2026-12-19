@@ -30,8 +30,10 @@ test.describe('Propostas: documento', () => {
     await page.getByRole('button', { name: /Cabeçalho/ }).click()
     await page.getByRole('button', { name: 'Campos', exact: true }).click()
     await page.getByRole('button', { name: 'Código (PRO-252-1)' }).click()
-    await page.getByRole('button', { name: /Página/ }).click()
-    await page.getByLabel('Superior').fill('25')
+    await page.getByRole('button', { name: /Configurações/ }).click()
+    await page.getByRole('group', { name: 'Configuração da página' }).getByLabel('Superior').fill('25')
+    await page.getByRole('button', { name: 'Concluir' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Alterações não salvas' })).toBeVisible()
     await page.getByRole('button', { name: 'Salvar' }).click()
     await expect(toast(page, 'Modelo salvo.')).toBeVisible()
 
@@ -72,10 +74,11 @@ test.describe('Propostas: documento', () => {
     const funil = funis.value[0]!
     try {
       await page.goto(`/admin/modelo-documento/${id}`)
-      await page.getByRole('button', { name: /Uso/ }).click()
+      await page.getByRole('button', { name: /Configurações/ }).click()
       const uso = page.getByRole('group', { name: 'Uso do modelo' })
       await uso.getByLabel('Modelo padrão da empresa').check()
       await uso.getByLabel(`Padrão no funil ${funil.Nome}`).check()
+      await page.getByRole('button', { name: 'Concluir' }).click()
       await page.getByRole('button', { name: 'Salvar' }).click()
       await expect(toast(page, 'Modelo salvo.')).toBeVisible()
       const m = await ok<{ Padrao: boolean; FunisPadrao: number[] }>(await api.get(`/odata/ModelosDocumento(${id})`))

@@ -31,6 +31,18 @@ public partial class PropostaServico
         return new ArquivoPdf(await pdf.GerarAsync(pagina, ct), NomeArquivo(p));
     }
 
+    /// <summary>PDF de teste: a proposta montada com o modelo escolhido, sem gravar (pré-visualização do editor).</summary>
+    public async Task<ArquivoPdf?> PdfComModeloAsync(long id, long modeloId, CancellationToken ct = default)
+    {
+        var p = await db.Propostas.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (p is null) return null;
+        var modelo = await GeradorDocumento.ModeloParaAsync(db, p, modeloId, ct)
+            ?? throw new RegraNegocioException("O modelo de documento escolhido não existe.");
+        var d = await GeradorDocumento.MontarAsync(db, modelo, id, ct)
+            ?? throw new RegraNegocioException("O modelo de documento escolhido não existe.");
+        return new ArquivoPdf(await pdf.GerarAsync(new PaginaPdf(d.Pagina, d.Cabecalho, d.Rodape, d.Layout), ct), NomeArquivo(p));
+    }
+
     /// <summary>PDF do documento pelo link público (só o documento salvo/compartilhado); null se não houver.</summary>
     public async Task<ArquivoPdf?> PdfPublicoAsync(string chave, CancellationToken ct = default)
     {

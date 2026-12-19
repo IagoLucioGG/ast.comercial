@@ -59,6 +59,24 @@ public partial class PropostasPdfTests(ApiFixture api) : TesteApi(api)
     }
 
     [Fact]
+    public async Task Pdf_de_teste_usa_o_modelo_escolhido_sem_gravar()
+    {
+        if (!TemNavegador) return;
+        using var admin = await ComoAsync(Cenario.EmailAdminA);
+        var (id, _) = await PropostaComModeloAsync(admin);
+        var outro = IdDe(await CriarAsync(admin, "/odata/ModelosDocumento", new { Nome = Unico("Modelo de uma página"), EntidadeAlvo = "Proposta" }));
+        await CriarAsync(admin, "/odata/SecoesModelo", new { ModeloDocumentoId = outro, Nome = "Única", Ordem = 1, ConteudoHtml = "<h1>$proposta.Titulo</h1>" });
+
+        var resp = await admin.GetAsync($"/odata/Propostas({id})/Pdf?modeloId={outro}");
+        await EsperarAsync(resp, HttpStatusCode.OK);
+        Assert.Equal(1, Paginas(await resp.Content.ReadAsByteArrayAsync())); // o modelo da proposta tem 2 seções
+        var p = await LerJsonAsync(await admin.GetAsync($"/odata/Propostas({id})?$select=DocumentoGeradoEm,ModeloDocumentoId"));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, Prop(p, "DocumentoGeradoEm").ValueKind);
+        Assert.NotEqual(outro, Prop(p, "ModeloDocumentoId").GetInt64());
+        await EsperarAsync(await admin.GetAsync($"/odata/Propostas({id})/Pdf?modeloId=999999"), HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
     public async Task Cliente_baixa_o_pdf_pelo_link_e_chave_errada_da_404()
     {
         if (!TemNavegador) return;

@@ -68,7 +68,8 @@ public static partial class CatalogoAutomacao
             "Executa uma vez por dia no horário informado (UTC), sem registro associado; só aceita as ações CriarTarefa, CriarRegistroInteracao e ExecutarWebhook."),
         new(TipoGatilho.CampoAlterado, "Campo alterado", false, [], "Ainda não há emissor do evento."),
         new(TipoGatilho.Vencido, "Vencido", false, [], "Ainda não há emissor do evento."),
-        new(TipoGatilho.PropostaExpirada, "Proposta expirada", false, [], "Ainda não há emissor do evento."),
+        new(TipoGatilho.PropostaExpirada, "Proposta expirada", true, [EntidadeAlvo.Proposta], "Disparado quando a validade termina sem resposta do cliente (revisão atual)."),
+        new(TipoGatilho.PropostaVencendo, "Proposta vencendo", true, [EntidadeAlvo.Proposta], "Disparado 3 dias antes da validade, se o cliente ainda não respondeu."),
         new(TipoGatilho.EtiquetaAdicionada, "Etiqueta adicionada", false, [], "Ainda não há emissor do evento.")
     ];
 

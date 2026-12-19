@@ -1,4 +1,4 @@
-﻿using AST.Comercial.Domain.Entidades;
+using AST.Comercial.Domain.Entidades;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -63,6 +63,9 @@ public class PropostaConfiguracao : IEntityTypeConfiguration<Proposta>
 
         builder.HasIndex(p => p.PessoaContatoId);
         // Código único por empresa e tipo (as revisões repetem o número com revisão diferente); modelos não têm número.
+        builder.Property(p => p.AssinaturaAceite).HasColumnType("text");
+        builder.Property(p => p.AceiteDocumentoHash).HasMaxLength(64);
+        builder.Property(p => p.AceiteNavegador).HasMaxLength(300);
         builder.HasIndex(p => new { p.EmpresaId, p.Tipo, p.Numero, p.Revisao })
             .IsUnique()
             .HasFilter("\"IsTemplate\" = false AND \"Numero\" IS NOT NULL");

@@ -51,14 +51,14 @@ public class PropostaPublicaController(IPropostaServico servico) : ControllerBas
     {
         ProtegerCache();
         if (corpo is null) return Erro(400, "Corpo da requisição inválido.");
-        return Responder(await servico.AceitarPublicaAsync(chave, corpo.Nome, corpo.Email, ObterIp(), ct));
+        return Responder(await servico.AceitarPublicaAsync(chave, corpo.Nome, corpo.Email, corpo.Assinatura, ObterIp(), Request.Headers.UserAgent.ToString(), ct));
     }
 
     [HttpPost("{chave}/recusar")]
     public async Task<ActionResult> Recusar(string chave, [FromBody] RecusaPropostaEntradaDto? corpo, CancellationToken ct)
     {
         ProtegerCache();
-        return Responder(await servico.RecusarPublicaAsync(chave, corpo?.Motivo, ObterIp(), ct));
+        return Responder(await servico.RecusarPublicaAsync(chave, corpo?.Motivo, ObterIp(), Request.Headers.UserAgent.ToString(), ct));
     }
 
     private ActionResult Responder(RespostaPublicaResultado r) => r.Resultado switch

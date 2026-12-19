@@ -3948,6 +3948,14 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<bool>("AceitaExternamente")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("AceiteDocumentoHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("AceiteNavegador")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.Property<int?>("AlturaFooter")
                         .HasColumnType("integer");
 
@@ -3957,6 +3965,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<long?>("AprovadorId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("AssinaturaAceite")
+                        .HasColumnType("text");
+
                     b.Property<bool>("Ativo")
                         .HasColumnType("boolean");
 
@@ -3965,6 +3976,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.Property<long?>("AtualizadorId")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("AvisoVencimentoEm")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Chave")
                         .HasMaxLength(200)
@@ -4026,6 +4040,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.Property<long>("EmpresaId")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ExpiracaoNotificadaEm")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("FormaPagamento")
                         .HasMaxLength(200)

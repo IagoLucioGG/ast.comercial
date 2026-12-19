@@ -41,17 +41,42 @@ public partial class PropostaServico
             pagina = PaginaSalva(p);
         else if (MontarDocumento(p) is { } antigo)
             // Documento anterior ao gerador (importado): só o corpo, com o layout padrão.
-            pagina = new PaginaPdf(ComposicaoDocumento.Montar(null, antigo, null, GeradorDocumento.LayoutDe(p), CodigoProposta.De(p)), null, null, GeradorDocumento.LayoutDe(p));
+            pagina = new PaginaPdf(ComComprovante(ComposicaoDocumento.Montar(null, antigo, null, GeradorDocumento.LayoutDe(p), CodigoProposta.De(p)), p), null, null, GeradorDocumento.LayoutDe(p));
         else
             return null;
         return new ArquivoPdf(await pdf.GerarAsync(pagina, ct), NomeArquivo(p));
     }
 
     private static PaginaPdf PaginaSalva(Proposta p)
-        => new(SanitizarHtml(p.CodigoFontePreview!),
+        => new(ComComprovante(SanitizarHtml(p.CodigoFontePreview!), p),
             string.IsNullOrWhiteSpace(p.CodigoFonteHeader) ? null : SanitizarHtml(p.CodigoFonteHeader),
             string.IsNullOrWhiteSpace(p.CodigoFonteFooter) ? null : SanitizarHtml(p.CodigoFonteFooter),
             GeradorDocumento.LayoutDe(p));
+
+    /// <summary>
+    /// Proposta aceita: página final com o comprovante (quem, quando, de onde, o hash do documento aceito e a assinatura).
+    /// </summary>
+    public static string ComComprovante(string html, Proposta p)
+    {
+        if (p.StatusResposta != StatusRespostaProposta.Aceita) return html;
+        string E(string? s) => System.Net.WebUtility.HtmlEncode(s ?? "—");
+        var quando = p.RespondidaEm is { } em ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(em, DateTimeKind.Utc), FusoBrasil).ToString("dd/MM/yyyy HH:mm:ss") + " (horário de Brasília)" : null;
+        var assinatura = p.AssinaturaAceite is { } a && AssinaturaValida(a)
+            ? $"<p style=\"margin:16px 0 4px\">Assinatura:</p><img src=\"{a}\" alt=\"Assinatura de {E(p.RespondidaPorNome)}\" style=\"max-width:320px;max-height:140px;border-bottom:1px solid #9ca3af\">"
+            : "";
+        var linha = (string rotulo, string valor) => $"<tr><td style=\"padding:6px 12px 6px 0;color:#6b7280;white-space:nowrap\">{rotulo}</td><td style=\"padding:6px 0\">{valor}</td></tr>";
+        var secao = $"<section class=\"{ComposicaoDocumento.ClasseSecao} doc-aceite\" data-secao=\"Comprovante de aceite\" style=\"break-before:page;page-break-before:always\">"
+            + $"<h2 style=\"margin:0 0 12px\">Comprovante de aceite</h2>"
+            + $"<p>A proposta {E(CodigoProposta.De(p))} foi aceita eletronicamente pelo link enviado ao cliente.</p>"
+            + "<table style=\"border-collapse:collapse;font-size:13px\">"
+            + linha("Aceita por", E(p.RespondidaPorNome)) + linha("E-mail", E(p.RespondidaPorEmail)) + linha("Data e hora", E(quando))
+            + linha("Origem (IP)", E(p.RespondidaIp)) + linha("Navegador", E(p.AceiteNavegador))
+            + linha("Documento aceito (SHA-256)", $"<code style=\"font-size:11px;word-break:break-all\">{E(p.AceiteDocumentoHash)}</code>")
+            + "</table>" + assinatura + "</section>";
+        var i = html.LastIndexOf("</main>", StringComparison.OrdinalIgnoreCase);
+        if (i < 0) i = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+        return i < 0 ? html + secao : html.Insert(i, secao);
+    }
 
     /// <summary>"PRO-252-1 - Implantação ERP.pdf", sem caracteres que o sistema de arquivos recusa.</summary>
     public static string NomeArquivo(Proposta p)

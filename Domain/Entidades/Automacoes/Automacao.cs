@@ -67,5 +67,7 @@ public enum TipoGatilho
     EtiquetaAdicionada = 12,
     Periodicamente = 13,
     /// <summary>O cliente abriu o link da proposta pela primeira vez.</summary>
-    PropostaVisualizada = 14
+    PropostaVisualizada = 14,
+    /// <summary>A validade da proposta (sem resposta) termina em até 3 dias.</summary>
+    PropostaVencendo = 15
 }

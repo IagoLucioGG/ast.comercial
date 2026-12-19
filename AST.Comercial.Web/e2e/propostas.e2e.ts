@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ADMIN, ESTADO_ADMIN, apiComo, lerDados, ok, unico } from './apoio'
+import { ADMIN, ESTADO_ADMIN, apiComo, assinar, lerDados, ok, unico } from './apoio'
 
 interface PropostaApi { Id: number; Valor: number | null; StatusAprovacao: string | null; StatusResposta: string; RespondidaPorNome: string | null; MotivoRecusa: string | null }
 
@@ -108,6 +108,10 @@ test.describe('Propostas', () => {
     expect((await proposta(id)).StatusResposta).toBe('Aguardando')
     await publica.getByLabel('Seu nome *').fill('Fulano Comprador')
     await publica.getByLabel('Seu e-mail (opcional)').fill('fulano@cliente.teste')
+    // Sem assinatura o aceite não sai; com ela, sai.
+    await publica.getByRole('button', { name: 'Confirmar aceite' }).click()
+    await expect(publica.getByRole('alert')).toHaveText('Desenhe sua assinatura para aceitar.')
+    await assinar(publica)
     await publica.getByRole('button', { name: 'Confirmar aceite' }).click()
     await expect(publica.getByRole('status').filter({ hasText: 'Proposta aceita. Obrigado!' })).toBeVisible()
     await expect(publica.getByRole('button', { name: 'Aceitar proposta' })).toHaveCount(0)
@@ -119,6 +123,7 @@ test.describe('Propostas', () => {
 
     await page.reload()
     await expect(page.getByRole('region', { name: 'Resposta do cliente' })).toContainText('Aceita pelo cliente')
+    await expect(page.getByRole('img', { name: 'Assinatura de Fulano Comprador' })).toBeVisible()
   })
 
   test('cliente recusa pelo link com motivo', async ({ page, browser }) => {

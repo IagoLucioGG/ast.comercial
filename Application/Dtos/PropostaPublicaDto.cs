@@ -26,6 +26,10 @@ public class PropostaPublicaDto
     public string? SubstituidaPor { get; set; }
     /// <summary>O prazo (validade) terminou sem resposta: o cliente vê, mas não responde.</summary>
     public bool Vencida { get; set; }
+    /// <summary>Depois do aceite: quem aceitou, quando e a assinatura.</summary>
+    public string? AceitaPor { get; set; }
+    public DateTime? AceitaEm { get; set; }
+    public string? Assinatura { get; set; }
 }
 
 public class ItemPropostaPublicoDto
@@ -48,6 +52,8 @@ public class AceitePropostaEntradaDto
 {
     public string? Nome { get; set; }
     public string? Email { get; set; }
+    /// <summary>Assinatura desenhada: data:image/png;base64,...</summary>
+    public string? Assinatura { get; set; }
 }
 
 public class RecusaPropostaEntradaDto

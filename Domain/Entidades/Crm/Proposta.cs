@@ -54,6 +54,18 @@ public class Proposta : EntidadeBase
     public DateTime? DocumentoGeradoEm { get; set; }
     /// <summary>Quantas vezes o cliente abriu o link (aberturas repetidas em 30 min contam uma vez).</summary>
     public int AberturasExternas { get; set; }
+
+    /// <summary>Assinatura desenhada no aceite (imagem PNG em data URL).</summary>
+    public string? AssinaturaAceite { get; set; }
+    /// <summary>SHA-256 do documento que o cliente viu ao aceitar (prova do conteúdo aceito).</summary>
+    public string? AceiteDocumentoHash { get; set; }
+    /// <summary>Navegador de quem aceitou ou recusou.</summary>
+    public string? AceiteNavegador { get; set; }
+
+    /// <summary>Quando o aviso "vence em breve" foi disparado (nulo = ainda não; volta a nulo se a validade mudar).</summary>
+    public DateTime? AvisoVencimentoEm { get; set; }
+    /// <summary>Quando o evento "Proposta expirada" foi disparado.</summary>
+    public DateTime? ExpiracaoNotificadaEm { get; set; }
     public bool TemCapa { get; set; }
     public bool TemPaginacao { get; set; }
     public int? MargemSuperior { get; set; }

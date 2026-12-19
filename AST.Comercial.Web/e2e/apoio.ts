@@ -79,3 +79,16 @@ export async function entrar(page: Page, usuario: { email: string; senha: string
 }
 
 export const unico = (prefixo: string) => `${prefixo} ${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`
+
+/** Desenha uma assinatura na área de assinatura do aceite (mouse com alguns traços). */
+export async function assinar(page: Page) {
+  const area = page.getByRole('img', { name: 'Área de assinatura' })
+  await area.scrollIntoViewIfNeeded()
+  const caixa = (await area.boundingBox())!
+  await page.mouse.move(caixa.x + 20, caixa.y + caixa.height * 0.6)
+  await page.mouse.down()
+  await page.mouse.move(caixa.x + caixa.width * 0.35, caixa.y + caixa.height * 0.3, { steps: 8 })
+  await page.mouse.move(caixa.x + caixa.width * 0.6, caixa.y + caixa.height * 0.7, { steps: 8 })
+  await page.mouse.up()
+  await expect(page.getByText('Assinatura desenhada.')).toBeVisible()
+}

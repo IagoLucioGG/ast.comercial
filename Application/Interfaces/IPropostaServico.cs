@@ -23,6 +23,9 @@ public interface IPropostaServico
     Task<EnviosPropostaDto?> ListarEnviosAsync(long id, CancellationToken ct = default);
     Task<RespostaPublicaResultado> AceitarPublicaAsync(string chave, string? nome, string? email, string? ip, CancellationToken ct = default);
     Task<RespostaPublicaResultado> RecusarPublicaAsync(string chave, string? motivo, string? ip, CancellationToken ct = default);
+    /// <summary>Aceite com assinatura desenhada (PNG) e o navegador de quem aceitou.</summary>
+    Task<RespostaPublicaResultado> AceitarPublicaAsync(string chave, string? nome, string? email, string? assinatura, string? ip, string? navegador, CancellationToken ct = default);
+    Task<RespostaPublicaResultado> RecusarPublicaAsync(string chave, string? motivo, string? ip, string? navegador, CancellationToken ct = default);
 
     /// <summary>Cópia com número novo (itens, seções, parcelas, documento e campos), sem aprovação nem resposta.</summary>
     Task<Proposta> DuplicarAsync(long id, long? negocioId, CancellationToken ct = default);

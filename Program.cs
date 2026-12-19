@@ -111,6 +111,7 @@ builder.Services.AddScoped<IFilaAutomacaoPublicador, AST.Comercial.Infrastructur
 builder.Services.AddScoped<IMotorAutomacao, AST.Comercial.Infrastructure.Automacoes.MotorAutomacao>();
 builder.Services.AddHostedService<AST.Comercial.Infrastructure.Automacoes.ProcessadorAutomacaoService>();
 builder.Services.AddHostedService<AST.Comercial.Infrastructure.Automacoes.AgendadorAutomacaoService>();
+builder.Services.AddHostedService<AST.Comercial.Infrastructure.Automacoes.VencimentoPropostasService>();
 builder.Services.AddHostedService<AST.Comercial.Infrastructure.Integracoes.PollingIntegracaoService>();
 
 // OData EDM Model

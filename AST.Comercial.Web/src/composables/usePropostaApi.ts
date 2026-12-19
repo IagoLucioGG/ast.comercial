@@ -43,6 +43,10 @@ export interface Proposta {
   RespondidaPorNome?: string | null
   RespondidaPorEmail?: string | null
   MotivoRecusa?: string | null
+  RespondidaIp?: string | null
+  /** Aceite pelo link: assinatura (PNG) e SHA-256 do documento aceito. */
+  AssinaturaAceite?: string | null
+  AceiteDocumentoHash?: string | null
 }
 
 export interface ItemProposta {

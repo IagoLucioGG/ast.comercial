@@ -362,6 +362,18 @@ async function duplicar() {
   }
 }
 
+// ---------- vencimento ----------
+/** "Vence em 2 dias" (até 3 dias) ou "Venceu em 10/03" enquanto o cliente não respondeu. */
+const vencimento = computed(() => {
+  const v = proposta.value?.DataExpiracao
+  if (!v || respostaNome.value !== 'Aguardando' || somenteLeitura.value) return null
+  const fim = new Date(v).getTime()
+  const dias = Math.ceil((fim - Date.now()) / 86_400_000)
+  if (fim <= Date.now()) return { texto: `Venceu em ${new Date(v).toLocaleDateString('pt-BR')}`, tom: 'perigo' }
+  if (dias <= 3) return { texto: dias <= 1 ? 'Vence em menos de 1 dia' : `Vence em ${dias} dias`, tom: 'aviso' }
+  return null
+})
+
 // ---------- enviar ----------
 const modalEnviar = ref(false)
 const versaoEnvios = ref(0)
@@ -440,6 +452,7 @@ watch(id, carregar)
             <span v-if="clienteNome"><i class="mdi mdi-domain"></i> {{ clienteNome }}</span>
             <UiBadge :tom="status.tom">{{ status.rotulo }}</UiBadge>
             <UiBadge v-if="proposta.Compartilhada" tom="info">Compartilhada</UiBadge>
+            <span v-if="vencimento" class="vence" :class="vencimento.tom" role="note">{{ vencimento.texto }}</span>
           </div>
         </div>
         <div class="valor">
@@ -481,6 +494,9 @@ watch(id, carregar)
             <span><small>Respondida em</small> {{ dataHoraBR(proposta.RespondidaEm) }}</span>
             <span v-if="proposta.RespondidaPorNome"><small>Por</small> {{ proposta.RespondidaPorNome }}</span>
             <span v-if="proposta.RespondidaPorEmail"><small>E-mail</small> {{ proposta.RespondidaPorEmail }}</span>
+            <span v-if="proposta.RespondidaIp"><small>Origem</small> {{ proposta.RespondidaIp }}</span>
+            <span v-if="proposta.AceiteDocumentoHash" class="hash" :title="`Documento aceito (SHA-256): ${proposta.AceiteDocumentoHash}`"><small>Documento</small> {{ proposta.AceiteDocumentoHash.slice(0, 12) }}…</span>
+            <img v-if="proposta.AssinaturaAceite" class="assinatura" :src="proposta.AssinaturaAceite" :alt="`Assinatura de ${proposta.RespondidaPorNome ?? 'cliente'}`" />
             <span v-if="respostaNome === 'Recusada'" class="motivo"><small>Motivo</small> {{ proposta.MotivoRecusa || 'Não informado' }}</span>
           </template>
           <span v-else class="mudo">O cliente ainda não respondeu{{ proposta.Compartilhada ? '.' : ' (a proposta ainda não foi compartilhada).' }}</span>
@@ -585,6 +601,11 @@ h1 { margin: 2px 0 8px; font-size: 20px; font-weight: 600; overflow-wrap: anywhe
 .resposta-corpo small { color: var(--text-muted); margin-right: 4px; text-transform: uppercase; font-size: 10px; letter-spacing: .04em; }
 .resposta-corpo .motivo { flex-basis: 100%; overflow-wrap: anywhere; }
 .resposta-corpo .mudo { color: var(--text-muted); }
+.resposta-corpo .assinatura { flex-basis: 100%; max-width: 260px; max-height: 110px; background: #fff; border-radius: 6px; padding: 4px; }
+.resposta-corpo .hash { font-family: monospace; }
+.vence { font-size: 12px; font-weight: 600; }
+.vence.aviso { color: #f59e0b; }
+.vence.perigo { color: var(--danger); }
 .link { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px; }
 .link input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text-primary); font-size: 13px; }
 .link input:focus { outline: none; }

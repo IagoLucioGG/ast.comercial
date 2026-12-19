@@ -82,11 +82,16 @@ public partial class PropostaServico(
             (entidade.Tipo, entidade.Prefixo, entidade.Numero, entidade.Revisao, entidade.UltimaRevisao, entidade.UltimaRevisaoId, entidade.IsTemplate);
         var (clienteAntes, contatoAntes) = (entidade.ClienteId, entidade.PessoaContatoId);
         var aberturasAntes = entidade.AberturasExternas;
+        var aceiteAntes = (entidade.AssinaturaAceite, entidade.AceiteDocumentoHash, entidade.AceiteNavegador);
+        var avisosAntes = (entidade.AvisoVencimentoEm, entidade.ExpiracaoNotificadaEm, entidade.DataExpiracao);
         var documentoAntes = (entidade.CodigoFonteHeader, entidade.CodigoFonteBody, entidade.CodigoFonteFooter, entidade.CodigoFontePreview, entidade.DocumentoGeradoEm);
         delta.Patch(entidade);
         // O documento só muda por Gerar documento (ou ao compartilhar), nunca por PATCH.
         (entidade.CodigoFonteHeader, entidade.CodigoFonteBody, entidade.CodigoFonteFooter, entidade.CodigoFontePreview, entidade.DocumentoGeradoEm) = documentoAntes;
         entidade.AberturasExternas = aberturasAntes;
+        // Assinatura e prova do aceite só vêm do link público; os avisos de vencimento, do serviço de vencimento.
+        (entidade.AssinaturaAceite, entidade.AceiteDocumentoHash, entidade.AceiteNavegador) = aceiteAntes;
+        (entidade.AvisoVencimentoEm, entidade.ExpiracaoNotificadaEm) = (avisosAntes.AvisoVencimentoEm, avisosAntes.ExpiracaoNotificadaEm);
         // Tipo, prefixo e revisão não mudam por PATCH (o número pertence à sequência do tipo); o número pode ser editado.
         (entidade.Tipo, entidade.Prefixo, entidade.Revisao, entidade.UltimaRevisao, entidade.UltimaRevisaoId, entidade.IsTemplate) =
             (tipoAntes, prefixoAntes, revisaoAntes, ultimaAntes, ultimaIdAntes, templateAntes);
@@ -107,6 +112,8 @@ public partial class PropostaServico(
         (entidade.StatusResposta, entidade.RespondidaEm, entidade.RespondidaIp, entidade.RespondidaPorNome, entidade.RespondidaPorEmail, entidade.MotivoRecusa) =
             (respStatus, respEm, respIp, respNome, respEmail, respMotivo);
         NormalizarDatasUtc(entidade);
+        // Validade nova: os avisos "vencendo" e "expirada" voltam a valer.
+        if (entidade.DataExpiracao != avisosAntes.DataExpiracao) (entidade.AvisoVencimentoEm, entidade.ExpiracaoNotificadaEm) = (null, null);
         // PATCH pode revogar a chave (null) ou descompartilhar, mas não escolher uma chave própria nem trocar de empresa
         if (entidade.Chave is not null && entidade.Chave != chaveOriginal) entidade.Chave = chaveOriginal;
         if (entidade.Compartilhada && string.IsNullOrWhiteSpace(entidade.Chave)) entidade.Compartilhada = false;
@@ -360,11 +367,17 @@ public partial class PropostaServico(
             // Revisão antiga: o cliente ainda vê o que recebeu, mas só a revisão atual aceita resposta.
             PodeResponder = p.AceitaExternamente && resposta is null && p.UltimaRevisao && !Vencida(p),
             Vencida = resposta is null && Vencida(p),
+            AceitaPor = p.StatusResposta == StatusRespostaProposta.Aceita ? p.RespondidaPorNome : null,
+            AceitaEm = p.StatusResposta == StatusRespostaProposta.Aceita ? p.RespondidaEm : null,
+            Assinatura = p.StatusResposta == StatusRespostaProposta.Aceita ? p.AssinaturaAceite : null,
             SubstituidaPor = p.UltimaRevisao ? null : await RevisoesProposta.CodigoAtualAsync(db, p.UltimaRevisaoId, ct) ?? ""
         };
     }
 
     public Task<RespostaPublicaResultado> AceitarPublicaAsync(string chave, string? nome, string? email, string? ip, CancellationToken ct = default)
+        => AceitarPublicaAsync(chave, nome, email, null, ip, null, ct);
+
+    public Task<RespostaPublicaResultado> AceitarPublicaAsync(string chave, string? nome, string? email, string? assinatura, string? ip, string? navegador, CancellationToken ct = default)
     {
         nome = Limpar(nome);
         email = Limpar(email);
@@ -372,19 +385,38 @@ public partial class PropostaServico(
             return Task.FromResult(new RespostaPublicaResultado(ResultadoRespostaPublica.Invalida, null, "Informe seu nome (até 200 caracteres)."));
         if (email is { Length: > 0 } && (email.Length > 254 || !EmailValido(email)))
             return Task.FromResult(new RespostaPublicaResultado(ResultadoRespostaPublica.Invalida, null, "E-mail inválido."));
+        if (assinatura is not null && !AssinaturaValida(assinatura))
+            return Task.FromResult(new RespostaPublicaResultado(ResultadoRespostaPublica.Invalida, null, "Assinatura inválida: desenhe de novo."));
 
-        return ResponderAsync(chave, aceitar: true, nome, email, null, ip, ct);
+        return ResponderAsync(chave, aceitar: true, nome, email, null, ip, ct, assinatura, navegador);
     }
 
     public Task<RespostaPublicaResultado> RecusarPublicaAsync(string chave, string? motivo, string? ip, CancellationToken ct = default)
+        => RecusarPublicaAsync(chave, motivo, ip, null, ct);
+
+    public Task<RespostaPublicaResultado> RecusarPublicaAsync(string chave, string? motivo, string? ip, string? navegador, CancellationToken ct = default)
     {
         motivo = Limpar(motivo);
         if (motivo is { Length: > 1000 })
             return Task.FromResult(new RespostaPublicaResultado(ResultadoRespostaPublica.Invalida, null, "O motivo excede 1000 caracteres."));
-        return ResponderAsync(chave, aceitar: false, null, null, motivo, ip, ct);
+        return ResponderAsync(chave, aceitar: false, null, null, motivo, ip, ct, null, navegador);
     }
 
-    private async Task<RespostaPublicaResultado> ResponderAsync(string chave, bool aceitar, string? nome, string? email, string? motivo, string? ip, CancellationToken ct)
+    /// <summary>Assinatura desenhada: PNG em data URL, até 300 KB.</summary>
+    public static bool AssinaturaValida(string assinatura)
+    {
+        const string prefixo = "data:image/png;base64,";
+        if (!assinatura.StartsWith(prefixo, StringComparison.Ordinal) || assinatura.Length > 420_000) return false;
+        try
+        {
+            var bytes = Convert.FromBase64String(assinatura[prefixo.Length..]);
+            return bytes.Length is > 8 and <= 300_000 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
+        }
+        catch (FormatException) { return false; }
+    }
+
+    private async Task<RespostaPublicaResultado> ResponderAsync(string chave, bool aceitar, string? nome, string? email, string? motivo, string? ip, CancellationToken ct,
+        string? assinatura = null, string? navegador = null)
     {
         var p = await ResolverPorChaveAsync(chave, ct);
         if (p is null) return new RespostaPublicaResultado(ResultadoRespostaPublica.NaoEncontrada);
@@ -404,6 +436,11 @@ public partial class PropostaServico(
         p.RespondidaPorNome = aceitar ? nome : null;
         p.RespondidaPorEmail = aceitar ? email : null;
         p.MotivoRecusa = aceitar ? null : motivo;
+        // Prova do aceite: o documento que o cliente viu (hash), a assinatura e o navegador.
+        p.AssinaturaAceite = aceitar ? assinatura : null;
+        p.AceiteDocumentoHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(MontarDocumento(p) ?? ""))).ToLowerInvariant();
+        p.AceiteNavegador = Truncar(Limpar(navegador), 300);
         p.StatusAprovacao = aceitar ? StatusAprovacaoProposta.Aprovada : StatusAprovacaoProposta.Rejeitada;
         await db.SaveChangesAsync(ct);
 

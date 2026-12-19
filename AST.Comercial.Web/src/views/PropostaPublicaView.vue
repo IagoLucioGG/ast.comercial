@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { formatarMoeda } from '@/composables/usePropostaTotais'
+import AssinaturaPad from '@/components/propostas/AssinaturaPad.vue'
 
 interface ItemPublico { descricao?: string | null; quantidade?: number | null; precoUnitario?: number | null; desconto?: number | null; total?: number | null }
 interface ParcelaPublica { numero: number; vencimento?: string | null; valor?: number | null }
@@ -25,6 +26,10 @@ interface PropostaPublica {
   substituidaPor?: string | null
   /** O prazo terminou sem resposta. */
   vencida?: boolean
+  /** Depois do aceite. */
+  aceitaPor?: string | null
+  aceitaEm?: string | null
+  assinatura?: string | null
 }
 
 type Estado = 'carregando' | 'ok' | 'naoEncontrada' | 'erro'
@@ -40,6 +45,8 @@ const modo = ref<'aceitar' | 'recusar' | null>(null)
 const nome = ref('')
 const email = ref('')
 const motivo = ref('')
+/** Assinatura desenhada no aceite (PNG em data URL). */
+const assinatura = ref<string | null>(null)
 const enviando = ref(false)
 const erroEnvio = ref('')
 const resultado = ref('')
@@ -78,11 +85,12 @@ async function mensagemDe(res: Response, padrao: string): Promise<string> {
 async function enviar() {
   erroEnvio.value = ''
   if (modo.value === 'aceitar' && !nome.value.trim()) { erroEnvio.value = 'Informe seu nome para aceitar.'; return }
+  if (modo.value === 'aceitar' && !assinatura.value) { erroEnvio.value = 'Desenhe sua assinatura para aceitar.'; return }
   enviando.value = true
   try {
     const aceitar = modo.value === 'aceitar'
     const corpo = aceitar
-      ? { nome: nome.value.trim(), email: email.value.trim() || undefined }
+      ? { nome: nome.value.trim(), email: email.value.trim() || undefined, assinatura: assinatura.value }
       : { motivo: motivo.value.trim() || undefined }
     const res = await fetch(url(aceitar ? '/aceitar' : '/recusar'), {
       method: 'POST',
@@ -154,6 +162,11 @@ watch(chave, carregar)
         </header>
 
         <p v-if="resultado" class="aviso ok" role="status">{{ resultado }}</p>
+        <section v-if="dados.aceitaPor" class="cartao aceite" aria-label="Aceite">
+          <h2>Aceite</h2>
+          <p>Aceita por <strong>{{ dados.aceitaPor }}</strong><template v-if="dados.aceitaEm"> em {{ new Date(dados.aceitaEm).toLocaleString('pt-BR') }}</template>.</p>
+          <img v-if="dados.assinatura" class="assinatura-img" :src="dados.assinatura" :alt="`Assinatura de ${dados.aceitaPor}`" />
+        </section>
         <p v-if="dados.substituidaPor != null" class="aviso" role="note">
           Esta proposta foi substituída por uma revisão mais nova<template v-if="dados.substituidaPor"> ({{ dados.substituidaPor }})</template>
           e não aceita mais resposta. Peça o link atualizado a quem enviou.
@@ -222,6 +235,7 @@ watch(chave, carregar)
             <template v-if="modo === 'aceitar'">
               <label><span>Seu nome *</span><input v-model="nome" type="text" maxlength="120" autocomplete="name" required /></label>
               <label><span>Seu e-mail (opcional)</span><input v-model="email" type="email" maxlength="160" autocomplete="email" /></label>
+              <div class="campo-assinatura"><span>Sua assinatura *</span><AssinaturaPad v-model="assinatura" /></div>
               <p class="dica">Ao confirmar, você aceita esta proposta nas condições acima.</p>
             </template>
             <label v-else><span>Motivo (opcional)</span><textarea v-model="motivo" rows="3" maxlength="1000"></textarea></label>
@@ -252,6 +266,10 @@ watch(chave, carregar)
 .estado { text-align: center; color: var(--p-suave); margin-top: 60px; }
 .cartao { background: var(--p-card); border: 1px solid var(--p-borda); border-radius: 12px; padding: 16px; }
 .estado.cartao { margin-top: 60px; }
+.campo-assinatura { display: flex; flex-direction: column; gap: 6px; }
+.campo-assinatura > span { font-size: 13px; }
+.aceite p { margin: 0 0 8px; }
+.assinatura-img { max-width: 280px; max-height: 120px; background: #fff; border-bottom: 1px solid #9ca3af; }
 .doc-titulo { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .doc-titulo h2 { margin: 0; }
 .baixar { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid var(--p-borda); border-radius: 8px; color: inherit; text-decoration: none; font-size: 14px; }

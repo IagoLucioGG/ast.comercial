@@ -154,9 +154,9 @@ onMounted(async () => { await carregarFormulario(); await Promise.all([carregarD
 
 <template>
 <div class="fd-overlay" @click.self="emit('fechar')">
-  <div class="fd-modal" role="dialog" aria-modal="true" :aria-label="`${modoEdicao ? 'Editar' : 'Novo'} ${titulo}`">
+  <div class="fd-modal" role="dialog" aria-modal="true" :aria-label="`${modoEdicao ? 'Editar' : 'Novo'} ${titulo.toLowerCase()}`">
     <div class="fd-head">
-      <h3>{{ modoEdicao ? 'Editar' : 'Novo' }} {{ titulo }}</h3>
+      <h3>{{ modoEdicao ? 'Editar' : 'Novo' }} {{ titulo.toLowerCase() }}</h3>
       <button class="fd-close" type="button" aria-label="Fechar" @click="emit('fechar')"><i class="mdi mdi-close" aria-hidden="true"></i></button>
     </div>
     <div class="fd-body">
@@ -183,7 +183,7 @@ onMounted(async () => { await carregarFormulario(); await Promise.all([carregarD
       <button v-if="modoEdicao" class="fd-btn-del" @click="excluir"><i class="mdi mdi-delete-outline"></i> Excluir</button>
       <div style="flex:1"></div>
       <button class="fd-btn-cancel" @click="emit('fechar')">Cancelar</button>
-      <button class="fd-btn-save" :disabled="salvando" @click="salvar"><i class="mdi mdi-check"></i> {{ salvando ? 'Salvando...' : 'Salvar' }}</button>
+      <button class="fd-btn-save" :disabled="salvando" @click="salvar"><i class="mdi mdi-check" aria-hidden="true"></i> {{ salvando ? 'Salvando...' : modoEdicao ? 'Salvar' : 'Criar' }}</button>
     </div>
   </div>
 </div>

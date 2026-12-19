@@ -43,7 +43,9 @@ const selo = computed(() => {
     return { texto: statusInfo.value?.nome ?? (props.ganho ? 'Ganho' : 'Fechado'), classe: tipo === 2 ? 'perdido' : 'ganho' }
   }
   if (dias.value === null) return null
-  return { texto: `${dias.value}d`, classe: parado.value ? 'parado' : '' }
+  const d = dias.value
+  const tempo = d === 1 ? '1 dia' : `${d} dias`
+  return { texto: `${d}d`, classe: parado.value ? 'parado' : '', dica: `${tempo} sem movimentação${parado.value ? ' (parado)' : ''}` }
 })
 const titulo = computed(() => {
   const partes = [props.card.titulo]
@@ -118,7 +120,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', foraDoMenu))
   >
     <div class="nc-l1">
       <button class="nc-titulo" type="button" @click.stop="emit('abrir', card.id)">{{ card.titulo }}</button>
-      <span v-if="selo" class="nc-selo" :class="selo.classe">{{ selo.texto }}</span>
+      <span v-if="selo" class="nc-selo" :class="selo.classe" :title="'dica' in selo ? selo.dica : undefined">{{ selo.texto }}</span>
       <button
         ref="botao" class="nc-menu-btn" type="button" aria-haspopup="menu" :aria-expanded="aberto"
         :aria-label="`Ações do negócio ${card.titulo}`" @click.stop="aberto ? fecharMenu() : abrirMenu()"

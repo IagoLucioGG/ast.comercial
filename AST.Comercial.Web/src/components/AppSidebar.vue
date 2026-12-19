@@ -69,16 +69,22 @@ async function carregarContadores() {
 }
 
 // ---- meta do mês ----
-interface Meta { nome: string; metrica: string; alvo: number; realizado: number; percentual: number; noRitmo: boolean; usuarioId: number | null; moedaSimbolo?: string | null }
+interface Meta {
+  nome: string; metrica: string; alvo: number; realizado: number; percentual: number; noRitmo: boolean
+  usuarioId: number | null; moedaSimbolo?: string | null; escopo?: 'usuario' | 'equipe' | 'empresa'; equipeNome?: string | null
+}
 const meta = ref<Meta | null>(null)
 const metaCarregada = ref(false)
 async function carregarMeta() {
   if (!pode('Meta', 'ver')) { metaCarregada.value = true; return }
   try {
     const lista = await apiRequest<Meta[]>('GET', '/api/metas/progresso')
-    const valor = lista.filter((m) => m.metrica === 'ValorGanho')
     const eu = auth.usuario?.usuarioId
-    meta.value = valor.find((m) => m.usuarioId === eu) ?? valor[0] ?? lista[0] ?? null
+    // Nunca a meta pessoal de outra pessoa: a minha, senão a da equipe, senão a da empresa (de valor antes das outras).
+    const escopoDe = (m: Meta) => m.escopo ?? (m.usuarioId !== null ? 'usuario' : 'empresa')
+    const candidatas = lista.filter((m) => escopoDe(m) !== 'usuario' || m.usuarioId === eu)
+    const ordem = (m: Meta) => ({ usuario: 0, equipe: 1, empresa: 2 })[escopoDe(m)] * 2 + (m.metrica === 'ValorGanho' ? 0 : 1)
+    meta.value = [...candidatas].sort((a, b) => ordem(a) - ordem(b))[0] ?? null
   } catch { meta.value = null }
   finally { metaCarregada.value = true }
 }
@@ -92,6 +98,15 @@ function fmtCurto(v: number) {
   return v >= 1000 ? `R$ ${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} mil` : fmt(v)
 }
 const faltam = computed(() => (meta.value ? Math.max(0, meta.value.alvo - meta.value.realizado) : 0))
+/** De quem é a meta mostrada: título do cartão, frase do ritmo e o filtro da tela Metas. */
+const escopoMeta = computed(() => meta.value?.escopo ?? (meta.value?.usuarioId != null ? 'usuario' : 'empresa'))
+const tituloMeta = computed(() => {
+  if (!meta.value) return 'Meta do mês'
+  if (escopoMeta.value === 'usuario') return 'Sua meta do mês'
+  if (escopoMeta.value === 'equipe') return meta.value.equipeNome ? `Meta da equipe ${meta.value.equipeNome}` : 'Meta da equipe'
+  return 'Meta da empresa'
+})
+const rotaMeta = computed(() => ({ path: '/metas', query: { escopo: ({ usuario: 'minhas', equipe: 'equipe', empresa: 'empresa' } as const)[escopoMeta.value] } }))
 
 const clientes = computed(() => ast.briefing.value?.clientes ?? [])
 function iniciais(nome: string) {
@@ -124,7 +139,7 @@ onMounted(() => {
     </nav>
 
     <section v-if="metaCarregada && pode('Meta', 'ver')" class="sb-card sb-meta" aria-label="Meta do mês">
-      <p class="sb-card-tit">Meta do mês</p>
+      <p class="sb-card-tit"><router-link :to="rotaMeta" class="sb-meta-link" @click="emit('navegou')">{{ tituloMeta }}</router-link></p>
       <template v-if="meta">
         <div class="sb-meta-valores">
           <strong>{{ fmt(meta.realizado) }}</strong>
@@ -134,7 +149,7 @@ onMounted(() => {
           <span :style="{ width: Math.min(100, meta.percentual) + '%' }"></span>
         </div>
         <p class="sb-meta-txt">
-          <template v-if="faltam > 0">Faltam <strong>{{ fmt(faltam) }}</strong>. {{ meta.noRitmo ? 'No ritmo atual, você bate a meta.' : 'Abaixo do ritmo para bater a meta.' }}</template>
+          <template v-if="faltam > 0">Faltam <strong>{{ fmt(faltam) }}</strong>. {{ meta.noRitmo ? (escopoMeta === 'usuario' ? 'No ritmo atual, você bate a meta.' : 'No ritmo atual, a meta é batida.') : 'Abaixo do ritmo para bater a meta.' }}</template>
           <template v-else><strong>Meta batida</strong> ({{ Math.round(meta.percentual) }}%).</template>
         </p>
       </template>
@@ -178,6 +193,8 @@ onMounted(() => {
 .sb-ponto { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: #f87171; }
 .sb-card { background: var(--sidebar-card); border: 1px solid var(--sidebar-borda); border-radius: var(--raio); padding: 12px; }
 .sb-card-tit { font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--sidebar-muted); margin-bottom: 8px; }
+.sb-meta-link { color: inherit; text-decoration: none; }
+.sb-meta-link:hover, .sb-meta-link:focus-visible { text-decoration: underline; }
 .sb-meta-valores { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .sb-meta-valores strong { font-size: 17px; font-weight: 800; color: #fff; }
 .sb-meta-valores span { font-size: 11px; color: var(--sidebar-muted); white-space: nowrap; }

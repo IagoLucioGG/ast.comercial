@@ -151,7 +151,7 @@ async function salvar() {
     </form>
     <template #rodape>
       <button class="cf-btn" type="button" :disabled="salvando" @click="fechar">Cancelar</button>
-      <button class="cf-btn cf-primario" type="submit" form="form-contato" :disabled="salvando">{{ salvando ? 'Salvando...' : 'Salvar' }}</button>
+      <button class="cf-btn cf-primario" type="submit" form="form-contato" :disabled="salvando">{{ salvando ? 'Salvando...' : editando() ? 'Salvar' : 'Criar' }}</button>
     </template>
   </UiModal>
 </template>
@@ -160,7 +160,8 @@ async function salvar() {
 .cf { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .cf-largo { grid-column: 1 / -1; }
 .cf-campo { display: flex; flex-direction: column; gap: 5px; position: relative; }
-.cf-campo label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--text-muted); }
+/* Rótulos como nos outros formulários de criação (sem caixa alta). */
+.cf-campo label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
 .cf-campo label.obrig::after { content: ' *'; color: var(--danger); }
 .cf input[type='text'], .cf input[type='email'], .cf textarea { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-primary); color: var(--text-primary); font-size: 14px; font-family: inherit; outline: none; }
 .cf input:focus, .cf textarea:focus { border-color: var(--accent); }

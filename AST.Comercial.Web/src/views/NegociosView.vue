@@ -8,7 +8,7 @@ import NegocioDrawer from '@/components/negocio/NegocioDrawer.vue'
 import { useFunisStore } from '@/stores/funis'
 import { useAuthStore } from '@/stores/auth'
 import { usePermissoes } from '@/composables/usePermissoes'
-import { iniciais, lerCampo } from '@/composables/useFunilFormato'
+import { lerCampo } from '@/composables/useFunilFormato'
 import { filtroResponsaveis, type FiltroStatus } from '@/composables/useFunilKanban'
 import { montarQuery, odataQuery } from '@/services/api'
 
@@ -74,14 +74,17 @@ const vendedores = computed(() => {
 const responsaveis = computed<number[] | null>(() => (vendedorId.value !== null ? [vendedorId.value] : idsEscopo.value))
 watch(escopo, () => { vendedorId.value = null })
 
+// No toque não há arrastar: o caminho é o menu ⋮ do card.
+const toque = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(hover: none)').matches
 const textoEscopo = computed(() => {
   const v = vendedores.value.find((x) => x.id === vendedorId.value)
-  if (v) return `Mostrando os negócios de ${v.nome}.`
-  return ({
+  const base = v ? `Mostrando os negócios de ${v.nome}.` : ({
     meus: 'Mostrando os seus negócios.',
     equipe: 'Mostrando os negócios da sua equipe.',
     todos: 'Mostrando todos os negócios que você pode ver.',
-  })[escopo.value] + ' Arraste os cards para avançar um negócio de etapa.'
+  })[escopo.value]
+  if (modo.value !== 'funil') return base
+  return `${base} ${toque ? 'Use o menu ⋮ do card para mudar de etapa.' : 'Arraste os cards para avançar um negócio de etapa.'}`
 })
 
 // Negócios abertos por vendedor no funil (para o número ao lado do nome).
@@ -120,10 +123,21 @@ function aoCriar(etapaId: number) {
   else tabela.value?.carregar?.()
   carregarContagens()
 }
-function abrirPorAtalho() {
+/** Cliente já escolhido no novo negócio (atalho do detalhe do cliente: ?novo=1&clienteId=ID). */
+const clienteInicial = ref<{ id: number; nome: string } | null>(null)
+async function abrirPorAtalho() {
   if (route.query.novo !== '1') return
+  const clienteId = Number(route.query.clienteId)
+  clienteInicial.value = null
+  if (Number.isInteger(clienteId) && clienteId > 0) {
+    try {
+      const r = await odataQuery<unknown>(`Clientes${montarQuery({ $select: 'Id,Nome', $filter: `Id eq ${clienteId}` })}`)
+      const c = (r.value ?? [])[0]
+      if (c) clienteInicial.value = { id: clienteId, nome: String(lerCampo(c, 'Nome') ?? '') }
+    } catch { /* abre sem o cliente */ }
+  }
   abrirNovo(null)
-  const { novo: _descartado, ...resto } = route.query
+  const { novo: _descartado, clienteId: _c, ...resto } = route.query
   router.replace({ query: resto })
 }
 
@@ -144,29 +158,15 @@ watch(() => route.query.novo, abrirPorAtalho)
 
 <template>
   <div class="nv">
-    <div class="nv-filtros">
-      <div class="nv-seg" role="group" aria-label="Recorte">
-        <button v-for="o in ([['meus', 'Meus negócios'], ['equipe', 'Minha equipe'], ['todos', 'Todos']] as const)" :key="o[0]"
-          type="button" :class="{ on: escopo === o[0] }" :aria-pressed="escopo === o[0]" @click="escopo = o[0]">{{ o[1] }}</button>
-      </div>
-      <button type="button" class="nv-chip" :class="{ on: vendedorId === null }" @click="vendedorId = null">Toda a visão</button>
-      <button v-for="v in vendedores" :key="v.id" type="button" class="nv-chip" :class="{ on: vendedorId === v.id }"
-        :aria-pressed="vendedorId === v.id" @click="vendedorId = vendedorId === v.id ? null : v.id">
-        <span class="av-iniciais nv-av">{{ iniciais(v.nome) }}</span>{{ v.nome }}<span class="nv-chip-qtd">{{ v.qtd }}</span>
-      </button>
-    </div>
-    <p class="nv-dica">{{ textoEscopo }}</p>
-
     <div class="nv-barra">
       <h1>Fluxo de negócios</h1>
-      <select v-if="store.funis.length" v-model="funilId" class="nv-funil" aria-label="Funil">
+      <select v-if="store.funis.length" v-model="funilId" class="nv-funil" aria-label="Funil" title="Etapas e regras do funil são configuradas pelo gestor">
         <option v-for="f in store.funis" :key="f.id" :value="f.id">{{ f.nome }}</option>
       </select>
       <label class="nv-busca">
         <i class="mdi mdi-magnify" aria-hidden="true"></i>
         <input v-model="buscaDigitada" type="search" placeholder="Pesquisar título ou cliente" aria-label="Pesquisar negócios" />
       </label>
-      <span class="nv-gestor">Etapas e regras deste funil são configuradas pelo gestor</span>
       <span class="nv-espaco"></span>
       <select v-model="statusSel" class="nv-funil nv-status" aria-label="Situação">
         <option v-for="o in opcoesStatus" :key="o.valor" :value="o.valor">{{ o.rotulo }}</option>
@@ -176,6 +176,22 @@ watch(() => route.query.novo, abrirPorAtalho)
         <button type="button" :class="{ on: modo === 'tabela' }" title="Tabela" aria-label="Tabela" @click="modo = 'tabela'"><i class="mdi mdi-table"></i></button>
       </div>
       <button v-if="permissoes.pode('Negocio', 'criar')" class="nv-criar" type="button" @click="abrirNovo(null)"><i class="mdi mdi-plus" aria-hidden="true"></i> Criar</button>
+    </div>
+
+    <!-- Recorte e responsável numa linha só: os vendedores ficam num seletor (com a quantidade), não em botões que quebram a linha. -->
+    <div class="nv-filtros">
+      <div class="nv-seg" role="group" aria-label="Recorte">
+        <button v-for="o in ([['meus', 'Meus negócios'], ['equipe', 'Minha equipe'], ['todos', 'Todos']] as const)" :key="o[0]"
+          type="button" :class="{ on: escopo === o[0] }" :aria-pressed="escopo === o[0]" @click="escopo = o[0]">{{ o[1] }}</button>
+      </div>
+      <label v-if="escopo !== 'meus' && vendedores.length > 1" class="nv-resp">
+        <i class="mdi mdi-account-outline" aria-hidden="true"></i>
+        <select v-model="vendedorId" aria-label="Responsável">
+          <option :value="null">Todos os responsáveis ({{ vendedores.reduce((s, v) => s + v.qtd, 0) }})</option>
+          <option v-for="v in vendedores" :key="v.id" :value="v.id">{{ v.nome }}{{ v.id === eu ? ' (você)' : '' }} ({{ v.qtd }})</option>
+        </select>
+      </label>
+      <p class="nv-dica">{{ textoEscopo }}</p>
     </div>
 
     <template v-if="modo === 'funil'">
@@ -194,7 +210,7 @@ watch(() => route.query.novo, abrirPorAtalho)
       @novo="abrirNovo(null)" @editar="(id: number) => router.push(`/negocios/${id}`)"
     />
 
-    <NovoNegocioModal v-model="novoAberto" :funil-id="funilId" :etapa-id="etapaInicial" @criado="aoCriar" />
+    <NovoNegocioModal v-model="novoAberto" :funil-id="funilId" :etapa-id="etapaInicial" :cliente-inicial="clienteInicial" @criado="aoCriar" @update:model-value="(v) => { if (!v) clienteInicial = null }" />
     <NegocioDrawer
       :negocio-id="negocioAberto" :indicador="indicadorAberto" @fechar="fecharDrawer"
       @ganhar="(id) => quadro?.ganhar(id)" @perder="(id) => quadro?.perder(id)" @etiquetas="(id) => quadro?.atualizarIndicador(id)"
@@ -222,17 +238,21 @@ watch(() => route.query.novo, abrirPorAtalho)
 .nv-busca { display: flex; align-items: center; gap: 6px; height: 34px; width: 280px; max-width: 100%; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-surface); color: var(--text-muted); }
 .nv-busca:focus-within { border-color: var(--accent); }
 .nv-busca input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text-primary); font-size: 13px; outline: none; }
-.nv-gestor { font-size: 12px; color: var(--text-muted); }
 .nv-espaco { flex: 1; }
+.nv-resp { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 4px 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-surface); color: var(--text-muted); }
+.nv-resp select { height: 30px; border: 0; background: none; color: var(--text-primary); font-size: 13px; font-weight: 500; cursor: pointer; max-width: 260px; }
+.nv-filtros .nv-dica { margin-left: 4px; }
 .nv-modos button { width: 34px; padding: 0; font-size: 16px; }
 .nv-criar { height: 34px; display: inline-flex; align-items: center; gap: 4px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--accent); color: var(--accent-contrast); font-size: 13px; font-weight: 600; cursor: pointer; }
 .nv-criar:hover { background: var(--accent-hover); }
 .nv-esqueleto { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .nv-esqueleto div { height: 360px; border-radius: var(--raio); background: var(--coluna-bg); }
 .nv-estado { padding: 40px 16px; text-align: center; color: var(--text-muted); display: flex; flex-direction: column; align-items: center; gap: 10px; }
-@media (max-width: 1200px) { .nv-gestor { display: none; } }
 @media (max-width: 900px) {
-  .nv-filtros { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .nv-filtros .nv-dica { flex-basis: 100%; margin-left: 0; }
+  .nv-filtros > .nv-seg { max-width: 100%; overflow-x: auto; }
+  .nv-resp { flex: 1 1 100%; }
+  .nv-resp select { max-width: none; flex: 1; }
   .nv-busca { width: 100%; order: 5; }
   .nv-esqueleto { grid-template-columns: 1fr; }
 }

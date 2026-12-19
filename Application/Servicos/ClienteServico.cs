@@ -11,6 +11,32 @@ namespace AST.Comercial.Application.Servicos;
 
 public class ClienteServico(AppDbContext db, IFilaAutomacaoPublicador publicador) : IClienteServico
 {
+    /// <summary>No máximo 100 clientes por consulta (uma página da lista).</summary>
+    public async Task<IReadOnlyList<ResumoClienteDto>> ResumoAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        var lista = ids.Distinct().Take(100).ToList();
+        if (lista.Count == 0) return [];
+        // Os filtros globais (empresa e visibilidade) valem nas três consultas.
+        var negocios = await db.Negocios.AsNoTracking()
+            .Where(n => lista.Contains(n.ClienteId) && n.FechadoEm == null && (n.Status == null || n.Status.TipoBase == TipoStatusNegocio.Aberto))
+            .GroupBy(n => n.ClienteId)
+            .Select(g => new { Id = g.Key, Qtd = g.Count(), Valor = g.Sum(n => n.Valor ?? 0m) })
+            .ToDictionaryAsync(x => x.Id, ct);
+        var ultimas = await db.Atividades.AsNoTracking()
+            .Where(a => a.ClienteId != null && lista.Contains(a.ClienteId.Value) && a.Concluida && a.ConcluidaEm != null)
+            .GroupBy(a => a.ClienteId!.Value)
+            .Select(g => new { Id = g.Key, Em = g.Max(a => a.ConcluidaEm) })
+            .ToDictionaryAsync(x => x.Id, x => x.Em, ct);
+        var proximas = await db.Atividades.AsNoTracking()
+            .Where(a => a.ClienteId != null && lista.Contains(a.ClienteId.Value) && !a.Concluida && a.DataVencimento != null)
+            .GroupBy(a => a.ClienteId!.Value)
+            .Select(g => new { Id = g.Key, Em = g.Min(a => a.DataVencimento) })
+            .ToDictionaryAsync(x => x.Id, x => x.Em, ct);
+        return lista.Select(id => new ResumoClienteDto(id,
+            negocios.TryGetValue(id, out var n) ? n.Qtd : 0, n?.Valor ?? 0m,
+            ultimas.GetValueOrDefault(id), proximas.GetValueOrDefault(id))).ToList();
+    }
+
     public IQueryable<Cliente> ObterTodos()
         => db.Clientes.AsNoTracking();
 

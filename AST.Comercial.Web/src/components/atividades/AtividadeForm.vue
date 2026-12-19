@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch, computed, onBeforeUnmount } from 'vue'
+import { reactive, ref, watch, computed, onBeforeUnmount, nextTick } from 'vue'
 import UiSlideOver from '@/components/ui/UiSlideOver.vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import { odataRequest, odataQuery, ApiError } from '@/services/api'
@@ -13,6 +13,8 @@ const props = defineProps<{
   atividade: Atividade | null
   /** Data pré-selecionada ao criar a partir de um dia do calendário. */
   dataInicial?: Date | null
+  /** Vínculo já escolhido ao criar (ex.: "Nova atividade" no detalhe do cliente ou do negócio). */
+  vinculoInicial?: { tipo: 'cliente' | 'contato' | 'negocio'; id: number; rotulo: string } | null
 }>()
 
 const emit = defineEmits<{
@@ -69,6 +71,12 @@ watch(() => props.modelValue, (aberto) => {
     if (props.dataInicial) {
       form.data = paraInputData(props.dataInicial)
       form.hora = paraInputHora(props.dataInicial)
+    }
+    const v = props.vinculoInicial
+    if (v) {
+      form.vinculo = v.tipo
+      // O watch do tipo de vínculo limpa id e rótulo: preenche depois dele.
+      nextTick(() => { form.vinculoId = v.id; form.vinculoRotulo = v.rotulo; buscaVinculo.value = v.rotulo; mostrarResultados.value = false })
     }
   }
 })

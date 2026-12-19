@@ -53,7 +53,7 @@ const idControle = `cf-${useId()}`
 
     <textarea
       v-if="tipo === 'TextoLongo' || tipo === 'Html'" :id="idControle" rows="3" :value="(modelValue as string) ?? ''"
-      :placeholder="campo.Placeholder || rotulo" :disabled="campo.SomenteLeitura"
+      :placeholder="campo.Placeholder || undefined" :disabled="campo.SomenteLeitura"
       @input="atualizar(($event.target as HTMLTextAreaElement).value)"
     ></textarea>
 
@@ -84,7 +84,7 @@ const idControle = `cf-${useId()}`
 
     <input
       v-else :id="idControle" :type="tipoInput" :step="tipoInput === 'number' && tipo !== 'Numero' ? '0.01' : undefined"
-      :value="(modelValue as string | number) ?? ''" :placeholder="campo.Placeholder || rotulo"
+      :value="(modelValue as string | number) ?? ''" :placeholder="campo.Placeholder || undefined"
       :maxlength="def?.TamanhoMaximo ?? undefined" :disabled="campo.SomenteLeitura" :required="obrigatorio"
       @input="atualizar(($event.target as HTMLInputElement).value)"
     />

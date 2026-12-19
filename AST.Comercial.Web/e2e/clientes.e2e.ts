@@ -7,7 +7,7 @@ async function criarClientePelaTela(page: Page, nome: string, email?: string) {
   await expect(modal.getByLabel('Nome', { exact: true })).toBeVisible()
   await modal.getByLabel('Nome', { exact: true }).fill(nome)
   if (email) await modal.getByLabel('E-mail', { exact: true }).fill(email)
-  await modal.getByRole('button', { name: 'Salvar' }).click()
+  await modal.getByRole('button', { name: 'Criar', exact: true }).click()
   return modal
 }
 
@@ -52,7 +52,7 @@ test.describe('Clientes', () => {
 
     // Segunda vez: confirma e grava o repetido.
     page.once('dialog', (d) => d.accept())
-    await modal.getByRole('button', { name: 'Salvar' }).click()
+    await modal.getByRole('button', { name: 'Criar', exact: true }).click()
     await expect(modal).toBeHidden()
     await expect.poll(async () => (await clientePorNome(nome)).length).toBe(2)
   })
@@ -71,6 +71,44 @@ test.describe('Clientes', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Dados salvos.' })).toBeVisible()
 
     await expect.poll(async () => (await clientePorNome(nome))[0]?.Telefone).toBe('(81) 3333-4444')
+  })
+
+  test('lista e cabeçalho mostram os negócios abertos e o Novo negócio já vem com o cliente', async ({ page }) => {
+    const nome = unico('Cliente com negócio')
+    const api = await apiComo(ADMIN)
+    const cliente = await ok<{ Id: number }>(await api.post('/odata/Clientes', { data: { Nome: nome, Cidade: 'Recife', Estado: 'PE' } }))
+    const funis = await ok<{ value: { Id: number }[] }>(await api.get('/odata/Funis?$select=Id&$orderby=Ordem,Id&$top=1'))
+    const etapas = await ok<{ id: number; funilId: number; ordem: number }[]>(await api.get('/odata/Negocios@Etapas'))
+    const etapa = etapas.filter((e) => e.funilId === funis.value[0]!.Id).sort((a, b) => a.ordem - b.ordem)[0]!
+    await ok(await api.post('/odata/Negocios', { data: { Titulo: unico('Negócio do resumo'), ClienteId: cliente.Id, FunilId: funis.value[0]!.Id, EtapaId: etapa.id, Valor: 4500 } }))
+    await api.dispose()
+
+    await page.goto('/clientes')
+    await expect(page.getByRole('heading', { level: 1, name: 'Clientes' })).toBeVisible()
+    const busca = page.getByPlaceholder('Buscar por nome ou email...')
+    await busca.fill(nome)
+    await busca.press('Enter')
+    const linha = page.getByRole('row').filter({ hasText: nome })
+    await expect(linha).toContainText('Recife/PE')
+    await expect(linha).toContainText(/R\$\s4\.500/)
+
+    await page.goto(`/clientes/${cliente.Id}`)
+    const resumo = page.getByRole('definition').filter({ hasText: /R\$\s4\.500/ })
+    await expect(resumo).toContainText('1 ·')
+    await page.getByRole('link', { name: /Novo negócio/ }).first().click()
+    const modal = page.getByRole('dialog', { name: 'Novo negócio' })
+    await expect(modal.getByLabel('Cliente *')).toHaveValue(nome)
+  })
+
+  test('busca sem resultado oferece limpar os filtros', async ({ page }) => {
+    await page.goto('/clientes')
+    const busca = page.getByPlaceholder('Buscar por nome ou email...')
+    await busca.fill(unico('Ninguém tem este nome'))
+    await busca.press('Enter')
+    await expect(page.getByText('Nenhum resultado com a busca ou o filtro atual.')).toBeVisible()
+    await page.getByRole('button', { name: 'Limpar filtros' }).click()
+    await expect(busca).toHaveValue('')
+    await expect(page.getByRole('row').nth(1)).toBeVisible()
   })
 
   test('cliente inexistente mostra aviso', async ({ page }) => {

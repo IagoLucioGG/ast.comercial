@@ -119,7 +119,7 @@ defineExpose({
       @iniciar-arraste="iniciarArraste" @fim-arraste="fimArraste" @recarregar="kanban.recarregarColunas(e.id)"
     />
     <KanbanColuna
-      v-if="comGanhos" :etapa="null" titulo="Ganhos" ganhos :etapas="etapas" :estado="kanban.ganhos"
+      v-if="comGanhos" :etapa="null" titulo="Ganhos no mês" ganhos :etapas="etapas" :estado="kanban.ganhos"
       :totais="kanban.totaisDosGanhos()" :parcial="false" :arrastando-id="null" :buscando="!!busca.trim()"
       vazio-texto="Nenhum negócio ganho neste mês." :indicadores="indicadores.porId.value"
       @mais="kanban.carregarMaisGanhos()" @abrir="abrir" @reabrir="reabrir" @recarregar="kanban.carregarTudo()"

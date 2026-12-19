@@ -7,7 +7,11 @@ import { useFunisStore } from '@/stores/funis'
 import { extrairLista, lerCampo, literalOData } from '@/composables/useFunilFormato'
 import { useToast } from '@/composables/useToast'
 
-const props = defineProps<{ modelValue: boolean; funilId: number | null; etapaId?: number | null }>()
+const props = defineProps<{
+  modelValue: boolean; funilId: number | null; etapaId?: number | null
+  /** Cliente já escolhido (ex.: "Novo negócio" no detalhe do cliente). */
+  clienteInicial?: { id: number; nome: string } | null
+}>()
 const emit = defineEmits<{ 'update:modelValue': [v: boolean]; criado: [etapaId: number] }>()
 
 const store = useFunisStore()
@@ -55,6 +59,7 @@ watch(() => props.modelValue, async (aberto) => {
   obrigatoriosFixos.value = []
   abertura.value++
   moedaId.value = (store.moedas.find((m) => m.padrao) ?? store.moedas.find((m) => m.codigo === 'BRL') ?? store.moedas[0])?.id ?? null
+  if (props.clienteInicial) escolher(props.clienteInicial)
   if (statusAbertoId.value === null) {
     try {
       const r = await odataRequest<unknown>('GET', 'Negocios@Status')
@@ -218,7 +223,7 @@ onBeforeUnmount(() => clearTimeout(timer))
     </form>
     <template #rodape>
       <button class="nn-btn" type="button" @click="emit('update:modelValue', false)">Cancelar</button>
-      <button class="nn-btn nn-primario" type="button" :disabled="salvando" @click="salvar">{{ salvando ? 'Salvando...' : 'Criar negócio' }}</button>
+      <button class="nn-btn nn-primario" type="button" :disabled="salvando" @click="salvar">{{ salvando ? 'Salvando...' : 'Criar' }}</button>
     </template>
   </UiModal>
 </template>

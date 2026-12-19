@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
 import { odataGet, type ODataParams } from '@/services/api'
 import TabsFiltro from '@/components/shared/TabsFiltro.vue'
 import FormModal from '@/components/shared/FormModal.vue'
@@ -23,6 +23,10 @@ export interface ColunaConfig {
   formatar?: (registro: Record<string, any>) => string | null | undefined
   /** Campos a mais para buscar quando a coluna está visível (os que o formatar usa). */
   camposExtras?: string[]
+  /** Coluna calculada fora do OData (preenchida por `complementar`): não entra no $select nem ordena. */
+  virtual?: boolean
+  /** Disponível em Colunas, mas fora das colunas padrão. */
+  oculta?: boolean
 }
 
 export interface CampoEstaticoConfig {
@@ -45,10 +49,22 @@ const props = withDefaults(defineProps<{
   semFormInterno?: boolean
   /** Campo do registro com o Id da moeda (ex.: 'MoedaId'), usado pelas colunas `moeda`. Sem ele, usa a moeda padrão. */
   campoMoeda?: string
+  /** Título da tela (h1), ex.: "Clientes". */
+  tituloPagina?: string
+  /** Estado vazio sem busca nem filtro: texto e o botão de criar (ex.: "Cadastrar o primeiro cliente"). */
+  textoVazio?: string
+  acaoVazio?: string
+  /** Rota da importação de planilha, mostrada no estado vazio para o administrador. */
+  rotaImportar?: string
+  /** Completa os registros da página com dados de fora do OData (colunas `virtual`). Erro aqui não derruba a lista. */
+  complementar?: (itens: Record<string, any>[]) => Promise<void>
+  /** Mude quando as colunas padrão mudarem: quem tinha colunas salvas passa a ver as novas. */
+  versaoColunas?: number
 }>(), {
   ordenacaoPadrao: 'Nome asc',
   placeholderBusca: 'Buscar...',
   semFormInterno: false,
+  textoVazio: 'Nenhum registro ainda.',
 })
 
 const itens = ref<any[]>([])
@@ -69,10 +85,11 @@ const mostrarSeletorColunas = ref(false)
 const mostrarModalColunas = ref(false)
 const mostrarFiltroDropdown = ref(false)
 const colunasVisiveis = ref<string[]>([])
-const STORAGE_KEY = computed(() => `colunas_${props.entidade}`)
+const STORAGE_KEY = computed(() => `colunas_${props.entidade}${props.versaoColunas ? `_v${props.versaoColunas}` : ''}`)
 // O botão Novo só aparece para quem pode criar nesta entidade (o servidor também barra com 403).
-const { pode } = usePermissoes()
+const { pode, administrador } = usePermissoes()
 const podeCriar = computed(() => pode(props.entidade, 'criar'))
+const colunasPadrao = () => props.colunas.filter((c) => !c.oculta).map((c) => c.campo)
 
 function inicializarColunas() {
   const salvas = localStorage.getItem(STORAGE_KEY.value)
@@ -80,11 +97,31 @@ function inicializarColunas() {
     try {
       const parsed = JSON.parse(salvas)
       colunasVisiveis.value = parsed.filter((c: string) => props.colunas.some(col => col.campo === c))
-      if (colunasVisiveis.value.length === 0) colunasVisiveis.value = props.colunas.map(c => c.campo)
-    } catch { colunasVisiveis.value = props.colunas.map(c => c.campo) }
+      if (colunasVisiveis.value.length === 0) colunasVisiveis.value = colunasPadrao()
+    } catch { colunasVisiveis.value = colunasPadrao() }
   } else {
-    colunasVisiveis.value = props.colunas.map(c => c.campo)
+    colunasVisiveis.value = colunasPadrao()
   }
+}
+
+// ---- celular: cartões no lugar da tabela, Novo flutuante e filtros salvos recolhidos
+const consultaCelular = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(max-width: 640px)') : null
+const celular = ref(consultaCelular?.matches ?? false)
+const aoMudarTela = (e: MediaQueryListEvent) => { celular.value = e.matches }
+consultaCelular?.addEventListener('change', aoMudarTela)
+onBeforeUnmount(() => consultaCelular?.removeEventListener('change', aoMudarTela))
+const filtrosAbertos = ref(false)
+/** Cartão: a primeira coluna é o título; as três seguintes, as linhas do cartão. */
+const colunaTitulo = computed(() => colunasAtivas.value[0])
+const colunasCartao = computed(() => colunasAtivas.value.slice(1, 4))
+
+// ---- estado vazio
+const tabsRef = ref<InstanceType<typeof TabsFiltro> | null>(null)
+const filtrado = computed(() => !!busca.value.trim() || !!filtroAba.value)
+function limparFiltros() {
+  busca.value = ''
+  if (tabsRef.value) tabsRef.value.verTodos()
+  else { filtroAba.value = null; pesquisar() }
 }
 
 function salvarColunas() {
@@ -118,12 +155,23 @@ const colunasAtivas = computed(() => {
 
 const selectFields = computed(() => {
   const camposDiretos = new Set(['Id'])
-  const expands = new Set<string>()
+  // Navegação → campos dela usados nas colunas: $expand=Nav($select=Campo) traz só o necessário
+  // (ex.: o nome do responsável, sem o resto do cadastro do usuário).
+  const navegacoes = new Map<string, Set<string> | null>()
+  const expands = {
+    add(campo: string, caminho: string) {
+      const partes = caminho.split('/')
+      const atual = navegacoes.get(campo)
+      if (partes.length !== 2 || atual === null) { navegacoes.set(campo, null); return }
+      navegacoes.set(campo, (atual ?? new Set<string>()).add(partes[1]!))
+    },
+  }
   
   for (const col of props.colunas.filter((c) => colunasVisiveis.value.includes(c.campo))) for (const extra of col.camposExtras ?? []) camposDiretos.add(extra)
   for (const campo of colunasVisiveis.value) {
+    if (props.colunas.find((c) => c.campo === campo)?.virtual) continue
     if (campo.includes('/')) {
-      expands.add(campo.split('/')[0] ?? campo)
+      expands.add(campo.split('/')[0] ?? campo, campo)
     } else {
       camposDiretos.add(campo)
     }
@@ -131,7 +179,9 @@ const selectFields = computed(() => {
   if (props.colunas.some(c => c.tipo === 'status')) camposDiretos.add('Ativo')
   if (props.campoMoeda && props.colunas.some(c => c.tipo === 'moeda')) camposDiretos.add(props.campoMoeda)
   
-  return { select: Array.from(camposDiretos).join(','), expand: Array.from(expands).join(',') }
+  const expand = Array.from(navegacoes.entries())
+    .map(([nav, campos]) => (campos ? `${nav}($select=${Array.from(campos).join(',')})` : nav)).join(',')
+  return { select: Array.from(camposDiretos).join(','), expand }
 })
 
 /** Filtro atual (base + aba + busca), usado pela grade e pela exportação. */
@@ -165,7 +215,11 @@ async function carregar() {
     const filtro = montarFiltro()
     if (filtro) params.filter = filtro
     const res = await odataGet<any>(props.endpoint, params)
-    itens.value = res.value
+    const lista = res.value ?? []
+    if (props.complementar && lista.length) {
+      try { await props.complementar(lista) } catch { /* colunas calculadas ficam com '-' */ }
+    }
+    itens.value = lista
     total.value = res['@odata.count'] ?? 0
   } finally { carregando.value = false }
 }
@@ -177,7 +231,8 @@ function onFiltro(f: string | null, o: string | null, pp: number, colunas: strin
   if (colunas) {
     colunasVisiveis.value = colunas.split(',').map(c => c.trim()).filter(c => c)
   } else {
-    colunasVisiveis.value = props.colunas.map(c => c.campo)
+    // Sem colunas na aba: as que o usuário escolheu (ou as padrão).
+    inicializarColunas()
   }
   carregar()
 }
@@ -186,7 +241,7 @@ const tp = () => Math.ceil(total.value / porPagina.value)
 function pesquisar() { pagina.value = 1; carregar() }
 
 function ordenarPor(campo: string) {
-  if (campo.includes('/')) return
+  if (campo.includes('/') || props.colunas.find((c) => c.campo === campo)?.virtual) return
   if (ordenacaoColuna.value === campo) {
     ordenacaoDirecao.value = ordenacaoDirecao.value === 'asc' ? 'desc' : 'asc'
   } else {
@@ -278,7 +333,7 @@ async function exportar() {
     const r = await exportarCsv({
       entidade: props.entidade,
       endpoint: props.endpoint,
-      colunas: colunasAtivas.value.map(c => ({
+      colunas: colunasAtivas.value.filter(c => !c.virtual).map(c => ({
         campo: c.campo, label: c.label, tipo: c.tipo,
         rotulos: c.mapa ? Object.fromEntries(Object.entries(c.mapa).map(([k, v]) => [k, v.rotulo])) : undefined,
       })),
@@ -305,6 +360,7 @@ onMounted(() => {
 <template>
   <div class="te-container" @click="mostrarSeletorColunas = false">
     <div class="te-header">
+      <h1 v-if="tituloPagina" class="te-titulo">{{ tituloPagina }}</h1>
       <div class="search-inline">
         <i class="mdi mdi-magnify"></i>
         <input v-model="busca" :placeholder="placeholderBusca" @keyup.enter="pesquisar" />
@@ -314,19 +370,57 @@ onMounted(() => {
           <button class="btn-icon" title="Filtros" @click.stop="mostrarFiltroDropdown = !mostrarFiltroDropdown"><i class="mdi mdi-filter-variant"></i></button>
           <ModalFiltro :aberto="mostrarFiltroDropdown" :entidade="entidade" :filtros-salvos="[]" @fechar="mostrarFiltroDropdown = false" @aplicar="onAplicarFiltro" />
         </div>
-        <button class="btn-colunas" @click="mostrarModalColunas = true"><i class="mdi mdi-view-column-outline"></i> Colunas</button>
-        <button class="btn-colunas" :disabled="exportando" aria-label="Exportar CSV" title="Exportar CSV com o filtro e as colunas atuais" @click="exportar"><i class="mdi" :class="exportando ? 'mdi-loading mdi-spin' : 'mdi-download'"></i> {{ exportando ? 'Exportando...' : 'Exportar' }}</button>
+        <button v-if="!celular" class="btn-colunas" @click="mostrarModalColunas = true"><i class="mdi mdi-view-column-outline" aria-hidden="true"></i> Colunas</button>
+        <button class="btn-colunas" :disabled="exportando" aria-label="Exportar CSV" title="Exportar CSV com o filtro e as colunas atuais" @click="exportar"><i class="mdi" :class="exportando ? 'mdi-loading mdi-spin' : 'mdi-download'" aria-hidden="true"></i><span class="te-rotulo-botao"> {{ exportando ? 'Exportando...' : 'Exportar' }}</span></button>
         <span class="total">{{ total }} {{ total === 1 ? 'registro' : 'registros' }}</span>
-        <button v-if="podeCriar" class="btn-novo" @click="abrirNovo"><i class="mdi mdi-plus"></i> Novo</button>
+        <!-- No celular o mesmo botão fica flutuando no canto (sempre à vista). -->
+        <button v-if="podeCriar" class="btn-novo" @click="abrirNovo"><i class="mdi mdi-plus" aria-hidden="true"></i> Novo</button>
       </div>
     </div>
 
     <div class="te-body">
-      <aside class="te-sidebar">
-        <TabsFiltro :entidade="entidade" :campos-estaticos="camposEstaticos" vertical @filtro-alterado="onFiltro" />
+      <button v-if="celular" type="button" class="te-filtros-toggle" :aria-expanded="filtrosAbertos" @click="filtrosAbertos = !filtrosAbertos">
+        <i class="mdi mdi-filter-variant" aria-hidden="true"></i> Filtros salvos <i class="mdi" :class="filtrosAbertos ? 'mdi-chevron-up' : 'mdi-chevron-down'" aria-hidden="true"></i>
+      </button>
+      <!-- Fica montado mesmo recolhido: o TabsFiltro dispara o primeiro filtro ao montar. -->
+      <aside v-show="!celular || filtrosAbertos" class="te-sidebar">
+        <p class="te-sidebar-tit">Filtros salvos</p>
+        <TabsFiltro ref="tabsRef" :entidade="entidade" :campos-estaticos="camposEstaticos" vertical @filtro-alterado="onFiltro" />
       </aside>
       <div class="te-main">
-        <div class="te-table-wrap">
+        <!-- Estado vazio (tabela e cartões): com filtro, oferece limpar; sem, o primeiro cadastro e a importação. -->
+        <div v-if="!carregando && !itens.length" class="te-vazio" role="status">
+          <template v-if="filtrado">
+            <i class="mdi mdi-filter-remove-outline" aria-hidden="true"></i>
+            <p>Nenhum resultado com a busca ou o filtro atual.</p>
+            <button type="button" class="btn-colunas" @click="limparFiltros">Limpar filtros</button>
+          </template>
+          <template v-else>
+            <i class="mdi mdi-tray-plus" aria-hidden="true"></i>
+            <p>{{ textoVazio }}</p>
+            <div class="te-vazio-acoes">
+              <button v-if="podeCriar && acaoVazio" type="button" class="btn-primeiro" @click="abrirNovo">{{ acaoVazio }}</button>
+              <router-link v-if="rotaImportar && administrador" :to="rotaImportar" class="btn-colunas">
+                <i class="mdi mdi-file-upload-outline" aria-hidden="true"></i> Importar planilha
+              </router-link>
+            </div>
+          </template>
+        </div>
+        <ul v-else-if="celular" class="te-cartoes" :aria-label="tituloPagina ?? titulo">
+          <li v-if="carregando && !itens.length" class="te-cartao-msg">Carregando...</li>
+          <li v-for="item in itens" :key="item.Id">
+            <button type="button" class="te-cartao" @click="abrirEditar(item.Id)">
+              <strong v-if="colunaTitulo">{{ colunaTitulo.tipo === 'avatar' ? (item[colunaTitulo.campo] ?? '-') : formatarValor(item, colunaTitulo) }}</strong>
+              <span v-for="col in colunasCartao" :key="col.campo" class="te-cartao-linha">
+                <small>{{ col.label }}</small>
+                <template v-if="col.tipo === 'status'">{{ item[col.campo] ? 'Ativo' : 'Inativo' }}</template>
+                <template v-else-if="col.tipo === 'avatar'">{{ item[col.campo] ?? '-' }}</template>
+                <template v-else>{{ formatarValor(item, col) }}</template>
+              </span>
+            </button>
+          </li>
+        </ul>
+        <div v-else class="te-table-wrap">
           <table>
             <thead>
               <tr>
@@ -336,8 +430,7 @@ onMounted(() => {
               </tr>
             </thead>
             <tbody>
-              <tr v-if="carregando"><td :colspan="colunasAtivas.length" class="msg">Carregando...</td></tr>
-              <tr v-else-if="!itens.length"><td :colspan="colunasAtivas.length" class="msg">Nenhum registro encontrado</td></tr>
+              <tr v-if="carregando && !itens.length"><td :colspan="colunasAtivas.length" class="msg">Carregando...</td></tr>
               <tr v-for="item in itens" :key="item.Id" class="row-click" @click="abrirEditar(item.Id)">
                 <td v-for="col in colunasAtivas" :key="col.campo">
                   <div v-if="col.tipo === 'avatar'" class="cell-avatar">
@@ -409,11 +502,37 @@ tr:hover td{background:var(--bg-elevated)}
 .paginacao span{color:var(--text-muted);font-size:12px}
 .pag-info{font-size:11px;color:var(--text-muted);margin-right:auto}
 
+.te-titulo{margin:0;font-size:18px;font-weight:650;color:var(--text-primary);white-space:nowrap}
+.te-sidebar-tit{margin:0 0 8px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
+.te-vazio{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:48px 20px;text-align:center;color:var(--text-secondary);background:var(--bg-surface);border-left:1px solid var(--border)}
+.te-vazio>.mdi{font-size:34px;color:var(--text-muted)}
+.te-vazio p{margin:0;font-size:14px}
+.te-vazio-acoes{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.te-vazio .btn-colunas{text-decoration:none}
+.btn-primeiro{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border:none;border-radius:8px;background:var(--accent);color:#000;font-size:13px;font-weight:600;cursor:pointer}
+.btn-primeiro:hover{background:var(--accent-hover)}
+.te-filtros-toggle{display:flex;align-items:center;gap:6px;width:100%;padding:10px 14px;border:0;border-bottom:1px solid var(--border);background:var(--bg-secondary);color:var(--text-secondary);font-size:13px;cursor:pointer;font-family:inherit}
+.te-filtros-toggle .mdi:last-child{margin-left:auto}
+.te-cartoes{list-style:none;margin:0;padding:10px;display:flex;flex-direction:column;gap:8px;overflow:auto;flex:1}
+.te-cartao{width:100%;display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg-surface);color:var(--text-secondary);text-align:left;font-size:13px;cursor:pointer;font-family:inherit}
+.te-cartao strong{color:var(--text-primary);font-size:14px;overflow-wrap:anywhere}
+.te-cartao-linha{display:flex;gap:8px;justify-content:space-between}
+.te-cartao-linha small{color:var(--text-muted)}
+.te-cartao-msg{padding:24px;text-align:center;color:var(--text-muted)}
+
 @media (max-width: 768px) {
   .te-body{flex-direction:column}
-  .te-sidebar{width:100%;border-right:none;border-bottom:1px solid var(--border);padding:12px;max-height:140px}
+  .te-sidebar{width:100%;border-right:none;border-bottom:1px solid var(--border);padding:12px;max-height:200px;overflow:auto}
   .te-main{padding-left:0}
   .search-inline{width:100%}
   .te-header{flex-wrap:wrap}
+}
+@media (max-width: 640px) {
+  .te-header{gap:10px;padding:10px 12px}
+  .te-header-right{gap:8px}
+  .te-rotulo-botao{display:none}
+  /* Novo sempre à vista no canto da tela. */
+  .btn-novo{position:fixed;right:16px;bottom:16px;z-index:60;padding:14px 18px;border-radius:999px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+  .te-cartoes{padding-bottom:84px}
 }
 </style>

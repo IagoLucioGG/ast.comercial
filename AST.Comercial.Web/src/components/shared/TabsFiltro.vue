@@ -216,6 +216,8 @@ async function carregarAbas() {
 
 function selecionarAba(aba: Visualizacao) { abaAtiva.value = aba.Id; emit('filtro-alterado', aba.Filtro, aba.Ordenacao, aba.ItensPorPagina, aba.Colunas, aba.Id) }
 function verTodos() { abaAtiva.value = null; emit('filtro-alterado', null, null, 20, null, null) }
+// A lista usa para "Limpar filtros" no estado vazio (volta para Todos e tira o destaque da aba).
+defineExpose({ verTodos })
 
 function abrirModalNova() {
   modoEdicao.value = false

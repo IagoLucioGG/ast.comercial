@@ -87,6 +87,9 @@ function aoCriar(id: number, modeloId: number | null) {
     ordenacao-padrao="CriadoEm desc"
     filtro-base="UltimaRevisao eq true"
     campo-moeda="MoedaId"
+    titulo-pagina="Propostas"
+    texto-vazio="Nenhuma proposta ainda."
+    acao-vazio="Criar a primeira proposta"
     sem-form-interno
     @novo="modalAberto = true"
     @editar="(id: number) => router.push(`/propostas/${id}`)"

@@ -32,6 +32,9 @@ function novo() {
     placeholder-busca="Buscar pedido..."
     ordenacao-padrao="Numero desc"
     campo-moeda="MoedaId"
+    titulo-pagina="Pedidos"
+    texto-vazio="Nenhum pedido ainda. Os pedidos são gerados a partir de uma proposta aprovada ou aceita pelo cliente."
+    acao-vazio="Ir para as propostas"
     sem-form-interno
     @novo="novo"
     @editar="(id: number) => router.push(`/pedidos/${id}`)"

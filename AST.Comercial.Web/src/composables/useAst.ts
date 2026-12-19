@@ -16,7 +16,8 @@ export interface ContagensBriefing {
   negociosAbertos: number; valorAberto: number; atividadesHoje: number; atividadesAtrasadas: number
   propostasVencendo: number; negociosEmRisco: number
 }
-export interface ItemRadar { tipo: string; titulo: string; detalhe: string | null; rota: string; nivel: 'risco' | 'atencao' | 'info'; quando: string | null }
+/** atividadeId vem nas atividades (atrasadas e de hoje), para concluir ou reagendar direto do radar. */
+export interface ItemRadar { tipo: string; titulo: string; detalhe: string | null; rota: string; nivel: 'risco' | 'atencao' | 'info'; quando: string | null; atividadeId?: number | null }
 export interface ClienteDestaque { clienteId: number; nome: string; valorAberto: number; negocios: number; saude: number; resumo: string }
 export interface Briefing {
   geradoEm: string; escopo: string; contagens: ContagensBriefing; frases: string[]

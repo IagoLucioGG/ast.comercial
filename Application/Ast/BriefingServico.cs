@@ -9,7 +9,8 @@ public record ContagensBriefingDto(int NegociosAbertos, decimal ValorAberto, int
     int PropostasVencendo, int NegociosEmRisco);
 
 /// <summary>Item do radar do dia. Tipo: atividade_atrasada, atividade_hoje, proposta_vencendo, negocio_risco. Nivel: risco, atencao, info.</summary>
-public record ItemRadarDto(string Tipo, string Titulo, string? Detalhe, string Rota, string Nivel, DateTime? Quando);
+/// <remarks>AtividadeId: nas atividades, para concluir ou reagendar direto do radar.</remarks>
+public record ItemRadarDto(string Tipo, string Titulo, string? Detalhe, string Rota, string Nivel, DateTime? Quando, long? AtividadeId = null);
 
 public record ClienteDestaqueDto(long ClienteId, string Nome, decimal ValorAberto, int Negocios, int Saude, string Resumo);
 
@@ -83,12 +84,12 @@ public class BriefingServico(AppDbContext db, IIndicadoresNegocioServico indicad
         var radar = new List<ItemRadarDto>();
         radar.AddRange(atrasadas.Select(a => new ItemRadarDto("atividade_atrasada", a.Titulo,
             Detalhe($"Venceu em {ContextoAst.ParaLocal(a.DataVencimento!.Value):dd/MM}", a.Negocio),
-            a.NegocioId is { } nid ? $"/negocios/{nid}" : "/atividades", "risco", a.DataVencimento)));
+            a.NegocioId is { } nid ? $"/negocios/{nid}" : "/atividades", "risco", a.DataVencimento, a.Id)));
         radar.AddRange(emRisco.Take(5).Select(x => new ItemRadarDto("negocio_risco", x.a.Titulo,
             $"{x.a.Cliente} · saúde {x.i!.Saude}% · {x.i.Motivos.FirstOrDefault()}", $"/negocios/{x.a.Id}", "risco", null)));
         radar.AddRange(hoje.Select(a => new ItemRadarDto("atividade_hoje", a.Titulo,
             Detalhe($"Hoje às {ContextoAst.ParaLocal(a.DataVencimento!.Value):HH:mm}", a.Negocio),
-            a.NegocioId is { } nid ? $"/negocios/{nid}" : "/atividades", "atencao", a.DataVencimento)));
+            a.NegocioId is { } nid ? $"/negocios/{nid}" : "/atividades", "atencao", a.DataVencimento, a.Id)));
         radar.AddRange(propostas.Select(p => new ItemRadarDto("proposta_vencendo",
             p.Titulo ?? $"Proposta #{p.Numero ?? p.Id}",
             $"{p.Cliente} · {ContextoAst.Moeda(p.Valor)} · vence {ContextoAst.ParaLocal(p.DataExpiracao!.Value):dd/MM}",

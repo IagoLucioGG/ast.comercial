@@ -22,6 +22,8 @@ import ChecklistNegocio from '@/components/negocio/ChecklistNegocio.vue'
 import { usePermissoes } from '@/composables/usePermissoes'
 import ColaboradoresRegistro from '@/components/detalhe/ColaboradoresRegistro.vue'
 import RemanejarNegocioModal from '@/components/negocio/RemanejarNegocioModal.vue'
+import AtividadeForm from '@/components/atividades/AtividadeForm.vue'
+import { useIndicadoresNegocio } from '@/composables/useIndicadoresNegocio'
 
 const route = useRoute()
 const toast = useToast()
@@ -142,17 +144,41 @@ async function carregarAuxiliares() {
   if (c.status === 'fulfilled') contatos.value = lista<Registro>(c.value).map((x) => ({ id: Number(campo(x, 'Id')), nome: String(campo(x, 'Nome')) }))
 }
 
+// ---- próximo passo: próxima atividade, dias sem movimentação e atalhos ----
+const indicadores = useIndicadoresNegocio()
+const indicador = computed(() => indicadores.porId.value[id.value] ?? null)
+const proxima = computed(() => indicador.value?.proximaAtividade ?? null)
+const proximaAtrasada = computed(() => !!proxima.value?.dataVencimento && new Date(proxima.value.dataVencimento) < new Date())
+const textoParado = computed(() => {
+  const d = indicador.value?.diasParado
+  if (d === undefined || d === null || fechado.value) return ''
+  return d === 0 ? 'Movimentado hoje' : `${d === 1 ? '1 dia' : `${d} dias`} sem movimentação`
+})
+const atividadeAberta = ref(false)
+const vinculoNegocio = computed(() => ({ tipo: 'negocio' as const, id: id.value, rotulo: String(campo(negocio.value, 'Titulo') ?? '') }))
+const rotaNovaProposta = computed(() => ({ path: '/propostas', query: { novo: '1', negocioId: String(id.value), ...(clienteId.value ? { clienteId: String(clienteId.value) } : {}) } }))
+function quandoProxima(iso: string | null): string {
+  if (!iso) return 'sem data'
+  return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+async function aoCriarAtividade() {
+  atividadeAberta.value = false
+  chaveTimeline.value++
+  await indicadores.recarregar([id.value])
+}
+
 async function iniciar() {
   etapas.value = []
   auxPronto.value = false
   await carregar(id.value)
-  if (negocio.value) await carregarAuxiliares()
+  if (negocio.value) await Promise.all([carregarAuxiliares(), indicadores.recarregar([id.value])])
   auxPronto.value = true
 }
 
 async function recarregar() {
   await carregar(id.value, true)
   chaveTimeline.value++
+  indicadores.recarregar([id.value])
 }
 
 async function irParaEtapa(e: EtapaItem) {
@@ -233,6 +259,10 @@ onMounted(iniciar)
               <UiBadge :tom="tomStatus">{{ rotuloStatus }}</UiBadge>
             </div>
             <div class="nd-acoes">
+              <template v-if="!fechado">
+                <button v-if="pode('Atividade', 'criar')" type="button" class="nd-btn" @click="atividadeAberta = true"><i class="mdi mdi-calendar-plus" aria-hidden="true"></i> Nova atividade</button>
+                <RouterLink v-if="pode('Proposta', 'criar')" class="nd-btn" :to="rotaNovaProposta"><i class="mdi mdi-file-document-plus-outline" aria-hidden="true"></i> Nova proposta</RouterLink>
+              </template>
               <template v-if="!fechado && pode('Negocio', 'ganharPerder')">
                 <button class="nd-btn nd-ganhar" :disabled="processando" @click="ganharAberto = true"><i class="mdi mdi-trophy-outline"></i> Ganhar</button>
                 <button class="nd-btn nd-perder" :disabled="processando" @click="perderAberto = true"><i class="mdi mdi-close-circle-outline"></i> Perder</button>
@@ -269,10 +299,22 @@ onMounted(iniciar)
             <div v-if="tipoStatus === 'perdido' && campo(negocio, 'MotivoPerda')"><dt>Motivo da perda</dt><dd>{{ campo(campo(negocio, 'MotivoPerda'), 'Nome') }}</dd></div>
           </dl>
 
+          <!-- Próximo passo: o que vem agora (ou o aviso de que nada está marcado). -->
+          <div v-if="!fechado" class="nd-proximo" :class="{ atrasada: proximaAtrasada, vazio: !proxima }" role="note" aria-label="Próxima atividade">
+            <i class="mdi" :class="proxima ? 'mdi-calendar-clock' : 'mdi-calendar-alert'" aria-hidden="true"></i>
+            <span v-if="proxima">Próxima atividade: <strong>{{ proxima.titulo }}</strong> · {{ quandoProxima(proxima.dataVencimento) }}<template v-if="proximaAtrasada"> (atrasada)</template></span>
+            <span v-else>Nenhuma atividade marcada para este negócio.</span>
+            <span v-if="textoParado" class="nd-parado">{{ textoParado }}</span>
+          </div>
+
           <div class="nd-colab">
             <ColaboradoresRegistro entidade="negocios" :registro-id="id" :pode-editar="!fechado && pode('Negocio', 'editar')" :responsavel-id="responsavelId ?? null" />
           </div>
 
+          <!-- Celular: etapa atual e "n de N" (a barra de etapas não cabe). -->
+          <p v-if="etapas.length && indiceEtapa >= 0" class="nd-etapa-celular">
+            Etapa {{ indiceEtapa + 1 }} de {{ etapas.length }}: <strong>{{ etapas[indiceEtapa]?.nome }}</strong>
+          </p>
           <ol v-if="etapas.length" class="nd-stepper" aria-label="Etapas do funil">
             <li v-for="(e, i) in etapas" :key="e.id" :class="estadoEtapa(i)">
               <button
@@ -296,7 +338,9 @@ onMounted(iniciar)
 
         <section class="nd-aba" :aria-label="abas.find((a) => a.chave === abaAtiva)?.rotulo">
           <DetalheEstado v-if="abaAtiva === 'dados' && !auxPronto" carregando />
-          <DadosEntidade v-else-if="abaAtiva === 'dados'" entidade="Negocio" endpoint="Negocios" :registro="negocio" :padrao="camposPadrao" :formulario-id="formularioDoFunil" :moedas="moedas" @salvo="recarregar" />
+          <!-- Título, valor e previsão já estão no cabeçalho: na leitura ficam só os outros (e sem os vazios). -->
+          <DadosEntidade v-else-if="abaAtiva === 'dados'" entidade="Negocio" endpoint="Negocios" :registro="negocio" :padrao="camposPadrao" :formulario-id="formularioDoFunil" :moedas="moedas"
+            ocultar-vazios :ocultar-campos="['Titulo', 'Valor', 'PrevisaoFechamento']" @salvo="recarregar" />
           <template v-else-if="abaAtiva === 'contatos'">
             <ContatosEntidade v-if="clienteId" :cliente-id="clienteId" :principal-id="campo(negocio, 'PessoaContatoId')" :negocio-id="fechado ? null : id" @principal-alterado="recarregar" />
           </template>
@@ -313,6 +357,7 @@ onMounted(iniciar)
         <RemanejarNegocioModal v-model="remanejarAberto" :negocio-id="id" :funil-atual-id="campo(negocio, 'FunilId') ?? null" @movido="iniciar" />
     <PerderNegocioModal v-model="perderAberto" :negocio-id="id" :titulo="campo(negocio, 'Titulo')" :funil-id="campo(negocio, 'FunilId') ?? null" @perdido="aoPerder" />
         <GanharNegocioModal v-model="ganharAberto" :negocio-id="id" :titulo="campo(negocio, 'Titulo')" @ganho="aoGanhar" />
+        <AtividadeForm v-model="atividadeAberta" :atividade="null" :vinculo-inicial="vinculoNegocio" @salvo="aoCriarAtividade" />
       </template>
     </DetalheEstado>
   </div>
@@ -331,8 +376,20 @@ onMounted(iniciar)
 .nd-cab-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .nd-titulo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
 .nd-titulo h1 { font-size: 20px; font-weight: 600; color: var(--text-primary); margin: 0; overflow-wrap: anywhere; }
-.nd-acoes { display: flex; gap: 8px; }
-.nd-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-primary); color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer; }
+.nd-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.nd-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-primary); color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.nd-proximo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; padding: 8px 12px; border-radius: 8px; background: var(--bg-elevated); font-size: 13px; color: var(--text-secondary); }
+.nd-proximo strong { color: var(--text-primary); }
+.nd-proximo.atrasada { background: var(--danger-soft); color: var(--danger); }
+.nd-proximo.vazio { background: var(--warn-soft, rgba(245, 158, 11, .12)); }
+.nd-parado { margin-left: auto; font-size: 12px; color: var(--text-muted); }
+.nd-etapa-celular { display: none; margin: 14px 0 0; font-size: 13px; color: var(--text-secondary); }
+@media (max-width: 640px) {
+  .nd-cab { padding: 14px; }
+  .nd-stepper { display: none; }
+  .nd-etapa-celular { display: block; }
+  .nd-parado { margin-left: 0; flex-basis: 100%; }
+}
 .nd-btn:hover:not(:disabled) { background: var(--bg-elevated); color: var(--text-primary); }
 .nd-btn:disabled { opacity: .5; cursor: not-allowed; }
 .nd-ganhar { border-color: rgba(34, 197, 94, .5); color: #22c55e; }

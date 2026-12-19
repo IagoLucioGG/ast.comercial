@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import UiModal from '@/components/ui/UiModal.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import GraficoMeta from '@/components/metas/GraficoMeta.vue'
@@ -15,8 +16,13 @@ const auth = useAuthStore()
 type Periodo = 'mes' | 'trimestre' | 'ano' | 'custom'
 type Escopo = 'minhas' | 'equipe' | 'empresa'
 
+const route = useRoute()
 const periodo = ref<Periodo>('mes')
-const escopo = ref<Escopo>('minhas')
+/** O cartão de meta do menu abre aqui no filtro da meta mostrada (?escopo=minhas|equipe|empresa). */
+const escopoDaRota = (['minhas', 'equipe', 'empresa'] as const).find((e) => e === route.query.escopo) ?? null
+const escopo = ref<Escopo>(escopoDaRota ?? 'minhas')
+/** Aviso quando a tela trocou sozinha do filtro "Minhas" (vazio) para um que tem meta. */
+const avisoEscopo = ref('')
 const hoje = new Date()
 const pad = (n: number) => String(n).padStart(2, '0')
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`
@@ -92,8 +98,26 @@ async function carregarOpcoes() {
   }
 }
 
-onMounted(() => { carregarOpcoes(); carregar() })
-watch([periodo, escopo, customIni, customFim], carregar)
+/** Na primeira abertura sem filtro na rota: sem meta própria, mostra as da equipe; sem essas, as da empresa. */
+async function carregarInicial() {
+  await carregar()
+  if (escopoDaRota || metas.value.length || erro.value) return
+  for (const alternativa of ['equipe', 'empresa'] as const) {
+    escopo.value = alternativa // o watch não dispara no meio deste laço: ele é ligado depois
+    await carregar()
+    if (metas.value.length) {
+      avisoEscopo.value = `Você não tem meta própria neste período; mostrando as metas ${alternativa === 'equipe' ? 'das equipes' : 'da empresa'}.`
+      return
+    }
+  }
+  escopo.value = 'minhas'
+  await carregar()
+}
+onMounted(async () => {
+  carregarOpcoes()
+  await carregarInicial()
+  watch([periodo, escopo, customIni, customFim], () => { avisoEscopo.value = ''; carregar() })
+})
 
 // ---- formulário / exclusão
 const formAberto = ref(false)
@@ -166,15 +190,15 @@ const escopos: { v: Escopo; r: string }[] = [{ v: 'minhas', r: 'Minhas' }, { v: 
       </div>
     </div>
 
+    <p v-if="avisoEscopo && !carregando" class="aviso-escopo" role="status"><i class="mdi mdi-information-outline" aria-hidden="true"></i> {{ avisoEscopo }}</p>
     <div v-if="carregando" class="estado" role="status"><i class="mdi mdi-loading mdi-spin"></i> Carregando metas…</div>
     <div v-else-if="erro" class="estado err" role="alert">
       <i class="mdi mdi-alert-circle-outline"></i> {{ erro }}
       <button class="b sec" @click="carregar">Tentar de novo</button>
     </div>
     <div v-else-if="!metas.length" class="estado">
-      <i class="mdi mdi-flag-checkered"></i>
-      <p>Nenhuma meta neste período e filtro.</p>
-      <button class="b pri" @click="novaMeta">Criar meta</button>
+      <i class="mdi mdi-flag-checkered" aria-hidden="true"></i>
+      <p>Nenhuma meta neste período e filtro. Use <strong>Nova meta</strong> para criar.</p>
     </div>
 
     <div v-else class="grade">
@@ -266,6 +290,7 @@ const escopos: { v: Escopo; r: string }[] = [{ v: 'minhas', r: 'Minhas' }, { v: 
 .b:disabled { opacity: .6; cursor: default; }
 .estado { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 12px; color: var(--text-secondary); background: var(--bg-surface); border: 1px dashed var(--border); border-radius: 10px; }
 .estado .mdi { font-size: 28px; color: var(--text-muted); }
+.aviso-escopo { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--text-secondary); font-size: 13px; }
 .estado.err, .estado.err .mdi { color: var(--danger); }
 .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
 .card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }

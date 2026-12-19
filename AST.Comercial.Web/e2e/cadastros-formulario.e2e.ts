@@ -54,11 +54,11 @@ test.describe('Cadastros seguem o formulário da entidade', () => {
       await modal.getByPlaceholder('Buscar cliente pelo nome...').fill(dados.clienteNome.slice(0, 8))
       await modal.getByRole('option', { name: dados.clienteNome }).click()
       await modal.locator('#cf-nome').fill(nome)
-      await modal.getByRole('button', { name: 'Salvar' }).click()
+      await modal.getByRole('button', { name: 'Criar', exact: true }).click()
       await expect(toast(page, `Preencha o campo "${p.rotulo}".`)).toBeVisible()
 
       await modal.getByLabel(p.rotulo).fill('CTT-001')
-      await modal.getByRole('button', { name: 'Salvar' }).click()
+      await modal.getByRole('button', { name: 'Criar', exact: true }).click()
       await expect(toast(page, 'Contato criado.')).toBeVisible()
       const id = await idPorFiltro('PessoasContato', `Nome eq '${nome}'`)
       expect(await valorDoCampo('PessoaContato', id, p.campoId)).toBe('CTT-001')

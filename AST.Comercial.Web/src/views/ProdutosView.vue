@@ -117,6 +117,9 @@ onMounted(verificarNovo)
         :campos-busca="['Nome', 'Codigo']"
         placeholder-busca="Buscar produto..."
         ordenacao-padrao="Nome asc"
+        texto-vazio="Nenhum produto ainda."
+        acao-vazio="Cadastrar o primeiro produto"
+        rota-importar="/admin/importacao-dados"
         sem-form-interno
         @novo="abrirNovo"
         @editar="abrirDetalhe"

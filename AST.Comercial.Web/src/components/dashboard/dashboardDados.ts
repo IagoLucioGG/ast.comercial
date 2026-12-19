@@ -150,19 +150,27 @@ export function negociosAbertos(status: StatusNeg[]): Promise<TotalMoeda[]> {
   return agrupar('Negocios', `(${filtroAberto(status)})`, ['MoedaId']).then(paraTotais)
 }
 
-async function fechadosNoPeriodo(status: StatusNeg[], tipo: number, p: Intervalo): Promise<TotalMoeda[]> {
+/** Recorte por responsável (null = todos que o usuário vê; lista vazia = nenhum). */
+export function filtroResponsaveis(ids: number[] | null): string {
+  if (ids === null) return ''
+  if (!ids.length) return 'ResponsavelId eq -1'
+  return `(${ids.map((id) => `ResponsavelId eq ${id}`).join(' or ')})`
+}
+
+async function fechadosNoPeriodo(status: StatusNeg[], tipo: number, p: Intervalo, responsaveis: number[] | null): Promise<TotalMoeda[]> {
   const ids = idsDoTipo(status, tipo)
   if (!ids.length) return []
-  const filtro = `(${lista(ids)}) and FechadoEm ge ${iso(p.ini)} and FechadoEm lt ${iso(p.fim)}`
+  const filtro = [`(${lista(ids)}) and FechadoEm ge ${iso(p.ini)} and FechadoEm lt ${iso(p.fim)}`, filtroResponsaveis(responsaveis)].filter(Boolean).join(' and ')
   return agrupar('Negocios', filtro, ['MoedaId']).then(paraTotais)
 }
 
-export const negociosGanhos = (s: StatusNeg[], p: Intervalo) => fechadosNoPeriodo(s, 1, p)
-export const negociosPerdidos = (s: StatusNeg[], p: Intervalo) => fechadosNoPeriodo(s, 2, p)
+export const negociosGanhos = (s: StatusNeg[], p: Intervalo, r: number[] | null = null) => fechadosNoPeriodo(s, 1, p, r)
+export const negociosPerdidos = (s: StatusNeg[], p: Intervalo, r: number[] | null = null) => fechadosNoPeriodo(s, 2, p, r)
 
-/** Propostas que aguardam aprovação (Pendente) ou revisão, ignorando modelos. */
-export async function propostasAguardando(): Promise<TotalMoeda[]> {
-  const linhas = await agrupar('Propostas', 'IsTemplate eq false and UltimaRevisao eq true', ['StatusAprovacao', 'MoedaId'])
+/** Propostas que aguardam aprovação (Pendente) ou revisão, ignorando modelos; com recorte por responsável. */
+export async function propostasAguardando(responsaveis: number[] | null = null): Promise<TotalMoeda[]> {
+  const filtro = ['IsTemplate eq false and UltimaRevisao eq true', filtroResponsaveis(responsaveis)].filter(Boolean).join(' and ')
+  const linhas = await agrupar('Propostas', filtro, ['StatusAprovacao', 'MoedaId'])
   const aguardando = linhas.filter((l) => {
     const s = pega(l, 'StatusAprovacao')
     return s === 0 || s === 3 || s === 'Pendente' || s === 'EmRevisao'

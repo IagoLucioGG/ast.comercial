@@ -42,6 +42,17 @@ public class ClientesController(IClienteServico servico) : ODataController
         return removido ? NoContent() : NotFound();
     }
 
+    /// <summary>Resumo comercial de até 100 clientes: GET odata/Clientes@Resumo?ids=1,2,3.</summary>
+    [HttpGet("odata/Clientes@Resumo")]
+    public async Task<ActionResult> Resumo([FromQuery] string? ids, CancellationToken ct)
+    {
+        var lista = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => long.TryParse(x, out var v) ? v : 0).Where(v => v > 0).ToList();
+        var r = await servico.ResumoAsync(lista, ct);
+        // PascalCase como as respostas OData (fora do roteamento OData o padrão seria camelCase).
+        return new JsonResult(r, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = null });
+    }
+
     [EnableQuery]
     [HttpGet("odata/Clientes@Origens")]
     public IQueryable<OrigemContato> ObterOrigens() => servico.ObterOrigens();

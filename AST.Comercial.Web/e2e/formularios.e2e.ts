@@ -77,12 +77,12 @@ test.describe('Formulários por funil', () => {
     await modal.getByLabel('Título *').fill(titulo)
     await modal.getByLabel('Cliente *').fill(dados.clienteNome.slice(0, 8))
     await modal.getByRole('option', { name: dados.clienteNome }).click()
-    await modal.getByRole('button', { name: 'Criar negócio' }).click()
+    await modal.getByRole('button', { name: 'Criar', exact: true }).click()
     await expect(modal.getByText('Preencha Previsão de fechamento.')).toBeVisible()
 
     await modal.getByLabel('Previsão de fechamento').fill('2027-03-15')
     await modal.getByLabel('Origem').fill('Feira de março')
-    await modal.getByRole('button', { name: 'Criar negócio' }).click()
+    await modal.getByRole('button', { name: 'Criar', exact: true }).click()
     await expect(toast(page, 'Negócio criado.')).toBeVisible()
 
     const api = await apiComo(ADMIN)

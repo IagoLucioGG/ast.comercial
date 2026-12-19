@@ -78,6 +78,37 @@ test.describe('Atividades', () => {
     expect((await atividadePorTitulo(titulo))?.Concluida).toBe(true)
   })
 
+  test('reagenda pela linha e conclui várias selecionadas', async ({ page }) => {
+    const atrasada = unico('Retornar proposta')
+    const outra = unico('Confirmar visita')
+    const ontem = new Date(); ontem.setDate(ontem.getDate() - 1); ontem.setHours(14, 30, 0, 0)
+    const api = await apiComo(ADMIN)
+    await ok(await api.post('/odata/Atividades', { data: { Titulo: atrasada, DataVencimento: ontem.toISOString() } }))
+    await ok(await api.post('/odata/Atividades', { data: { Titulo: outra, DataVencimento: ontem.toISOString() } }))
+    await api.dispose()
+
+    await page.goto('/atividades')
+    await expect(page.locator('li.item').first()).toBeVisible()
+    // Com mais de 5 atrasadas, a lista mostra só as primeiras até pedir todas.
+    const verTodas = page.getByRole('button', { name: /Ver todas as \d+ atrasadas/ })
+    if (await verTodas.count()) await verTodas.click()
+    await page.getByRole('button', { name: `Reagendar ${atrasada}` }).click()
+    await page.getByRole('menu', { name: `Reagendar ${atrasada}` }).getByRole('menuitem', { name: /^Amanhã/ }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Atividade reagendada para' })).toBeVisible()
+    const nova = new Date((await atividadePorTitulo(atrasada))!.DataVencimento!)
+    const esperado = new Date(); esperado.setDate(esperado.getDate() + 1)
+    expect([nova.getDate(), nova.getHours(), nova.getMinutes()]).toEqual([esperado.getDate(), 14, 30])
+
+    await page.getByRole('button', { name: /Selecionar/ }).click()
+    await page.getByLabel(`Selecionar ${atrasada}`).check()
+    await page.getByLabel(`Selecionar ${outra}`).check()
+    const lote = page.getByRole('region', { name: 'Ações nas selecionadas' })
+    await expect(lote).toContainText('2 selecionadas')
+    await lote.getByRole('button', { name: /Concluir/ }).click()
+    await expect(page.getByRole('status').filter({ hasText: '2 atividades concluídas.' })).toBeVisible()
+    expect((await atividadePorTitulo(outra))?.Concluida).toBe(true)
+  })
+
   test('edita e exclui', async ({ page }) => {
     const titulo = unico('Ligar depois')
     await criarPelaTela(page, titulo)

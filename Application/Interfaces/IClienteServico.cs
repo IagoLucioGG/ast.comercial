@@ -12,6 +12,8 @@ public interface IClienteServico
     Task<Cliente> CriarAsync(Delta<Cliente> delta, CancellationToken ct = default, VerificacaoDuplicidade duplicidade = VerificacaoDuplicidade.Nenhuma);
     Task<Cliente?> AtualizarAsync(long id, Delta<Cliente> delta, CancellationToken ct = default, VerificacaoDuplicidade duplicidade = VerificacaoDuplicidade.Nenhuma);
     Task<bool> RemoverAsync(long id, CancellationToken ct = default);
+    /// <summary>Por cliente: negócios abertos (quantidade e valor), última atividade concluída e próxima atividade em aberto.</summary>
+    Task<IReadOnlyList<ResumoClienteDto>> ResumoAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default);
 
     IQueryable<OrigemContato> ObterOrigens();
     Task<OrigemContato> CriarOrigemAsync(Delta<OrigemContato> delta, CancellationToken ct = default);

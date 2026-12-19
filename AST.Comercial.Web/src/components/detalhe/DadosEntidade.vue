@@ -43,8 +43,13 @@ const props = defineProps<{
   somenteLeitura?: boolean
   /** Moedas (odata/Moedas) para o símbolo dos campos monetários. */
   moedas?: MoedaInfo[]
+  /** Na leitura, esconde campos sem valor (com o botão "Mostrar campos vazios"). Na edição aparecem todos. */
+  ocultarVazios?: boolean
+  /** Campos já mostrados no cabeçalho da tela: só aparecem na edição. */
+  ocultarCampos?: string[]
 }>()
 const emit = defineEmits<{ salvo: [] }>()
+const mostrarVazios = ref(false)
 
 const toast = useToast()
 const carregando = ref(false)
@@ -292,6 +297,36 @@ function exibir(def: CampoDef): string {
   return String(v)
 }
 
+// ---- leitura enxuta: sem os campos vazios e sem os que o cabeçalho já mostra ----
+// Obrigatório vazio continua à vista: é o que falta preencher.
+function escondidoNativo(c: CampoDef): boolean {
+  if (editando.value) return false
+  if (props.ocultarCampos?.includes(c.nome)) return true
+  return !!props.ocultarVazios && !mostrarVazios.value && c.tipo !== 'bool' && !obrigNativo(c) && exibir(c) === '-'
+}
+function escondidoPers(p: Personalizado): boolean {
+  if (editando.value || !props.ocultarVazios || mostrarVazios.value) return false
+  return !obrigPers(p) && exibirPersonalizado(p) === '-'
+}
+/** Campo da seção que aparece agora (nativo ou personalizado). */
+function campoAparece(c: CampoDef): boolean {
+  if (c.campoId) { const p = persPorId(c.campoId); return !!p && !ocultoPers(p) && !escondidoPers(p) }
+  return !ocultoNativo(c) && !escondidoNativo(c)
+}
+const qtdVazios = computed(() => {
+  if (!props.ocultarVazios || editando.value) return 0
+  let n = 0
+  for (const s of secoes.value) for (const c of s.campos) {
+    if (c.campoId) { const p = persPorId(c.campoId); if (p && !ocultoPers(p) && exibirPersonalizado(p) === '-') n++ }
+    else if (!ocultoNativo(c) && !props.ocultarCampos?.includes(c.nome) && c.tipo !== 'bool' && exibir(c) === '-') n++
+  }
+  for (const p of personalizadosVisiveis.value) if (exibirPersonalizado(p) === '-') n++
+  return n
+})
+
+const nadaVisivel = computed(() => !editando.value && !carregando.value && !!(props.ocultarVazios || props.ocultarCampos?.length)
+  && !secoes.value.some((s) => s.campos.some(campoAparece)) && !personalizadosVisiveis.value.some((p) => !escondidoPers(p)))
+
 function toggleSecao(id: number) {
   if (colapsadas.value.has(id)) colapsadas.value.delete(id)
   else colapsadas.value.add(id)
@@ -370,8 +405,13 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
 
 <template>
   <DetalheEstado :carregando="carregando" :erro="erro" @tentar="carregarLayout">
-    <div class="dd-barra" v-if="!somenteLeitura">
-      <template v-if="!editando">
+    <div class="dd-barra" v-if="!somenteLeitura || qtdVazios">
+      <button v-if="qtdVazios" type="button" class="dd-link" :aria-pressed="mostrarVazios" @click="mostrarVazios = !mostrarVazios">
+        {{ mostrarVazios ? 'Esconder campos vazios' : `Mostrar campos vazios (${qtdVazios})` }}
+      </button>
+      <span class="dd-espaco"></span>
+      <template v-if="somenteLeitura" />
+      <template v-else-if="!editando">
         <button class="dd-btn" @click="iniciarEdicao"><i class="mdi mdi-pencil-outline"></i> Editar</button>
       </template>
       <template v-else>
@@ -382,7 +422,10 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
       </template>
     </div>
 
-    <section v-for="(s, i) in secoes" :key="`${s.id}-${i}`" class="dd-secao">
+    <p v-if="nadaVisivel" class="dd-nada">
+      {{ ocultarCampos?.length ? 'Os dados preenchidos já aparecem no cabeçalho.' : 'Nenhum dado preenchido.' }} Use <strong>Editar</strong> para completar.
+    </p>
+    <section v-for="(s, i) in secoes" v-show="editando || s.campos.some(campoAparece)" :key="`${s.id}-${i}`" class="dd-secao">
       <button
         v-if="s.id !== null"
         class="dd-secao-head"
@@ -394,7 +437,7 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
       <h4 v-else-if="secoes.length > 1 || i === 0" class="dd-secao-titulo">{{ s.nome }}</h4>
       <div v-if="s.id === null || !colapsadas.has(s.id)" class="dd-grade" :style="{ gridTemplateColumns: `repeat(${s.colunas}, minmax(0, 1fr))` }">
         <template v-for="c in s.campos.filter((x) => !ocultoNativo(x))" :key="c.nome">
-        <div v-if="c.campoId" v-show="persPorId(c.campoId) && !ocultoPers(persPorId(c.campoId)!)" class="dd-campo" :style="estiloLargura(c, s.colunas)">
+        <div v-if="c.campoId" v-show="persPorId(c.campoId) && !ocultoPers(persPorId(c.campoId)!) && !escondidoPers(persPorId(c.campoId)!)" class="dd-campo" :style="estiloLargura(c, s.colunas)">
           <template v-if="persPorId(c.campoId)">
             <template v-if="editando && !bloqPers(persPorId(c.campoId)!)">
               <CampoDoFormulario
@@ -413,7 +456,7 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
             </template>
           </template>
         </div>
-        <div v-else class="dd-campo" :class="{ largo: c.tipo === 'area' }" :style="estiloLargura(c, s.colunas)">
+        <div v-else v-show="!escondidoNativo(c)" class="dd-campo" :class="{ largo: c.tipo === 'area' }" :style="estiloLargura(c, s.colunas)">
           <label :for="`dd-${c.nome}`" :class="{ obrig: obrigNativo(c) && editando }">{{ c.rotulo }}<i v-if="editando && bloqNativo(c) && !c.somenteLeitura" class="mdi mdi-lock-outline dd-cadeado" title="Bloqueado por uma regra do campo" aria-label="bloqueado"></i></label>
           <template v-if="editando && !bloqNativo(c)">
             <textarea v-if="c.tipo === 'area'" :id="`dd-${c.nome}`" v-model="valores[c.nome]" rows="3"></textarea>
@@ -437,7 +480,7 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
     <section v-if="personalizadosVisiveis.length" class="dd-secao">
       <h4 class="dd-secao-titulo">Campos personalizados</h4>
       <div class="dd-grade" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
-        <div v-for="c in personalizadosVisiveis" :key="c.Id" class="dd-campo" :class="{ largo: c.Tipo === 'TextoLongo' || c.Tipo === 'Html' }">
+        <div v-for="c in personalizadosVisiveis" v-show="!escondidoPers(c)" :key="c.Id" class="dd-campo" :class="{ largo: c.Tipo === 'TextoLongo' || c.Tipo === 'Html' }">
           <template v-if="editando && !bloqPers(c)">
             <CampoDoFormulario
               :campo="{ Id: c.Id, NomeCampoFixo: null, CampoId: c.Id, Rotulo: c.Nome, Placeholder: null, Dica: c.Descricao ?? null, Obrigatorio: obrigPers(c), SomenteLeitura: false }"
@@ -460,7 +503,11 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
 </template>
 
 <style scoped>
-.dd-barra { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 14px; }
+.dd-barra { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 14px; }
+.dd-espaco { flex: 1; }
+.dd-nada { margin: 0 0 12px; font-size: 13px; color: var(--text-muted); }
+.dd-link { padding: 0; border: 0; background: none; color: var(--accent); font-size: 13px; cursor: pointer; font-family: inherit; }
+.dd-link:hover { text-decoration: underline; }
 .dd-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-secondary); font-size: 13px; cursor: pointer; }
 .dd-btn:hover:not(:disabled) { background: var(--bg-elevated); color: var(--text-primary); }
 .dd-btn:disabled { opacity: .5; cursor: not-allowed; }

@@ -11,7 +11,7 @@ async function criarNegocioPelaTela(page: Page, titulo: string, valor: string) {
   await modal.getByLabel('Cliente *').fill(dados.clienteNome.slice(0, 8))
   await modal.getByRole('option', { name: dados.clienteNome }).click()
   await modal.getByLabel('Valor').fill(valor)
-  await modal.getByRole('button', { name: 'Criar negócio' }).click()
+  await modal.getByRole('button', { name: 'Criar', exact: true }).click()
   await expect(modal).toBeHidden()
 }
 
@@ -41,7 +41,7 @@ test.describe('Negócios como administrador', () => {
   test('formulário recusa salvar sem título e sem cliente', async ({ page }) => {
     await page.goto('/negocios?novo=1')
     const modal = page.getByRole('dialog', { name: 'Novo negócio' })
-    await modal.getByRole('button', { name: 'Criar negócio' }).click()
+    await modal.getByRole('button', { name: 'Criar', exact: true }).click()
 
     await expect(modal.getByText('Informe o título.')).toBeVisible()
     await expect(modal.getByText('Selecione um cliente da lista.')).toBeVisible()

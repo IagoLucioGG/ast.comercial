@@ -64,6 +64,10 @@ onMounted(verificarNovo)
     :campos-busca="['Nome', 'Email', 'Cargo']"
     placeholder-busca="Buscar por nome, e-mail ou cargo..."
     ordenacao-padrao="Nome asc"
+    titulo-pagina="Contatos"
+    texto-vazio="Nenhum contato ainda."
+    acao-vazio="Cadastrar o primeiro contato"
+    rota-importar="/admin/importacao-dados"
     sem-form-interno
     @novo="abrirNovo"
     @editar="abrirContato"

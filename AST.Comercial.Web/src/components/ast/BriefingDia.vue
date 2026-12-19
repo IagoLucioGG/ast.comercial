@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { SUGESTOES_AST, useAst, type EscopoBriefing } from '@/composables/useAst'
+import { SUGESTOES_AST, useAst, type EscopoBriefing, type ItemRadar } from '@/composables/useAst'
+import { useToast } from '@/composables/useToast'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import { ATALHOS_REAGENDAR, concluirAtividadeId, novaData, reagendarAtividade, rotuloData, type AtalhoReagendar } from '@/composables/reagendarAtividade'
 import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
@@ -21,6 +24,31 @@ const icone: Record<string, string> = {
 }
 
 function trocar(e: EscopoBriefing) { ast.carregarBriefing(e) }
+
+// ---- ações no radar: concluir e reagendar sem sair do Resumo ----
+const emit = defineEmits<{ 'atividade-alterada': [] }>()
+const toast = useToast()
+const ocupado = ref<number | null>(null)
+async function acaoAtividade(r: ItemRadar, fn: () => Promise<void>, mensagem: string) {
+  if (!r.atividadeId) return
+  ocupado.value = r.atividadeId
+  try {
+    await fn()
+    toast.success(mensagem)
+    emit('atividade-alterada')
+    await ast.carregarBriefing()
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Não foi possível alterar a atividade.')
+  } finally {
+    ocupado.value = null
+  }
+}
+const concluirRadar = (r: ItemRadar) => acaoAtividade(r, () => concluirAtividadeId(r.atividadeId!), 'Atividade concluída.')
+function reagendarRadar(r: ItemRadar, atalho: AtalhoReagendar) {
+  const d = novaData(atalho, r.quando)
+  return acaoAtividade(r, () => reagendarAtividade(r.atividadeId!, d), `Atividade reagendada para ${rotuloData(d)}.`)
+}
+const plural = (n: number | undefined, um: string, varios: string) => `${n ?? 0} ${(n ?? 0) === 1 ? um : varios}`
 onMounted(() => { ast.carregarStatus(); ast.carregarBriefing(ast.briefingEscopo.value) })
 </script>
 
@@ -50,7 +78,7 @@ onMounted(() => { ast.carregarStatus(); ast.carregarBriefing(ast.briefingEscopo.
         </div>
         <div class="bd-kpis">
           <div class="bd-kpi"><span>Negócios abertos</span><strong>{{ c?.negociosAbertos }}</strong><small>{{ moeda(c?.valorAberto ?? 0) }}</small></div>
-          <div class="bd-kpi"><span>Atividades hoje</span><strong>{{ c?.atividadesHoje }}</strong><small :class="{ ruim: c?.atividadesAtrasadas }">{{ c?.atividadesAtrasadas }} atrasada(s)</small></div>
+          <div class="bd-kpi"><span>Atividades hoje</span><strong>{{ c?.atividadesHoje }}</strong><small :class="{ ruim: c?.atividadesAtrasadas }">{{ plural(c?.atividadesAtrasadas, 'atrasada', 'atrasadas') }}</small></div>
           <div class="bd-kpi"><span>Propostas vencendo</span><strong>{{ c?.propostasVencendo }}</strong><small>próximos 7 dias</small></div>
           <div class="bd-kpi"><span>Em risco</span><strong :class="{ ruim: c?.negociosEmRisco }">{{ c?.negociosEmRisco }}</strong><small>saúde abaixo de 45%</small></div>
         </div>
@@ -59,10 +87,23 @@ onMounted(() => { ast.carregarStatus(); ast.carregarBriefing(ast.briefingEscopo.
       <div class="bd-card">
         <p class="bd-rot">Radar do dia</p>
         <p v-if="!ast.briefing.value.radar.length" class="bd-vazio">Nada pendente no radar. Bom momento para prospectar.</p>
-        <button v-for="(r, i) in ast.briefing.value.radar" :key="i" type="button" class="bd-radar" :class="r.nivel" @click="router.push(r.rota)">
-          <i class="mdi" :class="icone[r.tipo] ?? 'mdi-circle-small'" aria-hidden="true"></i>
-          <span><strong>{{ r.titulo }}</strong><small v-if="r.detalhe">{{ r.detalhe }}</small></span>
-        </button>
+        <ul v-else class="bd-lista" aria-label="Radar do dia">
+          <li v-for="(r, i) in ast.briefing.value.radar" :key="i" class="bd-radar" :class="r.nivel">
+            <button type="button" class="bd-radar-abrir" @click="router.push(r.rota)">
+              <i class="mdi" :class="icone[r.tipo] ?? 'mdi-circle-small'" aria-hidden="true"></i>
+              <span><strong>{{ r.titulo }}</strong><small v-if="r.detalhe">{{ r.detalhe }}</small></span>
+            </button>
+            <div v-if="r.atividadeId" class="bd-radar-acoes">
+              <button type="button" class="bd-acao" :disabled="ocupado !== null" :aria-label="`Concluir ${r.titulo}`" title="Concluir" @click="concluirRadar(r)">
+                <i class="mdi mdi-check" aria-hidden="true"></i><span class="bd-acao-txt">Concluir</span>
+              </button>
+              <UiMenu v-slot="{ escolher }" rotulo="Reagendar" icone="mdi-calendar-arrow-right" :rotulo-acessivel="`Reagendar ${r.titulo}`">
+                <button v-for="a in ATALHOS_REAGENDAR" :key="a.chave" type="button" role="menuitem" :disabled="ocupado !== null"
+                  @click="escolher(() => reagendarRadar(r, a.chave))">{{ a.rotulo }} <small>({{ rotuloData(novaData(a.chave, r.quando)) }})</small></button>
+              </UiMenu>
+            </div>
+          </li>
+        </ul>
       </div>
     </template>
   </section>
@@ -94,12 +135,26 @@ onMounted(() => { ast.carregarStatus(); ast.carregarBriefing(ast.briefingEscopo.
 .bd-kpi small { font-size: 12px; color: var(--text-secondary); }
 .ruim { color: var(--danger) !important; }
 .bd-vazio { font-size: 13px; color: var(--text-muted); }
-.bd-radar { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; color: var(--text-primary); }
+.bd-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.bd-radar { display: flex; align-items: center; gap: 8px; border-radius: 8px; }
 .bd-radar:hover { background: var(--bg-elevated); }
-.bd-radar i { font-size: 18px; width: 30px; height: 30px; flex-shrink: 0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent); }
-.bd-radar.risco i { background: var(--danger-soft); color: var(--danger); }
-.bd-radar.atencao i { background: var(--warn-soft); color: var(--warn); }
-.bd-radar span { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
-.bd-radar small { color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-radar-abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px; border: 0; background: none; text-align: left; cursor: pointer; color: var(--text-primary); font-family: inherit; }
+.bd-radar-acoes { display: flex; gap: 6px; padding-right: 6px; flex-shrink: 0; }
+.bd-radar-acoes :deep(.ui-menu-botao), .bd-acao { padding: 5px 10px; font-size: 12px; }
+.bd-acao { display: inline-flex; align-items: center; gap: 4px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-primary); cursor: pointer; font-family: inherit; }
+.bd-acao:hover:not(:disabled) { border-color: var(--success, #22c55e); color: var(--success, #22c55e); }
+.bd-acao:disabled { opacity: .5; cursor: default; }
+.bd-radar-abrir > i { font-size: 18px; width: 30px; height: 30px; flex-shrink: 0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent); }
+.bd-radar.risco .bd-radar-abrir > i { background: var(--danger-soft); color: var(--danger); }
+.bd-radar.atencao .bd-radar-abrir > i { background: var(--warn-soft); color: var(--warn); }
+.bd-radar-abrir > span { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
+.bd-radar-abrir small { color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 900px) { .bd-grade { grid-template-columns: 1fr; } }
+/* Celular: ações em ícone, abaixo do texto quando não cabem. */
+@media (max-width: 640px) {
+  .bd-radar { flex-wrap: wrap; }
+  .bd-radar-acoes { padding: 0 8px 8px 48px; }
+  .bd-acao-txt { display: none; }
+  .bd-kpi strong { font-size: 20px; }
+}
 </style>

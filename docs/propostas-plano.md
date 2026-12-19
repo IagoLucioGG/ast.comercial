@@ -182,3 +182,25 @@ Cada fase fecha com testes de integração e de tela, documentação e commit lo
   proposta sem modelo, bloqueio de endereços internos) e o e2e de documento baixando o PDF pela equipe e pelo cliente.
   Conferência visual: cabeçalho e rodapé repetidos em todas as páginas de uma tabela longa. Totais: back 433,
   vitest 82, ponta a ponta 82.
+
+### P5a. Envio e rastreio ✅ (commit `0ed6032`)
+
+- **E-mail**: botão Enviar na proposta → aba E-mail com para (o e-mail do destinatário já vem), cópia, assunto,
+  mensagem e "Anexar o PDF". O e-mail leva a mensagem (como texto, sem HTML do usuário), o botão "Ver a proposta",
+  o código e a validade. Responder vai para o responsável da proposta. Até 10 destinatários e 10 cópias, endereços
+  validados, quebra de linha no assunto não vira cabeçalho. Falha do servidor de e-mail fica registrada com o motivo.
+- **Configuração** (MailKit, SMTP padrão): `Email:Remetente`, `Email:RemetenteNome`, `Email:Smtp:Host|Porta|Seguranca|Usuario|Senha`
+  e `App:UrlPublica` (endereço do sistema no link). Desenvolvimento: **Mailpit** local
+  (`%LOCALAPPDATA%\AST.Comercial\mailpit\mailpit.exe`, SMTP 127.0.0.1:1025, caixa em http://127.0.0.1:8025).
+  Produção (EKS): Amazon SES por SMTP (porta 587, StartTls) com usuário e senha em secret. `Email:Pasta` grava .eml
+  (testes de tela). Sem configuração, o envio responde 503 com o motivo.
+- **WhatsApp**: aba WhatsApp com o celular do destinatário e a mensagem; abre o `wa.me` com a mensagem e o link.
+- **Link**: gera e copia um link com código próprio.
+- **Rastreio**: cada envio tem um código no link (`/p/{chave}?e=...`). Cada abertura fica registrada (sem guardar o IP
+  em claro); a mesma visita em 30 minutos conta uma vez. A aba **Envios** mostra quando, como, para quem, quem enviou,
+  situação, aberturas por envio e as aberturas recentes (navegador e sistema). A primeira abertura dispara o gatilho
+  novo **"Proposta visualizada"** nas automações.
+- **Enviar = compartilhar**: valem as regras de aprovação e de revisão atual, e o documento é gerado de novo.
+- **Link vencido**: antes dava "não encontrada"; agora abre com o aviso "o prazo terminou" e não aceita resposta.
+- **Migração** `EnviosAberturasProposta`.
+- **Testes**: `PropostasEnvioTests` (6) e `e2e/propostas-envio.e2e.ts` (2). Totais: back 439, vitest 82, ponta a ponta 84.

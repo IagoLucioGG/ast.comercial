@@ -38,7 +38,29 @@ depois das mudanças; as demais são da revisão original.
   "Importar planilha" para o administrador; vazio por busca ou filtro com **Limpar filtros**; "Filtros salvos" no painel.
 - **B2**: "2 atrasadas" em vez de "2 atrasada(s)"; também no ganhos/perdidos.
 
-Ficam para o próximo lote: M4, M5, M6, M7, M9, M10 e B3 a B7.
+Lote 2 feito (commit 2486cf2): M4, M5, M6, M7, M9, M10, B3, B4 e B5; B6 investigado. Com isso, todos os itens desta
+revisão estão tratados. As capturas 14 a 20 e 28 foram refeitas; `19b-calendario-dia.png` é nova.
+- **M4**: novo negócio com Responsável (padrão: quem cria) e Previsão de fechamento; a previsão segue a exigência do
+  formulário rápido do funil.
+- **M5**: nova atividade com vencimento hoje na próxima hora cheia (depois das 23h, amanhã 9h), Responsável e uma busca
+  única de vínculo (negócios, clientes e contatos ao mesmo tempo).
+- **M6**: no Novo cliente, ao sair do CNPJ válido a tela busca os dados públicos e preenche só os campos vazios (razão
+  social, nome, e-mail, telefone, CEP, endereço, cidade, UF), com a situação cadastral. Endpoint `GET api/cnpj/{cnpj}`
+  (valida os dígitos antes; consulta a BrasilAPI com host fixo e 8 s de tempo; exige ver Cliente). Responsável não entrou:
+  o formulário vem do banco e o servidor já põe quem cria.
+- **M7**: rótulos sem o prefixo do funil quando há um só, texto inteiro na dica, títulos em duas linhas, "R$" nos campos
+  de valor, linha com menos de 3 pontos desenhada como barras, ações num menu ⋯ (Ampliar continua à vista).
+- **M9**: sem o Ast ligado, a barra do topo diz "Ast não configurado" (admin: botão Configurar; vendedor: dica) e a
+  pergunta não é enviada; a gaveta mostra só o aviso.
+- **M10**: dica com hora, vínculo e título; "+N mais" abre o dia; visão **Dia** (agenda com "Sem horário"); atrasadas
+  com fundo próprio; arrastar para outro dia reagenda mantendo a hora.
+- **B3**: "Automações em execução" (fila de processamento) e "Registro de alterações" (registros), com a descrição.
+- **B4**: Novo produto com máscara de moeda em Preço base e Custo e Unidade em lista (com "Outra…"). A edição do produto
+  (ProdutoDadosForm) ainda usa os campos antigos.
+- **B5**: Aprovações atualiza ao voltar para a aba e a cada 60 s (sem notificações no front, não há evento para ouvir).
+- **B6**: no banco de desenvolvimento não há automações; as 8 atividades "Retornar contato (1)/(2)" foram criadas em 2
+  segundos no dia 07/12, por um script de dados de demonstração. Não é comportamento do sistema. Fica a sugestão de a
+  ação "Criar tarefa" das automações ganhar a opção de não repetir tarefa aberta com o mesmo título no registro.
 
 Não entraram: detalhe de pedido e de produto (a base de demonstração não tem pedidos nem produtos) e as telas de
 Configurações por dentro (cadastros do admin), que seguem o mesmo padrão de lista.

@@ -3,7 +3,42 @@
 Mesma abordagem da revisão de propostas (`docs/revisao-ux-propostas.md`). As capturas são do ambiente de
 desenvolvimento, com os dados de demonstração, em desktop 1440×900 e celular 390×844, como administrador e como
 vendedor (Carlos). Estão em `docs/revisao-ux-geral/`. Cada item traz o problema, por que importa, a sugestão e o esforço
-(P = horas, M = até 1 dia, G = mais de 1 dia). Nada aqui foi alterado ainda.
+(P = horas, M = até 1 dia, G = mais de 1 dia).
+
+## Situação
+Lote 1 feito (commit d1eb08d): A1 a A6, M1, M2, M3 e M8, mais B1 e B2. As capturas 01 a 07, 13 e 21 a 26 foram refeitas
+depois das mudanças; as demais são da revisão original.
+- **A1**: os números de "agora" (negócios abertos, atividades, propostas vencendo, em risco) ficam só no briefing. Abaixo,
+  **Resultados do período** (ganhos, conversão, propostas aguardando aprovação) segue o mesmo recorte Meus/Minha
+  equipe/Todos e diz qual é. O Radar do dia tem **Concluir** e **Reagendar** (amanhã ou próxima semana) em cada atividade
+  (o briefing passou a mandar o id da atividade). No celular os cartões ficam em duas colunas.
+- **A2**: no celular (até 640 px) as listas viram cartões (título e três informações), o **Novo** flutua no canto e os
+  filtros salvos ficam recolhidos em "Filtros salvos". Vale para todas as telas da TabelaEntidade.
+- **A3**: Clientes com Nome, Responsável, Negócios abertos, Valor em aberto, Última atividade e Cidade/UF; CNPJ, e-mail,
+  telefone, status, origem, situação e data de criação ficam em Colunas. Os números vêm de um endpoint novo,
+  `GET odata/Clientes@Resumo?ids=` (até 100 por vez, com os filtros de empresa e visibilidade). O valor soma os negócios
+  sem converter moeda. O `$expand` da lista passou a pedir só os campos usados (`Responsavel($select=Nome)`).
+- **A4**: cabeçalho do cliente com **Novo negócio** (já com o cliente escolhido), **Nova atividade** (já vinculada),
+  **Ligar** e **E-mail**, e o resumo (responsável, negócios abertos e valor, última e próxima atividade). A aba Dados
+  esconde os campos vazios, com "Mostrar campos vazios (N)"; obrigatórios vazios continuam à vista.
+- **A5**: o cartão do menu diz "Sua meta do mês", "Meta da equipe" ou "Meta da empresa" e nunca mostra a meta pessoal
+  de outra pessoa; o título abre Metas no filtro da meta. Metas sem meta própria no período passa sozinha para as da
+  equipe ou da empresa, com aviso. No vazio ficou só um botão (B1).
+- **A6**: Hoje antes de Atrasadas; atrasadas mostram 5 com "Ver todas as N"; **Reagendar** em cada linha (amanhã,
+  próxima semana, escolher data); **Selecionar** para concluir ou adiar várias. No celular o título aparece inteiro.
+- **M1**: os vendedores viraram um seletor "Responsável" com a quantidade; a frase do gestor virou dica no seletor de
+  funil; o selo "12d" explica "12 dias sem movimentação"; a coluna é "Ganhos no mês"; no toque a dica fala do menu ⋮.
+- **M2**: cabeçalho do negócio com **Nova atividade** e **Nova proposta**, a próxima atividade (ou o aviso de que não há)
+  e os dias sem movimentação; a aba Dados não repete título, valor e previsão e esconde os vazios; no celular a barra
+  de etapas vira "Etapa 2 de 3: Proposta enviada". Dias **na etapa** não existem no sistema; ficou "sem movimentação".
+- **M3**: botão final "Criar" ao criar e "Salvar" ao editar (cliente, contato, negócio, atividade); "Criar e abrir"
+  continua quando a tela abre o registro (produto, proposta). Títulos "Novo cliente"/"Novo contato"; rótulos sem caixa
+  alta no contato; o placeholder não repete o rótulo. A atividade continua numa gaveta (o formulário é maior).
+- **M8**: título nas listas (Clientes, Contatos, Pedidos, Propostas); vazio com o texto da tela, o botão de criar e
+  "Importar planilha" para o administrador; vazio por busca ou filtro com **Limpar filtros**; "Filtros salvos" no painel.
+- **B2**: "2 atrasadas" em vez de "2 atrasada(s)"; também no ganhos/perdidos.
+
+Ficam para o próximo lote: M4, M5, M6, M7, M9, M10 e B3 a B7.
 
 Não entraram: detalhe de pedido e de produto (a base de demonstração não tem pedidos nem produtos) e as telas de
 Configurações por dentro (cadastros do admin), que seguem o mesmo padrão de lista.

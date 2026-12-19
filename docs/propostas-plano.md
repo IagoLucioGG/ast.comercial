@@ -124,3 +124,39 @@ Cada fase fecha com testes de integração e de tela, documentação e commit lo
   e tudo travado.
 - **Testes**: `PropostasRevisoesTests` (6 de integração), `compararRevisoes.spec.ts` (6 unitários) e
   `e2e/propostas-revisoes.e2e.ts` (3 de tela). Totais: back 394, vitest 82, ponta a ponta 80.
+
+### P3. Documento ✅ (commit `877f6c4`)
+
+- **Motor novo** (`Application/Documentos/MotorDocumento.cs`, com AngleSharp). Antes, só `<field key>` era trocado:
+  o editor gravava `path` e os modelos importados da Ploomes tinham texto `$proposta.Campo`, então quase nada era
+  preenchido. Agora o motor aceita as três formas:
+  - `<field path="$proposta.Valor" format="extenso">` (editor);
+  - `<field format="d">[Proposta.Data]</field>` (HTML da Ploomes);
+  - texto `$proposta.Data de validade` ou `$proposta.Valor|extenso` (modelos importados). O nome pode ter espaços e
+    acentos; vale o maior trecho que é um campo.
+- **Dados**: proposta (código, subtotal, validade, responsável, destinatário...), cliente, contato destinatário,
+  negócio (etapa, funil), responsável (sem senha nem token), sua empresa (logo), itens com o produto, blocos (seções de
+  produtos, com subtotal; itens sem seção entram num bloco final), parcelas, `$hoje` e campos personalizados de
+  proposta, cliente, contato, negócio, item e produto. Nomes da Ploomes têm apelidos (validade, CNPJ, valor unitário...).
+- **Formatos**: moeda, data, data e hora, número, decimal, percentual, **por extenso** (reais e centavos),
+  maiúsculas, minúsculas. Sem formato, vale o tipo do campo.
+- **Estrutura**: `data-each="itens|blocos|parcelas"` repete o elemento (linhas de tabela, blocos com seus itens),
+  com `data-filter` opcional; `data-if="expressão"` mostra só se for verdadeiro (mesma linguagem das fórmulas).
+- **Avisos**: campo que não existe, campo fora da repetição, condição com erro e formato desconhecido aparecem na
+  pré-visualização. O campo desconhecido sai do documento (o marcador nunca chega ao cliente).
+- **Segurança**: valores entram sempre como texto. Scripts, iframes, formulários, eventos `on*` e links
+  `javascript:` saem do resultado. O documento continua num iframe com sandbox.
+- **Página**: cabeçalho, rodapé, margens (mm) e quebra de página entre seções no modelo (migração
+  `DocumentoModeloLayout`). Página A4 com `@page` (vale na impressão e no PDF da P4).
+- **Gravado na proposta**: "Gerar e salvar" grava o documento (`DocumentoGeradoEm`). Compartilhar gera de novo
+  enquanto o cliente não respondeu. Depois da resposta, o documento respondido não muda (para mudar, revise).
+  "Desatualizado" compara o documento salvo com o que o modelo geraria agora. PATCH não altera o documento.
+  Revisão antiga só mostra o salvo.
+- **Tela**: aba Documento com escolha do modelo (padrão da empresa), pré-visualização com avisos, documento salvo,
+  situação e "Gerar e salvar". Editor do modelo com catálogo de campos do servidor (busca e formato), blocos prontos
+  (tabela de itens, itens por bloco, parcelas, valor por extenso, condição, data de hoje, quebra de página), abas
+  Cabeçalho e Rodapé, margens e pré-visualização com uma proposta real.
+- **Link público**: mostra a página gerada.
+- **Testes**: `MotorDocumentoTests` (18 unitários, inclusive o HTML real da Ploomes), `PropostasDocumentoTests`
+  (5 de integração, inclusive "todo campo do catálogo é preenchido") e `e2e/propostas-documento.e2e.ts` (2 de tela).
+  Totais: back 417, vitest 82, ponta a ponta 82.

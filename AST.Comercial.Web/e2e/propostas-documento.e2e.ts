@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ADMIN, ESTADO_ADMIN, apiComo, lerDados, ok, unico } from './apoio'
+import { ADMIN, ESTADO_ADMIN, apiComo, itemMais, lerDados, ok, unico } from './apoio'
 
 // Propostas P3: documento gerado do modelo (campos, repetições, avisos), salvo na proposta e mostrado no link.
 
@@ -42,6 +42,26 @@ test.describe('Propostas: documento', () => {
     expect(m.MargemSuperior).toBe(25)
     expect(m.CabecalhoHtml).toContain('path="$proposta.Codigo"')
     expect(secoes.value[0]!.ConteudoHtml).toContain('data-each="itens"')
+  })
+
+  test('lista de modelos duplica e exclui pela tela', async ({ page }) => {
+    const nome = unico('Modelo da lista')
+    const id = await modeloComSecao(nome, '<p>Olá</p>')
+    await page.goto('/admin/modelos-documentos')
+    const tabela = page.getByRole('table', { name: 'Modelos de documento' })
+    const linha = tabela.getByRole('row').filter({ hasText: nome }).first()
+    await expect(linha).toContainText('Equipes: todas')
+    await linha.getByRole('button', { name: `Duplicar ${nome}` }).click()
+    await expect(toast(page, `Criado "Cópia de ${nome}".`)).toBeVisible()
+
+    const copia = tabela.getByRole('row').filter({ hasText: `Cópia de ${nome}` })
+    await copia.getByRole('button', { name: `Excluir Cópia de ${nome}` }).click()
+    await page.getByRole('dialog', { name: 'Excluir modelo' }).getByRole('button', { name: 'Excluir' }).click()
+    await expect(toast(page, 'Modelo excluído.')).toBeVisible()
+    await expect(copia).toHaveCount(0)
+
+    await linha.getByRole('button', { name: `Editar ${nome}` }).click()
+    await expect(page).toHaveURL(new RegExp(`/admin/modelo-documento/${id}$`))
   })
 
   test('painel Uso define o padrão e a nova proposta já vem com ele', async ({ page }) => {
@@ -100,7 +120,7 @@ test.describe('Propostas: documento', () => {
     await page.getByRole('button', { name: /Baixar PDF/ }).click()
     expect((await download).suggestedFilename()).toMatch(/^PRO-\d+-1 - Proposta com documento .+\.pdf$/)
 
-    await page.getByRole('button', { name: 'Compartilhar' }).click()
+    await (await itemMais(page, 'Compartilhar')).click()
     await expect(toast(page, 'Link gerado.')).toBeVisible()
     const link = await page.getByLabel('Link público da proposta').inputValue()
 

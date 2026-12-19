@@ -97,4 +97,36 @@ public class PropostasModelosTests(ApiFixture api) : TesteApi(api)
             foreach (var m in new[] { a, b }) await admin.DeleteAsync($"/odata/ModelosDocumento({m})");
         }
     }
+
+    [Fact]
+    public async Task Duplicar_copia_secoes_e_alcance_mas_nao_o_padrao()
+    {
+        using var admin = await ComoAsync(Cenario.EmailAdminA);
+        var original = await ModeloAsync(admin, "Original", new { Padrao = true, EquipesPermitidas = new[] { C.EquipeNorte }, FunisPermitidos = new[] { C.FunilPadrao }, FunisPadrao = new[] { C.FunilPadrao }, MargemSuperior = 25 });
+        long copia = 0;
+        try
+        {
+            var resp = await admin.PostAsync($"/odata/ModelosDocumento({original})/Duplicar", Json(new { }));
+            await EsperarAsync(resp, HttpStatusCode.Created);
+            copia = (await LerJsonAsync(resp)).GetProperty("Id").GetInt64();
+
+            var m = await Api.NoBancoAsync(C.EmpresaA, db => db.ModelosDocumento.IgnoreQueryFilters().AsNoTracking().Include(x => x.Secoes).SingleAsync(x => x.Id == copia));
+            Assert.StartsWith("Cópia de ", m.Nome);
+            Assert.False(m.Padrao);
+            Assert.Empty(m.FunisPadrao);
+            Assert.Equal([C.EquipeNorte], m.EquipesPermitidas);
+            Assert.Equal([C.FunilPadrao], m.FunisPermitidos);
+            Assert.Equal(25, m.MargemSuperior);
+            Assert.Contains("<h1>Original</h1>", Assert.Single(m.Secoes).ConteudoHtml);
+            Assert.True((await LerModeloAsync(original)).Padrao); // o original continua padrão
+
+            using var ana = await ComoAsync(Cenario.EmailAna);
+            await EsperarAsync(await ana.PostAsync($"/odata/ModelosDocumento({original})/Duplicar", Json(new { })), HttpStatusCode.Forbidden);
+            await EsperarAsync(await admin.PostAsync("/odata/ModelosDocumento(999999)/Duplicar", Json(new { })), HttpStatusCode.NotFound);
+        }
+        finally
+        {
+            foreach (var m in new[] { original, copia }.Where(x => x > 0)) await admin.DeleteAsync($"/odata/ModelosDocumento({m})");
+        }
+    }
 }

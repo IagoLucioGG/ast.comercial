@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { odataGet, odataPatch, odataPost, odataDelete, odataRequest, apiRequest, montarQuery } from '@/services/api'
 import { useToast } from '@/composables/useToast'
@@ -43,7 +43,8 @@ async function carregarListas() {
   ])
   equipes.value = e.status === 'fulfilled' ? e.value.value ?? [] : []
   funis.value = f.status === 'fulfilled' ? f.value.value ?? [] : []
-}type Lista = 'EquipesPermitidas' | 'FunisPermitidos' | 'FunisPadrao'
+}
+type Lista = 'EquipesPermitidas' | 'FunisPermitidos' | 'FunisPadrao'
 const marcado = (lista: Lista, id: number) => (modelo.value?.[lista] ?? []).includes(id)
 function alternar(lista: Lista, id: number) {
   if (!modelo.value) return
@@ -105,17 +106,84 @@ async function carregar() {
 
 async function carregarCatalogo() {
   try { catalogo.value = await apiRequest<GrupoCatalogo[]>('GET', '/api/campos-documento') } catch { catalogo.value = [] }
+  // Os campos sem texto foram rotulados com o caminho antes do catálogo chegar: troca pelo rótulo.
+  editorRef.value?.querySelectorAll('field').forEach((f) => {
+    const caminho = f.getAttribute('path')
+    if (caminho && f.textContent === `[${caminho}]`) f.textContent = `[${rotuloDoCaminho(caminho)}]`
+  })
 }
 
 function guardarEditor() { if (editorRef.value && parte.value && !modoFonte.value) htmlAtual.value = editorRef.value.innerHTML }
 function abrir(p: NonNullable<typeof parte.value>) { guardarEditor(); parte.value = p; modoFonte.value = false; nextTick(() => sincronizarEditor()) }
-function sincronizarEditor() { if (editorRef.value) editorRef.value.innerHTML = htmlAtual.value }
-function onEditorInput() { if (editorRef.value) htmlAtual.value = editorRef.value.innerHTML }
+function sincronizarEditor() {
+  if (!editorRef.value) return
+  editorRef.value.innerHTML = htmlAtual.value
+  rotularCampos()
+  destacarCamposTexto()
+}
+function onEditorInput() { if (editorRef.value) htmlAtual.value = editorRef.value.innerHTML; destacarCamposTexto() }
+
+/** Rótulo de um caminho do catálogo ("$cliente.Nome" → "Cliente · Nome"); sem catálogo, o próprio caminho. */
+function rotuloDoCaminho(caminho: string): string {
+  for (const g of catalogo.value) {
+    const c = g.campos.find((x) => x.caminho.toLowerCase() === caminho.toLowerCase())
+    if (c) return `${g.rotulo} · ${c.rotulo}`
+  }
+  return caminho
+}
+/** Campo sem texto (modelos importados) vira uma etiqueta com o nome do campo; o servidor troca a etiqueta inteira pelo valor. */
+function rotularCampos() {
+  editorRef.value?.querySelectorAll('field').forEach((f) => {
+    const caminho = f.getAttribute('path')
+    if (caminho && !f.textContent?.trim()) f.textContent = `[${rotuloDoCaminho(caminho)}]`
+    if (!f.hasAttribute('contenteditable')) f.setAttribute('contenteditable', 'false')
+  })
+}
+
+/**
+ * Campos escritos como texto ($cliente.Nome) ganham destaque via CSS Custom Highlight API, que não mexe no HTML.
+ * Navegador sem a API: segue sem destaque.
+ */
+const REGEX_CAMPO_TEXTO = /\$\p{L}[\p{L}\p{N}_]*(?:\.[\p{L}\p{N}_]+)*(?:\|[A-Za-z0-9]+)?/gu
+type RegistroDestaques = { set(nome: string, h: unknown): void; delete(nome: string): void }
+function destaques(): { registro: RegistroDestaques; Destaque: new (...r: Range[]) => unknown } | null {
+  const registro = (globalThis.CSS as unknown as { highlights?: RegistroDestaques } | undefined)?.highlights
+  const Destaque = (globalThis as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight
+  return registro && Destaque ? { registro, Destaque } : null
+}
+/** Estilo do destaque injetado em tempo de execução (o minificador de CSS do build ainda não aceita ::highlight). */
+function garantirEstiloDestaque() {
+  if (document.getElementById('estilo-campo-texto')) return
+  const s = document.createElement('style')
+  s.id = 'estilo-campo-texto'
+  s.textContent = '::highlight(campo-texto){background-color:#fff3cd;color:#8a5a00}'
+  document.head.appendChild(s)
+}
+function destacarCamposTexto() {
+  const api = destaques()
+  const raiz = editorRef.value
+  if (!api) return
+  garantirEstiloDestaque()
+  if (!raiz || modoFonte.value) { api.registro.delete('campo-texto'); return }
+  const faixas: Range[] = []
+  const percurso = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT)
+  for (let n = percurso.nextNode(); n; n = percurso.nextNode()) {
+    if (n.parentElement?.closest('field')) continue
+    for (const m of (n.nodeValue ?? '').matchAll(REGEX_CAMPO_TEXTO)) {
+      const r = document.createRange()
+      r.setStart(n, m.index ?? 0)
+      r.setEnd(n, (m.index ?? 0) + m[0].length)
+      faixas.push(r)
+    }
+  }
+  api.registro.set('campo-texto', new api.Destaque(...faixas))
+}
+onBeforeUnmount(() => destaques()?.registro.delete('campo-texto'))
 const ehAtiva = (tipo: string, id?: number) => parte.value?.tipo === tipo && (id === undefined || (parte.value.tipo === 'secao' && parte.value.secao.Id === id))
 
 function toggleFonte() {
   if (modoFonte.value) { modoFonte.value = false; nextTick(() => sincronizarEditor()) }
-  else { guardarEditor(); modoFonte.value = true }
+  else { guardarEditor(); modoFonte.value = true; destacarCamposTexto() }
 }
 
 function inserirHtml(html: string) {
@@ -296,7 +364,7 @@ onMounted(async () => { await carregar(); await Promise.all([carregarCatalogo(),
     <button @click="execCmd('insertHorizontalRule')"><i class="mdi mdi-minus"></i></button>
     <button @click="execCmd('insertHTML','&lt;table border=1 cellpadding=5 style=width:100%&gt;&lt;tr&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;')"><i class="mdi mdi-table"></i></button>
     <span class="em-sep"></span>
-    <button :class="{ativo:modoFonte}" @click="toggleFonte"><i class="mdi mdi-code-tags"></i> Código fonte</button>
+    <button class="em-tb-texto" :class="{ativo:modoFonte}" @click="toggleFonte"><i class="mdi mdi-code-tags"></i> Código fonte</button>
   </div>
   <div class="em-tabs" role="tablist" aria-label="Partes do modelo">
     <button class="em-tab" :class="{ativo:ehAtiva('cabecalho')}" @click="abrir({ tipo: 'cabecalho' })"><i class="mdi mdi-page-layout-header"></i> Cabeçalho</button>
@@ -366,6 +434,7 @@ onMounted(async () => { await carregar(); await Promise.all([carregarCatalogo(),
 .em-msg{font-size:11px;color:var(--accent)}
 .em-toolbar{display:flex;align-items:center;gap:1px;padding:4px 12px;border-bottom:1px solid var(--border);flex-shrink:0}
 .em-toolbar button{width:28px;height:26px;border:none;background:transparent;color:var(--text-secondary);cursor:pointer;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:14px}.em-toolbar button:hover{background:var(--bg-elevated);color:var(--text-primary)}.em-toolbar button.ativo{background:var(--accent);color:#000}
+.em-toolbar button.em-tb-texto{width:auto;gap:4px;padding:0 8px;white-space:nowrap;font-size:12px}
 .em-sep{width:1px;height:18px;background:var(--border);margin:0 4px}
 .em-tabs{display:flex;gap:0;border-bottom:1px solid var(--border);padding:0 12px;flex-shrink:0;overflow-x:auto}
 .em-tab{display:flex;align-items:center;gap:4px;padding:7px 12px;border:none;background:transparent;color:var(--text-muted);font-size:11px;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}.em-tab:hover{color:var(--text-primary)}.em-tab.ativo{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
@@ -419,4 +488,3 @@ onMounted(async () => { await carregar(); await Promise.all([carregarCatalogo(),
 .em-avisos{font-size:12px;color:#f59e0b}.em-avisos ul{margin:4px 0 0;padding-left:18px;color:var(--text-secondary)}
 .em-sidebar{width:220px}
 </style>
-

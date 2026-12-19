@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { apiRequest, odataRequest } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { baixarPdf } from '@/composables/usePropostaApi'
+import { aoCarregarIframe } from '@/composables/alturaIframe'
 
 /**
  * Documento da proposta: pré-visualização com o modelo (não grava), "Gerar e salvar" (o que o cliente vê no link)
@@ -133,7 +134,7 @@ watch(() => props.versao, () => { carregarSalvo(); if (vista.value === 'previa')
     <p v-else-if="carregando" class="aviso">Montando o documento...</p>
     <p v-else-if="!html" class="aviso">{{ vista === 'salvo' ? 'Nenhum documento salvo.' : 'O modelo não gerou conteúdo para esta proposta.' }}</p>
     <!-- sandbox sem allow-scripts: o HTML do servidor nunca executa script -->
-    <iframe v-if="html && !carregando" class="frame" sandbox="" :srcdoc="html" :title="vista === 'salvo' ? 'Documento salvo' : 'Pré-visualização do documento'"></iframe>
+    <iframe v-if="html && !carregando" class="frame" sandbox="allow-same-origin" :srcdoc="html" @load="aoCarregarIframe($event, 480)" :title="vista === 'salvo' ? 'Documento salvo' : 'Pré-visualização do documento'"></iframe>
   </div>
 </template>
 

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import UiTabs, { type AbaConfig } from '@/components/ui/UiTabs.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
 import PropostaItensTab from '@/components/propostas/PropostaItensTab.vue'
 import PropostaParcelasTab from '@/components/propostas/PropostaParcelasTab.vue'
 import PropostaDocumentoTab from '@/components/propostas/PropostaDocumentoTab.vue'
@@ -18,7 +19,7 @@ import { ApiError, odataAction, odataRequest, montarQuery } from '@/services/api
 import { useToast } from '@/composables/useToast'
 import { useAuthStore } from '@/stores/auth'
 import {
-  listarTodos, numeroDaProposta, statusAprovacaoNome, statusAprovacaoVisual, paraInputData, deInputData,
+  listarTodos, numeroDaProposta, vencimentoProposta, haQuantosDias, statusAprovacaoNome, statusAprovacaoVisual, paraInputData, deInputData,
   type Proposta, type ItemProposta, type ParcelaProposta, type Moeda,
 } from '@/composables/usePropostaApi'
 import { usePropostaTotais, formatarMoeda, arredondar, registrarSimbolos } from '@/composables/usePropostaTotais'
@@ -95,6 +96,7 @@ async function carregar() {
     carregarComplementos(p)
     carregarCodigoAtual(p)
     carregarAprovacao()
+    carregarResumoEnvios()
   } catch (e) {
     erro.value = e instanceof ApiError && e.status === 404 ? 'Proposta não encontrada.' : (e instanceof Error ? e.message : 'Falha ao carregar a proposta.')
   } finally {
@@ -364,15 +366,7 @@ async function duplicar() {
 
 // ---------- vencimento ----------
 /** "Vence em 2 dias" (até 3 dias) ou "Venceu em 10/03" enquanto o cliente não respondeu. */
-const vencimento = computed(() => {
-  const v = proposta.value?.DataExpiracao
-  if (!v || respostaNome.value !== 'Aguardando' || somenteLeitura.value) return null
-  const fim = new Date(v).getTime()
-  const dias = Math.ceil((fim - Date.now()) / 86_400_000)
-  if (fim <= Date.now()) return { texto: `Venceu em ${new Date(v).toLocaleDateString('pt-BR')}`, tom: 'perigo' }
-  if (dias <= 3) return { texto: dias <= 1 ? 'Vence em menos de 1 dia' : `Vence em ${dias} dias`, tom: 'aviso' }
-  return null
-})
+const vencimento = computed(() => (respostaNome.value === 'Aguardando' && !somenteLeitura.value ? vencimentoProposta(proposta.value?.DataExpiracao) : null))
 
 // ---------- enviar ----------
 const modalEnviar = ref(false)
@@ -381,6 +375,7 @@ const versaoEnvios = ref(0)
 const responsavelNome = computed(() => useAuthStore().nome || null)
 async function aoEnviar() {
   versaoEnvios.value++
+  carregarResumoEnvios()
   versaoDoc.value++
   await recarregarAprovacao()
 }
@@ -418,6 +413,27 @@ const respostaVisual = computed(() => {
     default: return { rotulo: 'Aguardando resposta', tom: 'neutro' as const }
   }
 })
+// ---------- faixa de situação ----------
+interface ResumoEnvios { envios: { criadoEm: string; situacao: string }[]; aberturas: number; ultimaAbertura: string | null }
+const resumoEnvios = ref<ResumoEnvios | null>(null)
+async function carregarResumoEnvios() {
+  try { resumoEnvios.value = await odataRequest<ResumoEnvios>('GET', `Propostas(${id.value})/Envios`) } catch { resumoEnvios.value = null }
+}
+/** "Enviada há 2 dias · aberta 3 vezes"; sem envio, diz se o link já existe. */
+const situacaoEnvio = computed(() => {
+  const r = resumoEnvios.value
+  const ultimo = r?.envios.map((e) => e.criadoEm).sort().at(-1)
+  const partes: string[] = []
+  if (ultimo) partes.push(`Enviada ${haQuantosDias(ultimo)}`)
+  else partes.push(proposta.value?.Compartilhada ? 'Link gerado, não enviada' : 'Não enviada')
+  if (r && r.aberturas > 0) partes.push(`aberta ${r.aberturas === 1 ? '1 vez' : `${r.aberturas} vezes`}`)
+  else if (ultimo) partes.push('ainda não aberta')
+  return partes.join(' · ')
+})
+/** O bloco de aprovação só aparece quando há aprovação (status, solicitação ou erro ao carregar). */
+const mostrarAprovacao = computed(() => !somenteLeitura.value && (statusNome.value !== null || solicitacoes.value.length > 0 || !!erroAprov.value))
+const pedidoLiberado = computed(() => !ehDocumento.value && (statusNome.value === 'Aprovada' || respostaNome.value === 'Aceita'))
+
 function dataHoraBR(iso?: string | null): string {
   if (!iso) return '-'
   const d = new Date(iso)
@@ -449,9 +465,13 @@ watch(id, carregar)
           <span class="numero">{{ numeroExibido }}<template v-if="ehDocumento"> · Documento</template><template v-if="somenteLeitura"> · revisão antiga</template></span>
           <h1>{{ proposta.Titulo || 'Sem título' }}</h1>
           <div class="meta">
-            <span v-if="clienteNome"><i class="mdi mdi-domain"></i> {{ clienteNome }}</span>
-            <UiBadge :tom="status.tom">{{ status.rotulo }}</UiBadge>
-            <UiBadge v-if="proposta.Compartilhada" tom="info">Compartilhada</UiBadge>
+            <span v-if="clienteNome"><i class="mdi mdi-domain" aria-hidden="true"></i> {{ clienteNome }}</span>
+          </div>
+          <!-- Faixa de situação: aprovação (só se houver), envio e aberturas, resposta e validade. -->
+          <div class="situacao" role="group" aria-label="Situação da proposta">
+            <UiBadge v-if="statusNome !== null" :tom="status.tom">{{ status.rotulo }}</UiBadge>
+            <span v-if="!somenteLeitura" class="envio"><i class="mdi mdi-send-outline" aria-hidden="true"></i> {{ situacaoEnvio }}</span>
+            <UiBadge :tom="respostaVisual.tom">{{ respostaVisual.rotulo }}</UiBadge>
             <span v-if="vencimento" class="vence" :class="vencimento.tom" role="note">{{ vencimento.texto }}</span>
           </div>
         </div>
@@ -460,19 +480,32 @@ watch(id, carregar)
           <strong>{{ formatarMoeda(totais.total.value, moeda) }}</strong>
         </div>
         <div v-if="!somenteLeitura" class="acoes">
-          <button type="button" class="btn sucesso" :disabled="executando || statusNome === 'Aprovada'" @click="pedirDecisao('aprovar')"><i class="mdi mdi-check"></i> Aprovar</button>
-          <button type="button" class="btn perigo" :disabled="executando || statusNome === 'Rejeitada'" @click="pedirDecisao('rejeitar')"><i class="mdi mdi-close"></i> Rejeitar</button>
-          <button
-            type="button" class="btn primario" :disabled="compartilhando || !!bloqueioCompartilhar"
-            :title="bloqueioCompartilhar" @click="compartilhar"
-          ><i class="mdi" :class="bloqueioCompartilhar ? 'mdi-lock-outline' : 'mdi-share-variant'"></i> Compartilhar</button>
           <button
             type="button" class="btn primario" :disabled="!!bloqueioCompartilhar" :title="bloqueioCompartilhar || 'Enviar por e-mail, WhatsApp ou link'"
             @click="modalEnviar = true"
-          ><i class="mdi mdi-send-outline"></i> Enviar</button>
-          <button type="button" class="btn" :disabled="revisando" title="Cria a próxima revisão com o mesmo número; esta fica como histórico" @click="revisar"><i class="mdi mdi-file-replace-outline"></i> Revisar</button>
-          <button type="button" class="btn" :disabled="duplicando" @click="duplicar"><i class="mdi mdi-content-copy"></i> Duplicar</button>
-          <GerarPedidoBotao v-if="!ehDocumento" :proposta-id="id" :liberada="statusNome === 'Aprovada' || respostaNome === 'Aceita'" />
+          ><i class="mdi" :class="bloqueioCompartilhar ? 'mdi-lock-outline' : 'mdi-send-outline'" aria-hidden="true"></i> Enviar</button>
+          <button type="button" class="btn" :disabled="revisando" title="Cria a próxima revisão com o mesmo número; esta fica como histórico" @click="revisar"><i class="mdi mdi-file-replace-outline" aria-hidden="true"></i> Revisar</button>
+          <GerarPedidoBotao v-if="pedidoLiberado" :proposta-id="id" :liberada="true" />
+          <!-- Aprovar e rejeitar à vista só com aprovação pendente; fora disso ficam no menu. -->
+          <template v-if="statusNome === 'Pendente'">
+            <button type="button" class="btn sucesso" :disabled="executando" @click="pedirDecisao('aprovar')"><i class="mdi mdi-check" aria-hidden="true"></i> Aprovar</button>
+            <button type="button" class="btn perigo" :disabled="executando" @click="pedirDecisao('rejeitar')"><i class="mdi mdi-close" aria-hidden="true"></i> Rejeitar</button>
+          </template>
+          <UiMenu v-slot="{ escolher }" rotulo="Mais" rotulo-acessivel="Mais ações">
+            <button
+              v-if="!linkPublico" type="button" role="menuitem" :disabled="compartilhando || !!bloqueioCompartilhar" :title="bloqueioCompartilhar"
+              @click="escolher(compartilhar)"
+            ><i class="mdi" :class="bloqueioCompartilhar ? 'mdi-lock-outline' : 'mdi-share-variant'" aria-hidden="true"></i> Compartilhar</button>
+            <button v-else type="button" role="menuitem" @click="escolher(copiarLink)"><i class="mdi mdi-link-variant" aria-hidden="true"></i> Copiar link</button>
+            <button type="button" role="menuitem" :disabled="duplicando" @click="escolher(duplicar)"><i class="mdi mdi-content-copy" aria-hidden="true"></i> Duplicar</button>
+            <hr />
+            <button type="button" role="menuitem" :disabled="solicitando || emFluxo" @click="escolher(solicitarAprovacao)"><i class="mdi mdi-send-check-outline" aria-hidden="true"></i> Solicitar aprovação</button>
+            <template v-if="statusNome !== 'Pendente'">
+              <button type="button" role="menuitem" :disabled="executando || statusNome === 'Aprovada'" @click="escolher(() => pedirDecisao('aprovar'))"><i class="mdi mdi-check" aria-hidden="true"></i> Aprovar</button>
+              <button type="button" role="menuitem" :disabled="executando || statusNome === 'Rejeitada'" @click="escolher(() => pedirDecisao('rejeitar'))"><i class="mdi mdi-close" aria-hidden="true"></i> Rejeitar</button>
+            </template>
+            <p v-if="!ehDocumento && !pedidoLiberado" class="ui-menu-nota">Gerar pedido aparece depois de aprovada ou aceita pelo cliente.</p>
+          </UiMenu>
         </div>
         <div v-else class="acoes">
           <button type="button" class="btn" :disabled="duplicando" title="Começa uma proposta nova a partir desta revisão" @click="duplicar"><i class="mdi mdi-content-copy"></i> Duplicar</button>
@@ -480,13 +513,14 @@ watch(id, carregar)
       </header>
 
       <PropostaAprovacaoBloco
-        v-if="!somenteLeitura"
+        v-if="mostrarAprovacao"
         :solicitacoes="solicitacoes" :carregando="carregandoAprov" :erro="erroAprov" :ocupado="executando || solicitando"
         :bloqueio="bloqueioCompartilhar" @solicitar="solicitarAprovacao" @aprovar="pedirDecisao('aprovar')"
         @rejeitar="pedirDecisao('rejeitar')" @recarregar="carregarAprovacao"
       />
 
-      <section class="resposta" aria-label="Resposta do cliente">
+      <!-- Detalhe da resposta só depois que o cliente respondeu; antes, a faixa de situação já diz "Aguardando resposta". -->
+      <section v-if="respostaNome !== 'Aguardando'" class="resposta" aria-label="Resposta do cliente">
         <h2>Resposta do cliente</h2>
         <div class="resposta-corpo">
           <UiBadge :tom="respostaVisual.tom">{{ respostaVisual.rotulo }}</UiBadge>
@@ -499,14 +533,14 @@ watch(id, carregar)
             <img v-if="proposta.AssinaturaAceite" class="assinatura" :src="proposta.AssinaturaAceite" :alt="`Assinatura de ${proposta.RespondidaPorNome ?? 'cliente'}`" />
             <span v-if="respostaNome === 'Recusada'" class="motivo"><small>Motivo</small> {{ proposta.MotivoRecusa || 'Não informado' }}</span>
           </template>
-          <span v-else class="mudo">O cliente ainda não respondeu{{ proposta.Compartilhada ? '.' : ' (a proposta ainda não foi compartilhada).' }}</span>
         </div>
       </section>
 
       <div v-if="linkPublico" class="link">
-        <i class="mdi mdi-link-variant"></i>
+        <i class="mdi mdi-link-variant" aria-hidden="true"></i>
+        <span class="link-rotulo">Link do cliente</span>
         <input :value="linkPublico" readonly aria-label="Link público da proposta" @focus="($event.target as HTMLInputElement).select()" />
-        <button type="button" class="btn" @click="copiarLink"><i class="mdi mdi-content-copy"></i> Copiar</button>
+        <button type="button" class="btn pequeno" @click="copiarLink"><i class="mdi mdi-content-copy" aria-hidden="true"></i> Copiar</button>
       </div>
 
       <UiTabs v-model="aba" :abas="abas" />
@@ -603,6 +637,10 @@ h1 { margin: 2px 0 8px; font-size: 20px; font-weight: 600; overflow-wrap: anywhe
 .resposta-corpo .mudo { color: var(--text-muted); }
 .resposta-corpo .assinatura { flex-basis: 100%; max-width: 260px; max-height: 110px; background: #fff; border-radius: 6px; padding: 4px; }
 .resposta-corpo .hash { font-family: monospace; }
+.situacao { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--text-secondary); }
+.situacao .envio { display: inline-flex; align-items: center; gap: 4px; }
+.link-rotulo { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.btn.pequeno { padding: 4px 10px; font-size: 12px; }
 .vence { font-size: 12px; font-weight: 600; }
 .vence.aviso { color: #f59e0b; }
 .vence.perigo { color: var(--danger); }

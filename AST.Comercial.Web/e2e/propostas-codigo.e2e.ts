@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ADMIN, ESTADO_ADMIN, apiComo, lerDados, ok, unico } from './apoio'
+import { ADMIN, ESTADO_ADMIN, apiComo, itemMais, lerDados, ok, unico } from './apoio'
 
 // Propostas P1: tipo (proposta/documento), código prefixo-número-revisão, destinatário, duplicar e numeração.
 
@@ -55,7 +55,7 @@ test.describe('Propostas: código, tipo e duplicar', () => {
 
     await page.goto(`/propostas/${origem.Id}`)
     await expect(page.locator('.cabecalho .numero')).toHaveText(`${origem.Prefixo}-${origem.Numero}-1`)
-    await page.getByRole('button', { name: 'Duplicar' }).click()
+    await (await itemMais(page, 'Duplicar')).click()
     await expect(toast(page, 'Cópia criada:')).toBeVisible()
     await expect(page).not.toHaveURL(new RegExp(`/propostas/${origem.Id}$`))
     const idCopia = Number(page.url().match(/\/propostas\/(\d+)/)![1])

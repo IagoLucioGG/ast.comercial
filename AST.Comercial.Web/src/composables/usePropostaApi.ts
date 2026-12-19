@@ -203,3 +203,33 @@ export async function baixarPdf(url: string, nomePadrao = 'proposta.pdf'): Promi
   link.remove()
   setTimeout(() => URL.revokeObjectURL(objeto), 5000)
 }
+
+/** Data (ano, mês, dia) no horário de Brasília, como número de dias desde 1970 (para contar dias de calendário). */
+function diaBrasil(d: Date): number {
+  const partes = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+  const [a, m, dia] = partes.split('-').map(Number)
+  return Math.round(Date.UTC(a!, m! - 1, dia!) / 86_400_000)
+}
+
+/** "hoje", "ontem" ou "há N dias", em dias de calendário de Brasília. */
+export function haQuantosDias(iso: string | null | undefined, agora = new Date()): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const dias = diaBrasil(agora) - diaBrasil(d)
+  return dias <= 0 ? 'hoje' : dias === 1 ? 'ontem' : `há ${dias} dias`
+}
+/**
+ * Aviso de validade enquanto o cliente não respondeu, em dias de calendário (Brasília):
+ * "Vence hoje", "Vence amanhã", "Vence em N dias" (até 3 dias) e "Venceu em dd/mm".
+ */
+export function vencimentoProposta(dataExpiracao: string | null | undefined, agora = new Date()): { texto: string; tom: 'aviso' | 'perigo' } | null {
+  if (!dataExpiracao) return null
+  const fim = new Date(dataExpiracao)
+  if (Number.isNaN(fim.getTime())) return null
+  if (fim.getTime() <= agora.getTime())
+    return { texto: `Venceu em ${fim.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' })}`, tom: 'perigo' }
+  const dias = diaBrasil(fim) - diaBrasil(agora)
+  if (dias > 3) return null
+  return { texto: dias <= 0 ? 'Vence hoje' : dias === 1 ? 'Vence amanhã' : `Vence em ${dias} dias`, tom: 'aviso' }
+}

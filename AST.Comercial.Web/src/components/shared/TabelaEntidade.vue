@@ -19,6 +19,10 @@ export interface ColunaConfig {
   largura?: string
   /** Só para `enum`: rótulo e tom (UiBadge) por valor cru. Valor sem mapa vira texto legível automaticamente. */
   mapa?: Record<string, { rotulo: string; tom?: 'neutro' | 'sucesso' | 'perigo' | 'aviso' | 'info' | 'destaque' }>
+  /** Texto da célula calculado a partir do registro (ex.: código PRO-252-1); vazio vira '-'. */
+  formatar?: (registro: Record<string, any>) => string | null | undefined
+  /** Campos a mais para buscar quando a coluna está visível (os que o formatar usa). */
+  camposExtras?: string[]
 }
 
 export interface CampoEstaticoConfig {
@@ -116,6 +120,7 @@ const selectFields = computed(() => {
   const camposDiretos = new Set(['Id'])
   const expands = new Set<string>()
   
+  for (const col of props.colunas.filter((c) => colunasVisiveis.value.includes(c.campo))) for (const extra of col.camposExtras ?? []) camposDiretos.add(extra)
   for (const campo of colunasVisiveis.value) {
     if (campo.includes('/')) {
       expands.add(campo.split('/')[0] ?? campo)
@@ -225,6 +230,7 @@ function inicialDe(nome: unknown): string {
 }
 
 function formatarValor(item: any, col: ColunaConfig): string {
+  if (col.formatar) return col.formatar(item) || '-'
   let val: any
   if (col.campo.includes('/')) {
     const partes = col.campo.split('/')
@@ -310,7 +316,7 @@ onMounted(() => {
         </div>
         <button class="btn-colunas" @click="mostrarModalColunas = true"><i class="mdi mdi-view-column-outline"></i> Colunas</button>
         <button class="btn-colunas" :disabled="exportando" aria-label="Exportar CSV" title="Exportar CSV com o filtro e as colunas atuais" @click="exportar"><i class="mdi" :class="exportando ? 'mdi-loading mdi-spin' : 'mdi-download'"></i> {{ exportando ? 'Exportando...' : 'Exportar' }}</button>
-        <span class="total">{{ total }} registros</span>
+        <span class="total">{{ total }} {{ total === 1 ? 'registro' : 'registros' }}</span>
         <button v-if="podeCriar" class="btn-novo" @click="abrirNovo"><i class="mdi mdi-plus"></i> Novo</button>
       </div>
     </div>

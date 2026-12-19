@@ -13,6 +13,11 @@ public class PropostaPublicaDto
     public string Tipo { get; set; } = "Proposta";
     public string? Titulo { get; set; }
     public string? EmpresaNome { get; set; }
+    /// <summary>Logo da empresa (só http/https; o front confere de novo).</summary>
+    public string? EmpresaLogoUrl { get; set; }
+    /// <summary>Quem atende o cliente: responsável da proposta (ou quem a criou).</summary>
+    public string? ResponsavelNome { get; set; }
+    public string? ResponsavelEmail { get; set; }
     public string? ClienteNome { get; set; }
     public decimal? Valor { get; set; }
     public string? Moeda { get; set; }

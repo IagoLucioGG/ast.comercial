@@ -40,6 +40,9 @@ public static class ComposicaoDocumento
         sb.Append(quebra);
         sb.Append($"@media screen {{ .{ClasseSecao} + .{ClasseSecao} {{ border-top: 1px dashed #c3c9d0; margin-top: 24px; padding-top: 24px; }} }}");
         sb.Append($"@media print {{ html {{ background: none; }} .doc-pagina {{ max-width: none; padding: 0; }} }}");
+        // Celular: margens menores e tabelas largas rolam de lado em vez de estourar a página (o PDF usa print e não muda).
+        sb.Append("@media screen and (max-width: 640px) { .doc-pagina { padding: 16px; } .doc-pagina h1 { font-size: 1.5em; }"
+            + " .doc-corpo table { display: block; max-width: 100%; overflow-x: auto; } }");
         sb.Append("</style></head><body><div class=\"doc-pagina\">");
         if (!string.IsNullOrWhiteSpace(cabecalho)) sb.Append("<header class=\"doc-cabecalho\">").Append(cabecalho).Append("</header>");
         sb.Append("<main class=\"doc-corpo\">").Append(corpo).Append("</main>");

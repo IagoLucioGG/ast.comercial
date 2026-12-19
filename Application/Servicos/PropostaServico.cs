@@ -337,12 +337,16 @@ public partial class PropostaServico(
             .Where(i => i.PropostaId == p.Id).OrderBy(i => i.Ordem).ThenBy(i => i.Id).ToListAsync(ct);
         var parcelas = await db.ParcelasProposta.AsNoTracking()
             .Where(x => x.PropostaId == p.Id).OrderBy(x => x.Numero).ToListAsync(ct);
-        var empresaNome = await db.Empresas.AsNoTracking().Where(e => e.Id == p.EmpresaId).Select(e => e.Nome).FirstOrDefaultAsync(ct);
+        var empresa = await db.Empresas.AsNoTracking().Where(e => e.Id == p.EmpresaId).Select(e => new { e.Nome, e.LogoUrl }).FirstOrDefaultAsync(ct);
+        var responsavelId = p.ResponsavelId ?? p.CriadorId;
+        var responsavel = responsavelId is null ? null
+            : await db.Usuarios.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == responsavelId && u.EmpresaId == p.EmpresaId)
+                .Select(u => new { u.Nome, u.Email }).FirstOrDefaultAsync(ct);
         var clienteNome = p.ClienteId is null ? null
             : await db.Clientes.AsNoTracking().Where(c => c.Id == p.ClienteId).Select(c => c.Nome).FirstOrDefaultAsync(ct);
-        var moeda = p.MoedaId is null ? null
-            // Moedas são um catálogo global (EmpresaId = 0): o filtro de tenant as esconderia.
-            : await db.Moedas.IgnoreQueryFilters().AsNoTracking().Where(m => m.Id == p.MoedaId).Select(m => m.Codigo).FirstOrDefaultAsync(ct);
+        // Moedas são um catálogo global (EmpresaId = 0): o filtro de tenant as esconderia. Sem moeda na proposta, vale a padrão.
+        var moeda = await db.Moedas.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => p.MoedaId != null ? m.Id == p.MoedaId : m.Padrao).Select(m => m.Codigo).FirstOrDefaultAsync(ct);
 
         var resposta = StatusResposta(p);
         return new PropostaPublicaDto
@@ -351,7 +355,11 @@ public partial class PropostaServico(
             Codigo = CodigoProposta.De(p),
             Tipo = p.Tipo.ToString(),
             Titulo = p.Titulo,
-            EmpresaNome = empresaNome,
+            EmpresaNome = empresa?.Nome,
+            EmpresaLogoUrl = Uri.TryCreate(empresa?.LogoUrl, UriKind.Absolute, out var logo) && (logo.Scheme == Uri.UriSchemeHttps || logo.Scheme == Uri.UriSchemeHttp)
+                ? empresa!.LogoUrl : null,
+            ResponsavelNome = responsavel?.Nome,
+            ResponsavelEmail = responsavel?.Email,
             ClienteNome = clienteNome,
             Valor = p.Valor,
             Moeda = moeda,

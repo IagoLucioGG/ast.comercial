@@ -42,14 +42,25 @@ Botão **Enviar**:
 - **Link**: gera um link e copia para colar onde quiser.
 
 Enviar também compartilha a proposta: valem as regras de aprovação, e o documento é gerado de novo enquanto o cliente
-não respondeu. O botão **Compartilhar** gera o link sem enviar.
+não respondeu.
+
+### Cabeçalho da proposta
+- Ações à vista: **Enviar** (principal), **Revisar** e, quando liberado, **Gerar pedido**. **Aprovar** e **Rejeitar**
+  aparecem à vista só com aprovação pendente.
+- Menu **Mais**: **Compartilhar** (gera o link sem enviar; depois vira **Copiar link**), **Duplicar**, **Solicitar
+  aprovação** e, sem aprovação pendente, **Aprovar** e **Rejeitar** manuais.
+- Faixa de situação abaixo do título: aprovação (só quando há), envio e aberturas ("Enviada há 2 dias · aberta 3 vezes"),
+  resposta do cliente e o aviso de validade. O bloco **Aprovação** só aparece quando há aprovação.
 
 ### Acompanhar
 - Aba **Envios**: quando, como, para quem e por quem cada envio saiu, se falhou (e por quê), e quantas vezes o cliente
   abriu cada um. Mostra também as aberturas recentes (navegador e sistema).
-- **Resposta do cliente**: aceita ou recusada, quando, por quem. No aceite, mostra a assinatura desenhada, a origem e o
-  início do código do documento aceito.
-- No cabeçalho, **Vence em N dias** aparece nos últimos 3 dias da validade e **Venceu em dd/mm** depois dela.
+- **Resposta do cliente** (aparece depois da resposta): aceita ou recusada, quando, por quem. No aceite, mostra a
+  assinatura desenhada, a origem e o início do código do documento aceito.
+- No cabeçalho, **Vence hoje**, **Vence amanhã** e **Vence em N dias** aparecem nos últimos 3 dias da validade (dias de
+  calendário, horário de Brasília) e **Venceu em dd/mm** depois dela.
+- Lista de propostas: código (`PRO-252-1`), título, cliente, valor, validade (com o aviso de vencimento), aprovação,
+  resposta do cliente e data de criação.
 
 ### Revisar e duplicar
 - **Revisar**: cria a próxima revisão com o mesmo número e todo o conteúdo. A anterior fica só para consulta, com um aviso
@@ -71,12 +82,15 @@ Configurações → Propostas e vendas → **Numeração de propostas**: prefixo
 Mudar o prefixo vale para as próximas; as que já existem mantêm o código.
 
 ### Modelos de documento
-Configurações → Propostas e vendas → **Modelos de documento** → abrir um modelo:
+Configurações → Propostas e vendas → **Modelos de documento**: lista com onde cada modelo vale (padrão da empresa,
+padrão em funis, equipes e funis) e as ações **Editar**, **Duplicar** (cópia sem a marca de padrão) e **Excluir**.
+**Novo modelo** pede nome e descrição e abre o editor; **Importar Ploomes** traz o modelo da Ploomes. No editor:
 - **Seções**: cada seção é uma parte do documento (capa, investimento, condições...). Com "Cada seção começa em página
   nova", cada uma começa em página nova no PDF.
 - **Cabeçalho e Rodapé**: repetem em toda página do PDF.
 - **Campos** (barra lateral): clique para inserir. Escolha antes o formato (moeda, por extenso, data, maiúsculas...).
-  Use a busca para achar o campo.
+  Use a busca para achar o campo. Campo sem texto aparece com o nome do campo, e campos escritos como texto
+  (`$cliente.Nome`) ficam destacados em amarelo.
 - **Blocos** prontos: tabela de itens, itens por bloco (com subtotal), parcelas, valor por extenso, "mostrar só se houver
   desconto", data de hoje e quebra de página.
 - **Página**: margens em mm, alturas do cabeçalho e do rodapé no PDF e "Numerar páginas".
@@ -107,7 +121,10 @@ abertura pelo cliente), Proposta aprovada (aprovação interna ou aceite), Statu
 da validade, sem resposta) e **Proposta expirada** (validade passou sem resposta).
 
 ## Para o cliente (link)
-- Vê o documento, os itens, o valor e a validade. **Baixar PDF** baixa o documento.
+- Vê o logo e o nome da empresa, o contato do responsável, o documento, o valor e a validade. Com documento, os itens
+  ficam recolhidos em **Ver itens** (já estão no documento). No celular, os itens viram cartões e o documento ocupa a
+  altura do conteúdo, com margem menor.
+- Uma barra fixa no rodapé mostra valor, validade e os botões **Baixar PDF**, **Recusar** e **Aceitar proposta**.
 - **Aceitar proposta**: nome, e-mail (opcional) e a **assinatura desenhada** (mouse ou dedo). O aceite guarda a assinatura,
   data e hora, origem, navegador e o código (SHA-256) do documento aceito. O PDF da proposta aceita ganha a página
   **Comprovante de aceite**.

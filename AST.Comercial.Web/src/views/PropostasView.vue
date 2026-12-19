@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TabelaEntidade, { type ColunaConfig } from '@/components/shared/TabelaEntidade.vue'
 import NovaPropostaModal from '@/components/propostas/NovaPropostaModal.vue'
+import { numeroDaProposta, vencimentoProposta } from '@/composables/usePropostaApi'
 
 const route = useRoute()
 const router = useRouter()
@@ -10,11 +11,21 @@ const router = useRouter()
 // O status de aprovação aparece como selo na grade (coluna "badge");
 // os selos UiBadge (aprovação/aceite) ficam no detalhe e na página pública.
 const colunas: ColunaConfig[] = [
-  { campo: 'Revisao', label: 'Rev.' },
-  { campo: 'Numero', label: 'Nº' },
-  { campo: 'Titulo', label: 'Título', tipo: 'avatar' },
+  // Código como o cliente vê (PRO-252-1), em vez de número e revisão em colunas separadas.
+  { campo: 'Numero', label: 'Código', camposExtras: ['Prefixo', 'Revisao', 'Tipo'],
+    formatar: (r) => numeroDaProposta({ Id: r.Id, Numero: r.Numero, Prefixo: r.Prefixo, Revisao: r.Revisao, Tipo: r.Tipo }) },
+  { campo: 'Titulo', label: 'Título' },
+  { campo: 'Cliente/Nome', label: 'Cliente' },
   { campo: 'Valor', label: 'Valor', tipo: 'moeda' },
-  { campo: 'StatusAprovacao', label: 'Status', tipo: 'enum', mapa: {
+  { campo: 'DataExpiracao', label: 'Validade', camposExtras: ['StatusResposta'],
+    formatar: (r) => {
+      if (!r.DataExpiracao) return ''
+      const data = new Date(r.DataExpiracao).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+      const aviso = (r.StatusResposta ?? 'Aguardando') === 'Aguardando' ? vencimentoProposta(r.DataExpiracao) : null
+      return aviso ? `${data} · ${aviso.texto}` : data
+    } },
+  // Sem fluxo de aprovação o campo fica vazio (e não "-" com cara de pendência).
+  { campo: 'StatusAprovacao', label: 'Aprovação', tipo: 'enum', mapa: {
     Pendente: { rotulo: 'Pendente', tom: 'aviso' },
     Aprovada: { rotulo: 'Aprovada', tom: 'sucesso' },
     Rejeitada: { rotulo: 'Rejeitada', tom: 'perigo' },
@@ -25,8 +36,7 @@ const colunas: ColunaConfig[] = [
     Aceita: { rotulo: 'Aceita', tom: 'sucesso' },
     Recusada: { rotulo: 'Recusada', tom: 'perigo' },
   } },
-  { campo: 'Ativo', label: 'Situação', tipo: 'status' },
-  { campo: 'CriadoEm', label: 'Criado em', tipo: 'data' },
+  { campo: 'CriadoEm', label: 'Criada em', tipo: 'data' },
 ]
 
 const modalAberto = ref(false)

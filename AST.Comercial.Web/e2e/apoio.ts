@@ -92,3 +92,10 @@ export async function assinar(page: Page) {
   await page.mouse.up()
   await expect(page.getByText('Assinatura desenhada.')).toBeVisible()
 }
+
+/** Item do menu "Mais ações" da proposta (abre o menu e devolve o item, para clicar ou conferir). */
+export async function itemMais(page: Page, nome: string) {
+  const botao = page.getByRole('button', { name: 'Mais ações' })
+  if ((await botao.getAttribute('aria-expanded')) !== 'true') await botao.click()
+  return page.getByRole('menu', { name: 'Mais ações' }).getByRole('menuitem', { name: nome })
+}

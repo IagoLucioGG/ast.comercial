@@ -108,6 +108,28 @@ public class ModeloDocumentoServico(AppDbContext db) : IModeloDocumentoServico
         return true;
     }
 
+    public async Task<ModeloDocumento?> DuplicarAsync(long id, CancellationToken ct = default)
+    {
+        var o = await db.ModelosDocumento.AsNoTracking().Include(m => m.Secoes).FirstOrDefaultAsync(m => m.Id == id, ct);
+        if (o is null) return null;
+        var nome = $"Cópia de {o.Nome}";
+        var copia = new ModeloDocumento
+        {
+            EmpresaId = db.EmpresaIdAtual, Nome = nome.Length > 300 ? nome[..300] : nome, Descricao = o.Descricao, EntidadeAlvo = o.EntidadeAlvo,
+            Ordem = o.Ordem, CabecalhoHtml = o.CabecalhoHtml, RodapeHtml = o.RodapeHtml, MargemSuperior = o.MargemSuperior,
+            MargemInferior = o.MargemInferior, MargemLateral = o.MargemLateral, QuebraEntreSecoes = o.QuebraEntreSecoes,
+            AlturaCabecalho = o.AlturaCabecalho, AlturaRodape = o.AlturaRodape, NumerarPaginas = o.NumerarPaginas,
+            EquipesPermitidas = [.. o.EquipesPermitidas], FunisPermitidos = [.. o.FunisPermitidos],
+            // A cópia nunca nasce padrão (o original continua sendo).
+            Padrao = false, FunisPadrao = [],
+            Secoes = o.Secoes.Where(s => s.Ativo).OrderBy(s => s.Ordem)
+                .Select(s => new SecaoModelo { EmpresaId = db.EmpresaIdAtual, Nome = s.Nome, Ordem = s.Ordem, ConteudoHtml = s.ConteudoHtml }).ToList(),
+        };
+        db.ModelosDocumento.Add(copia);
+        await db.SaveChangesAsync(ct);
+        return copia;
+    }
+
     /// <summary>Página do documento da proposta com este modelo (pré-visualização; não grava nada).</summary>
     public async Task<string> RenderizarAsync(long modeloId, long registroId, CancellationToken ct = default)
         => (await Documentos.GeradorDocumento.MontarAsync(db, modeloId, registroId, ct))?.Pagina ?? string.Empty;

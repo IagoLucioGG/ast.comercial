@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ADMIN, ESTADO_ADMIN, apiComo, assinar, lerDados, ok, unico } from './apoio'
+import { ADMIN, ESTADO_ADMIN, apiComo, assinar, itemMais, lerDados, ok, unico } from './apoio'
 
 interface PropostaApi { Id: number; Valor: number | null; StatusAprovacao: string | null; StatusResposta: string; RespondidaPorNome: string | null; MotivoRecusa: string | null }
 
@@ -37,7 +37,7 @@ async function preencherItem(page: Page, i: number, descricao: string, qtd: stri
 }
 
 async function compartilhar(page: Page) {
-  await page.getByRole('button', { name: 'Compartilhar' }).click()
+  await (await itemMais(page, 'Compartilhar')).click()
   await expect(page.getByRole('status').filter({ hasText: 'Link gerado.' })).toBeVisible()
   const link = await page.getByLabel('Link público da proposta').inputValue()
   expect(link).toMatch(/\/p\/[\w-]+$/)
@@ -74,14 +74,16 @@ test.describe('Propostas', () => {
 
   test('rejeitada na aprovação não pode ser compartilhada', async ({ page }) => {
     const id = await criarPelaTela(page, unico('Proposta rejeitada'))
-    await page.getByRole('button', { name: 'Rejeitar' }).first().click()
+    // Sem fluxo de aprovação, aprovar e rejeitar ficam no menu Mais.
+    await expect(page.getByRole('region', { name: 'Aprovação da proposta' })).toHaveCount(0)
+    await (await itemMais(page, 'Rejeitar')).click()
     const decisao = page.getByRole('dialog', { name: 'Rejeitar' })
     await decisao.getByPlaceholder('Explique o motivo da rejeição').fill('Margem abaixo do mínimo')
     await decisao.getByRole('button', { name: /Rejeitar/ }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Proposta rejeitada.' })).toBeVisible()
 
     expect((await proposta(id)).StatusAprovacao).toBe('Rejeitada')
-    await expect(page.getByRole('button', { name: 'Compartilhar' })).toBeDisabled()
+    await expect(await itemMais(page, 'Compartilhar')).toBeDisabled()
   })
 
   test('cliente aceita pelo link público, sem login', async ({ page, browser }) => {
@@ -90,7 +92,7 @@ test.describe('Propostas', () => {
     await page.getByRole('button', { name: 'Adicionar item' }).click()
     await preencherItem(page, 0, 'Consultoria', '1', '1500')
     await expect.poll(async () => (await proposta(id)).Valor, { timeout: 20_000 }).toBe(1500)
-    await page.getByRole('button', { name: 'Aprovar' }).first().click()
+    await (await itemMais(page, 'Aprovar')).click()
     await expect(page.getByRole('status').filter({ hasText: 'Proposta aprovada.' })).toBeVisible()
     const caminho = await compartilhar(page)
 
@@ -98,6 +100,10 @@ test.describe('Propostas', () => {
     const publica = await anonimo.newPage()
     await publica.goto(caminho)
     await expect(publica.getByRole('heading', { level: 1 })).toContainText('Proposta para aceite')
+    await expect(publica.getByText('Aguardando sua resposta')).toBeVisible()
+    // Com documento (gerado pelo modelo padrão ao compartilhar), os itens ficam recolhidos em "Ver itens".
+    const verItens = publica.getByText(/^Ver itens/)
+    if (await verItens.count()) await verItens.click()
     await expect(publica.getByRole('table').first()).toContainText('Consultoria')
     await expect(publica.getByRole('table').first()).toContainText('1.500,00')
 

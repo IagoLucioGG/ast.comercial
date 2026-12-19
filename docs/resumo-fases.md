@@ -118,3 +118,6 @@ capturas) em `docs/revisao-ux-propostas.md`. P1 (tipo, código com prefixo, dest
 - No cadastro de um registro novo, as fórmulas condicionais (ocultar/obrigar/bloquear) só passam a valer depois de salvo.
 - Obrigatório marcado no formulário (não no campo) é conferido só na tela.
 - `npm audit` do front aponta vulnerabilidades em vite, vue e monaco.
+
+Revisão de UX das demais telas (Resumo, Negócios, Clientes, Contatos, Atividades, Pedidos, Produtos, Aprovações,
+Metas, Relatórios e Configurações), com capturas: `docs/revisao-ux-geral.md`.

@@ -101,3 +101,26 @@ Cada fase fecha com testes de integração e de tela, documentação e commit lo
   ao id quando não tinham; números repetidos são renumerados depois do maior da empresa.
 - **Testes**: `PropostasBaseTests` (7 de integração) e `e2e/propostas-codigo.e2e.ts` (3 de tela).
   Totais: back 388, ponta a ponta 77, vitest 76.
+
+### P2. Revisões ✅ (commit `e2d371e`)
+
+- **Revisar**: `POST odata/Propostas({id})/Revisar` cria a revisão seguinte (`PRO-252-1` → `PRO-252-2`) com o mesmo
+  número, copiando condições, itens, seções, parcelas, documento e campos personalizados. A nova nasce sem aprovação,
+  sem link e aguardando resposta, e passa pelos fluxos de aprovação como qualquer proposta.
+  - Só se revisa a partir da revisão atual. Duas revisões ao mesmo tempo: o índice único barra a segunda (409).
+  - A aprovação em andamento da revisão anterior é cancelada ("a proposta foi revisada").
+  - Não dispara o gatilho "Proposta criada" das automações (é a mesma proposta, em nova versão).
+- **Só a última vale**: revisões antigas ficam só para consulta. O servidor recusa (422) editar, mexer em itens,
+  seções, parcelas e campos, recalcular, compartilhar, aprovar, gerar pedido, revisar e excluir uma revisão antiga.
+  Automações ignoram revisões antigas. Duplicar uma revisão antiga é permitido (começa uma proposta nova).
+- **Número fixo**: depois que há revisões, o número não muda mais (todas compartilham o mesmo).
+- **Excluir a revisão atual** devolve a vez para a anterior. A revisão excluída continua ocupando o número dela.
+- **Link público antigo**: continua abrindo, avisa qual revisão substituiu e não aceita resposta.
+- **Totais e listas**: relatórios, metas (propostas aprovadas), lista de propostas, propostas do negócio e do cliente,
+  propostas do produto, busca global e seletor de referência de fórmulas contam só a revisão atual (indicadores,
+  painel inicial e o Ast já contavam).
+- **Tela**: botão Revisar; aba Revisões (código, data, responsável, valor, aprovação, resposta, abrir); comparar duas
+  revisões (condições, itens incluídos, removidos e alterados, parcelas); aviso na revisão antiga com link para a atual
+  e tudo travado.
+- **Testes**: `PropostasRevisoesTests` (6 de integração), `compararRevisoes.spec.ts` (6 unitários) e
+  `e2e/propostas-revisoes.e2e.ts` (3 de tela). Totais: back 394, vitest 82, ponta a ponta 80.

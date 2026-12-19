@@ -107,7 +107,7 @@ Não iniciadas. Escopo em `docs/paridade-configuracao-ploomes.md`, seção "Orde
 
 ## Propostas (trilha separada)
 
-Plano e andamento em `docs/propostas-plano.md`. P1 (tipo, código com prefixo, destinatário, modelo e duplicar) concluída.
+Plano e andamento em `docs/propostas-plano.md`. P1 (tipo, código com prefixo, destinatário, modelo e duplicar) e P2 (revisões) concluídas.
 
 ## Pendências conhecidas
 

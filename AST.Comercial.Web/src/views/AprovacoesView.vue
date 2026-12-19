@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import UiTabs, { type AbaConfig } from '@/components/ui/UiTabs.vue'
 import AprovacaoCard from '@/components/aprovacoes/AprovacaoCard.vue'
 import DecisaoModal from '@/components/aprovacoes/DecisaoModal.vue'
@@ -88,7 +88,34 @@ const vazio = computed(() => ({
   historico: 'Ainda não há aprovações concluídas.',
 }[aba.value]))
 
-onMounted(() => carregar('pendentes'))
+// Atualização automática: ao voltar para a aba do navegador e a cada 60 s enquanto ela está visível.
+// Não atualiza com o modal de decisão aberto nem durante o envio.
+const INTERVALO_MS = 60_000
+let timer: ReturnType<typeof setInterval> | null = null
+function atualizarSeOcioso() {
+  if (document.visibilityState !== 'visible' || carregando.value || modalAberto.value || enviando.value) return
+  void carregar(aba.value)
+}
+function aoMudarVisibilidade() {
+  if (document.visibilityState === 'visible') {
+    atualizarSeOcioso()
+    if (!timer) timer = setInterval(atualizarSeOcioso, INTERVALO_MS)
+  } else if (timer) {
+    clearInterval(timer)
+    timer = null
+  }
+}
+
+onMounted(() => {
+  void carregar('pendentes')
+  document.addEventListener('visibilitychange', aoMudarVisibilidade)
+  if (document.visibilityState === 'visible') timer = setInterval(atualizarSeOcioso, INTERVALO_MS)
+})
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', aoMudarVisibilidade)
+  if (timer) clearInterval(timer)
+  timer = null
+})
 watch(aba, (a) => { if (listas.value[a] === null) carregar(a) })
 </script>
 

@@ -36,8 +36,7 @@ async function criarPelaTela(page: Page, titulo: string, opcoes: { tipo?: string
   }
   if (opcoes.data) await painel.getByLabel('Vencimento').fill(opcoes.data)
   if (opcoes.cliente) {
-    await painel.getByLabel('Vínculo').selectOption({ label: 'Cliente' })
-    await painel.getByPlaceholder('Buscar cliente…').fill(opcoes.cliente.slice(0, 10))
+    await painel.getByLabel('Vínculo').fill(opcoes.cliente.slice(0, 10))
     await painel.locator('button.vinc-item', { hasText: opcoes.cliente }).first().click()
   }
   await painel.getByRole('button', { name: /^\W*Criar\W*$/ }).click()

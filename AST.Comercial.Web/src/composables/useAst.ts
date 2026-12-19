@@ -72,6 +72,9 @@ async function perguntar(texto: string) {
   const pergunta = texto.trim()
   if (!pergunta || pensando.value) return
   painelAberto.value = true
+  await carregarStatus()
+  // Ast desligado: o painel mostra só o aviso, sem bolha de erro repetindo o mesmo texto.
+  if (status.value && !(status.value.habilitado && status.value.configurado)) return
   const historico = conversa.value.filter((m) => !m.erro).slice(-10).map((m) => ({ papel: m.papel, texto: m.texto }))
   conversa.value.push({ papel: 'user', texto: pergunta })
   pensando.value = true

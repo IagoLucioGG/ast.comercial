@@ -17,6 +17,7 @@ async function produtoPorNome(nome: string) {
 }
 
 /** Cria pelo modal e fica no detalhe do produto. */
+/** preco são os dígitos digitados no campo de moeda (entram pelos centavos): '125050' = 1.250,50. */
 async function criarPelaTela(page: Page, nome: string, preco: string, codigo?: string) {
   await page.goto('/produtos?novo=1')
   const modal = page.getByRole('dialog', { name: 'Novo produto' })
@@ -43,7 +44,7 @@ test.describe('Produtos', () => {
 
   test('cria pelo modal com nome, código e preço', async ({ page }) => {
     const nome = unico('Licença Pro')
-    await criarPelaTela(page, nome, '1250.50', unico('LIC'))
+    await criarPelaTela(page, nome, '125050', unico('LIC'))
     expect((await produtoPorNome(nome))?.Preco).toBe(1250.5)
   })
 
@@ -56,7 +57,7 @@ test.describe('Produtos', () => {
 
   test('edita os dados no detalhe', async ({ page }) => {
     const nome = unico('Consultoria')
-    await criarPelaTela(page, nome, '300')
+    await criarPelaTela(page, nome, '30000')
 
     const dados = page.getByRole('region', { name: 'Dados' })
     await dados.getByLabel('Unidade', { exact: true }).fill('h')
@@ -73,7 +74,7 @@ test.describe('Produtos', () => {
     const lista = unico('Lista atacado')
     const listaId = await novaListaPelaApi(lista)
     const nome = unico('Cabo HDMI')
-    const id = await criarPelaTela(page, nome, '50')
+    const id = await criarPelaTela(page, nome, '5000')
 
     await page.getByRole('tab', { name: /Preços/ }).click()
     const precos = page.getByRole('region', { name: 'Preços' })

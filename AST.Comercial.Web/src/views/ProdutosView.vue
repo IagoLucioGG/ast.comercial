@@ -10,6 +10,7 @@ import UiTabs, { type AbaConfig } from '@/components/ui/UiTabs.vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import ListasPrecoPainel from '@/components/produtos/ListasPrecoPainel.vue'
+import CampoMoeda from '@/components/detalhe/CampoMoeda.vue'
 import { numeroOuNulo } from '@/components/produtos/tiposProduto'
 
 const route = useRoute()
@@ -44,16 +45,26 @@ const aba = computed({
 const criarAberto = ref(false)
 const criando = ref(false)
 const moedas = ref<MoedaInfo[]>([])
-const novo = reactive({ Nome: '', Codigo: '', Preco: '' as number | string, MoedaId: '' as number | string })
+const novo = reactive({ Nome: '', Codigo: '', Preco: '' as number | string, PrecoCusto: '' as number | string, MoedaId: '' as number | string, Unidade: '' })
+// Unidades comuns; 'Outra…' libera um texto livre (o texto escolhido é o que se grava).
+const UNIDADES = [
+  { valor: 'un', rotulo: 'Unidade (un)' }, { valor: 'h', rotulo: 'Hora (h)' }, { valor: 'mês', rotulo: 'Mês' },
+  { valor: 'ano', rotulo: 'Ano' }, { valor: 'licença', rotulo: 'Licença' }, { valor: 'usuário', rotulo: 'Usuário' },
+  { valor: 'kg', rotulo: 'Kg' }, { valor: 'm', rotulo: 'Metro (m)' }, { valor: 'caixa', rotulo: 'Caixa' },
+]
+const unidadeSel = ref('')
+const OUTRA = '__outra__'
+function aoMudarUnidade() { novo.Unidade = unidadeSel.value === OUTRA ? '' : unidadeSel.value }
+const simboloMoeda = computed(() => moedas.value.find((m) => m.id === Number(novo.MoedaId))?.simbolo ?? '')
 const erros = reactive<Record<string, string>>({})
 // Campos do formulário de produtos além dos desta tela (ex.: descrição, custo, unidade, personalizados).
-const FIXOS_NOVO = ['Nome', 'Codigo', 'Preco', 'MoedaId', 'Disponivel']
+const FIXOS_NOVO = ['Nome', 'Codigo', 'Preco', 'PrecoCusto', 'Unidade', 'MoedaId', 'Disponivel']
 const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
 const aberturaNovo = ref(0)
 
 async function abrirNovo() {
   if (!usePermissoes().pode('Produto', 'criar')) return // atalho ?novo=1 sem permissão: não abre o formulário
-  novo.Nome = ''; novo.Codigo = ''; novo.Preco = ''
+  novo.Nome = ''; novo.Codigo = ''; novo.Preco = ''; novo.PrecoCusto = ''; novo.Unidade = ''; unidadeSel.value = ''
   Object.keys(erros).forEach((k) => delete erros[k])
   moedas.value = await carregarMoedas()
   novo.MoedaId = moedas.value.find((m) => m.codigo === 'BRL')?.id ?? ''
@@ -66,6 +77,8 @@ async function criar() {
   if (!novo.Nome.trim()) erros.Nome = 'Informe o nome do produto.'
   const preco = novo.Preco === '' ? 0 : numeroOuNulo(novo.Preco)
   if (preco === null || preco < 0) erros.Preco = 'Informe um preço válido (zero ou maior).'
+  const custo = novo.PrecoCusto === '' ? null : numeroOuNulo(novo.PrecoCusto)
+  if (novo.PrecoCusto !== '' && (custo === null || custo < 0)) erros.PrecoCusto = 'O custo não pode ser negativo.'
   const extrasOk = extrasRef.value?.validar() ?? true
   if (Object.keys(erros).length || !extrasOk) return
   criando.value = true
@@ -74,6 +87,8 @@ async function criar() {
       Nome: novo.Nome.trim(),
       Codigo: novo.Codigo.trim() || null,
       Preco: preco,
+      PrecoCusto: custo,
+      Unidade: novo.Unidade.trim() || null,
       MoedaId: numeroOuNulo(novo.MoedaId),
       Disponivel: true,
       ...(extrasRef.value?.nativos() ?? {}),
@@ -145,11 +160,26 @@ onMounted(verificarNovo)
           </label>
           <label class="pv-campo">
             <span>Preço base</span>
-            <input v-model="novo.Preco" type="number" min="0" step="0.01" :aria-invalid="!!erros.Preco" />
+            <CampoMoeda v-model="novo.Preco" :simbolo="simboloMoeda" aria-label="Preço base" />
             <small v-if="erros.Preco" class="pv-erro" role="alert">{{ erros.Preco }}</small>
           </label>
         </div>
-        <CamposExtrasFormulario v-if="criarAberto" ref="extrasRef" :key="aberturaNovo" entidade="Produto" :fixos="FIXOS_NOVO" />
+        <div class="pv-linha">
+          <label class="pv-campo">
+            <span>Custo</span>
+            <CampoMoeda v-model="novo.PrecoCusto" :simbolo="simboloMoeda" aria-label="Custo" />
+            <small v-if="erros.PrecoCusto" class="pv-erro" role="alert">{{ erros.PrecoCusto }}</small>
+          </label>
+          <div class="pv-campo">
+            <span>Unidade</span>
+            <select v-model="unidadeSel" aria-label="Unidade" @change="aoMudarUnidade">
+              <option value="">Não informada</option>
+              <option v-for="u in UNIDADES" :key="u.valor" :value="u.valor">{{ u.rotulo }}</option>
+              <option :value="OUTRA">Outra…</option>
+            </select>
+            <input v-if="unidadeSel === OUTRA" v-model="novo.Unidade" maxlength="30" aria-label="Outra unidade" placeholder="Ex.: pacote" />
+          </div>
+        </div>        <CamposExtrasFormulario v-if="criarAberto" ref="extrasRef" :key="aberturaNovo" entidade="Produto" :fixos="FIXOS_NOVO" />
         <button type="submit" hidden>Criar</button>
       </form>
       <template #rodape>

@@ -34,7 +34,7 @@ const categorias: AdminCategoria[] = [
       { icon: 'mdi-form-select', label: 'Campos e formulários', componente: 'CamposFormularios', slug: 'campos-formularios', descricao: 'Campos personalizados, obrigatórios, fórmulas e formulários de cadastro' },
       { icon: 'mdi-filter-outline', label: 'Funis', componente: 'Funis', slug: 'funis', descricao: 'Etapas, regras para ganhar e perder, checklists' },
       { icon: 'mdi-auto-fix', label: 'Automações', componente: 'Automacoes', slug: 'automacoes', descricao: 'Gatilhos, filtros e ações automáticas' },
-      { icon: 'mdi-timer-sand', label: 'Fila de processamento', componente: 'FilaProcessamento', slug: 'fila-automacoes', descricao: 'Execuções pendentes e com falha das automações' },
+      { icon: 'mdi-timer-sand', label: 'Automações em execução', componente: 'FilaProcessamento', slug: 'fila-automacoes', descricao: 'Fila de processamento: execuções das automações que estão pendentes ou falharam' },
       { icon: 'mdi-creation', label: 'Ast (IA)', componente: 'Ast', slug: 'ast', descricao: 'Modelo, token e comportamento do assistente de IA' },
     ],
   },
@@ -47,7 +47,7 @@ const categorias: AdminCategoria[] = [
       { icon: 'mdi-shield-account-outline', label: 'Perfis de usuário', componente: 'Perfis', slug: 'perfis', descricao: 'Perfis personalizados e permissões: ver, criar, editar, excluir, escopo' },
       { icon: 'mdi-briefcase-outline', label: 'Cargos', componente: 'Cargos', slug: 'cargos', descricao: 'Cargos dos usuários' },
       { icon: 'mdi-sitemap-outline', label: 'Departamentos', componente: 'Departamentos', slug: 'departamentos', descricao: 'Departamentos dos usuários' },
-      { icon: 'mdi-history', label: 'Registros', componente: 'RegistroAtividades', slug: 'atividades', descricao: 'Histórico de alterações e acessos (auditoria)' },
+      { icon: 'mdi-history', label: 'Registro de alterações', componente: 'RegistroAtividades', slug: 'atividades', descricao: 'Registros de auditoria: quem alterou o quê e os acessos ao sistema' },
     ],
   },
   {

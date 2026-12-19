@@ -76,7 +76,8 @@ test.describe('Relatórios', () => {
     await criarPainelPelaTela(page, nome)
     const card = await novoGrafico(page, 'Gráfico temporário', 'Número')
 
-    await card.getByRole('button', { name: 'Excluir gráfico' }).click()
+    await card.getByRole('button', { name: 'Ações do gráfico Gráfico temporário' }).click()
+    await page.getByRole('menuitem', { name: /Excluir/ }).click()
     await page.getByRole('dialog', { name: 'Confirmar exclusão' }).getByRole('button', { name: 'Excluir', exact: true }).click()
     await expect(toast(page, 'Gráfico excluído.')).toBeVisible()
     await expect(page.getByText('Este painel ainda não tem gráficos.')).toBeVisible()
@@ -118,7 +119,7 @@ test.describe('Relatórios como vendedora', () => {
     await lateral.getByRole('button', { name: new RegExp(compartilhado) }).click()
     await expect(page.getByRole('heading', { level: 3, name: 'Negócios da empresa' })).toBeVisible()
     await expect(page.getByRole('button', { name: /Novo gráfico/ })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Excluir gráfico' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Ações do gráfico/ })).toHaveCount(0)
     await expect(lateral.getByRole('button', { name: `Excluir ${compartilhado}` })).toHaveCount(0)
     await vend.close()
   })

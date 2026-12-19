@@ -11,7 +11,7 @@ const { administrador } = usePermissoes()
 const texto = ref('')
 const lista = ref<HTMLElement | null>(null)
 
-watch(() => ast.painelAberto.value, (aberto) => { if (aberto) ast.carregarStatus() })
+watch(() => ast.painelAberto.value, (aberto) => { if (aberto) ast.carregarStatus() }, { immediate: true })
 watch(() => [ast.conversa.value.length, ast.pensando.value], async () => {
   await nextTick()
   lista.value?.scrollTo({ top: lista.value.scrollHeight, behavior: 'smooth' })
@@ -19,6 +19,8 @@ watch(() => [ast.conversa.value.length, ast.pensando.value], async () => {
 
 function enviar(t = texto.value) {
   if (!t.trim()) return
+  // Sem o Ast ligado, só o aviso aparece: não envia nem cria bolha de erro.
+  if (ast.status.value && !ast.disponivel.value) return
   ast.perguntar(t)
   texto.value = ''
 }

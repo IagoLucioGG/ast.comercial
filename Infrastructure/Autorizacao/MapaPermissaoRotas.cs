@@ -317,6 +317,11 @@ public static partial class MapaPermissaoRotas
             case "aprovacoes":   // caixa de aprovações: o serviço confere o aprovador
             case "ast":          // copiloto: consulta só pelo escopo do usuário; configuração = Administrador (no controller)
                 return RegraRota.Livre;
+            // Consulta de CNPJ (BrasilAPI) para o cadastro de cliente: exige poder ver clientes.
+            case "cnpj":
+                return metodo.Equals("GET", StringComparison.OrdinalIgnoreCase)
+                    ? new RegraRota(TipoRegra.Entidade, AcaoPermissao.Ver, CatalogoEntidades.Cliente)
+                    : new RegraRota(TipoRegra.NaoMapeada);
             case "importar-modelo-ploomes":
                 return new RegraRota(TipoRegra.SomenteAdministrador);
             // Prefixo e próximo número das propostas: todos leem (a tela mostra o código); só o administrador muda.

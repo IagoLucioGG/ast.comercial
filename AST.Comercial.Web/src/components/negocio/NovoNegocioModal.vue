@@ -6,6 +6,8 @@ import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.v
 import { useFunisStore } from '@/stores/funis'
 import { extrairLista, lerCampo, literalOData } from '@/composables/useFunilFormato'
 import { useToast } from '@/composables/useToast'
+import { useAuthStore } from '@/stores/auth'
+import { carregarUsuariosAtivos, type UsuarioOpcao } from '@/components/atividades/atividades'
 
 const props = defineProps<{
   modelValue: boolean; funilId: number | null; etapaId?: number | null
@@ -16,6 +18,17 @@ const emit = defineEmits<{ 'update:modelValue': [v: boolean]; criado: [etapaId: 
 
 const store = useFunisStore()
 const toast = useToast()
+const auth = useAuthStore()
+
+const usuarios = ref<UsuarioOpcao[]>([])
+const responsavelId = ref<number | null>(null)
+const previsao = ref('')
+let usuariosCarregados = false
+async function carregarUsuarios() {
+  if (usuariosCarregados) return
+  try { usuarios.value = await carregarUsuariosAtivos(); usuariosCarregados = true }
+  catch { /* sem a lista, o campo não aparece e o servidor usa o usuário logado */ }
+}
 
 const titulo = ref('')
 const valor = ref<string>('')
@@ -36,11 +49,12 @@ let seq = 0
 const etapas = computed(() => store.funilPorId(props.funilId)?.etapas ?? [])
 
 // ---- formulário rápido do funil: campos a mais além dos fixos (título, cliente, contato, valor, moeda, etapa)
-const FIXOS = ['Titulo', 'ClienteId', 'PessoaContatoId', 'Valor', 'MoedaId', 'EtapaId', 'FunilId', 'StatusId']
+const FIXOS = ['Titulo', 'ClienteId', 'PessoaContatoId', 'Valor', 'MoedaId', 'EtapaId', 'FunilId', 'StatusId', 'ResponsavelId', 'PrevisaoFechamento']
 const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
 const formularioRapidoId = computed(() => store.funilPorId(props.funilId)?.formularioRapidoId ?? null)
 const obrigatoriosFixos = ref<string[]>([])
 const obrigValor = computed(() => obrigatoriosFixos.value.includes('Valor'))
+const obrigPrevisao = computed(() => obrigatoriosFixos.value.includes('PrevisaoFechamento'))
 const obrigContato = computed(() => obrigatoriosFixos.value.includes('PessoaContatoId'))
 /** Muda a cada abertura: recria os campos extras vazios. */
 const abertura = ref(0)
@@ -55,6 +69,9 @@ watch(() => props.modelValue, async (aberto) => {
   buscaCliente.value = ''
   resultados.value = []
   tentou.value = false
+  previsao.value = ''
+  responsavelId.value = auth.usuario?.usuarioId ?? null
+  carregarUsuarios()
   etapaSel.value = props.etapaId ?? etapas.value[0]?.id ?? null
   obrigatoriosFixos.value = []
   abertura.value++
@@ -124,12 +141,14 @@ const erros = computed(() => ({
   valor: obrigValor.value && valor.value.trim() === '',
   // Sem contatos no cliente não há o que escolher: a exigência fica para quando houver.
   contato: obrigContato.value && contatos.value.length > 0 && !contatoId.value,
+  // A previsão é campo fixo deste formulário: a exigência do formulário rápido vale aqui.
+  previsao: obrigPrevisao.value && !previsao.value,
 }))
 
 async function salvar() {
   tentou.value = true
   const extrasOk = extrasRef.value?.validar() ?? true
-  if (erros.value.titulo || erros.value.cliente || erros.value.etapa || erros.value.valor || erros.value.contato || !extrasOk || !props.funilId) return
+  if (erros.value.titulo || erros.value.cliente || erros.value.etapa || erros.value.valor || erros.value.contato || erros.value.previsao || !extrasOk || !props.funilId) return
   const numero = valor.value.trim() === '' ? null : Number(valor.value.replace(/\./g, '').replace(',', '.'))
   if (numero !== null && Number.isNaN(numero)) { toast.error('Valor inválido.'); return }
   salvando.value = true
@@ -142,6 +161,8 @@ async function salvar() {
     }
     if (numero !== null) corpo.Valor = numero
     if (contatoId.value) corpo.PessoaContatoId = contatoId.value
+    if (responsavelId.value) corpo.ResponsavelId = responsavelId.value
+    if (previsao.value) corpo.PrevisaoFechamento = `${previsao.value}T00:00:00Z`
     if (moedaId.value) corpo.MoedaId = moedaId.value
     if (statusAbertoId.value) corpo.StatusId = statusAbertoId.value
     Object.assign(corpo, extrasRef.value?.nativos() ?? {})
@@ -208,6 +229,20 @@ onBeforeUnmount(() => clearTimeout(timer))
 
       <div v-if="tentou && (erros.valor || erros.contato)" class="nn-erro" role="alert">
         {{ erros.valor ? 'Informe o valor.' : 'Escolha o contato principal.' }}
+      </div>
+
+      <div class="nn-linha">
+        <label v-if="usuarios.length" class="nn-campo">
+          <span>Responsável</span>
+          <select v-model="responsavelId">
+            <option v-for="u in usuarios" :key="u.Id" :value="u.Id">{{ u.Nome }}</option>
+          </select>
+        </label>
+        <label class="nn-campo">
+          <span>Previsão de fechamento{{ obrigPrevisao ? ' *' : '' }}</span>
+          <input v-model="previsao" type="date" :aria-invalid="tentou && erros.previsao" />
+          <small v-if="tentou && erros.previsao" class="nn-erro" role="alert">Preencha Previsão de fechamento.</small>
+        </label>
       </div>
 
       <CamposExtrasFormulario v-if="formularioRapidoId" ref="extrasRef" :key="abertura" entidade="Negocio" :formulario-id="formularioRapidoId"

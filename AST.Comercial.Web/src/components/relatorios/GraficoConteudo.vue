@@ -49,6 +49,7 @@ onMounted(carregar)
 const vazio = computed(() => !!dados.value && dados.value.series.every((s) => s.quantidade === 0))
 const entidade = computed(() => props.catalogo?.entidades.find((e) => e.chave === props.definicao.entidade))
 const rotuloCampo = computed(() => entidade.value?.camposValor.find((c) => c.chave === props.definicao.campoValor)?.rotulo)
+const campoMonetario = computed(() => !!entidade.value?.camposValor.find((c) => c.chave === props.definicao.campoValor)?.monetario)
 const rotuloAgrupamento = computed(() => entidade.value?.camposAgrupamento.find((c) => c.chave === props.definicao.campoAgrupamento)?.rotulo)
 </script>
 
@@ -66,7 +67,7 @@ const rotuloAgrupamento = computed(() => entidade.value?.camposAgrupamento.find(
       <i class="mdi mdi-chart-box-outline"></i> Sem dados para este filtro e período.
     </div>
     <div v-else-if="dados" class="gc-corpo" :class="{ atualizando: carregando }">
-      <GraficoRenderer :dados="dados" :tipo="tipo" :rotulo-campo="rotuloCampo" :rotulo-agrupamento="rotuloAgrupamento" :grande="grande" />
+      <GraficoRenderer :dados="dados" :tipo="tipo" :rotulo-campo="rotuloCampo" :rotulo-agrupamento="rotuloAgrupamento" :grande="grande" :campo-monetario="campoMonetario" />
     </div>
   </div>
 </template>

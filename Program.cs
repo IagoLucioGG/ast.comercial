@@ -97,6 +97,12 @@ builder.Services.AddScoped<AST.Comercial.Application.Ast.IBriefingServico, AST.C
 builder.Services.AddScoped<AST.Comercial.Application.Ast.IAssistenteAst, AST.Comercial.Application.Ast.AssistenteAst>();
 builder.Services.AddHttpClient<AST.Comercial.Application.Ast.IClienteLlm, AST.Comercial.Infrastructure.Ast.ClienteLlmOpenAiCompativel>(c =>
     c.Timeout = TimeSpan.FromSeconds(60));
+// Consulta de CNPJ (BrasilAPI): host fixo e timeout curto.
+builder.Services.AddHttpClient<AST.Comercial.Application.Clientes.ICnpjConsulta, AST.Comercial.Infrastructure.Clientes.ConsultaCnpjBrasilApi>(c =>
+{
+    c.BaseAddress = new Uri("https://brasilapi.com.br/");
+    c.Timeout = TimeSpan.FromSeconds(8);
+});
 builder.Services.AddScoped<IPedidoServico, PedidoServico>();
 builder.Services.AddScoped<IValorCampoRegistroServico, ValorCampoRegistroServico>();
 builder.Services.AddScoped<IModulosEmpresaServico, AST.Comercial.Infrastructure.Autorizacao.ModulosEmpresaServico>();

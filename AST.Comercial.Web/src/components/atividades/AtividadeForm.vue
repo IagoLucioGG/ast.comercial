@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { reactive, ref, watch, computed, onBeforeUnmount, nextTick } from 'vue'
+import { reactive, ref, watch, computed, onBeforeUnmount } from 'vue'
 import UiSlideOver from '@/components/ui/UiSlideOver.vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import { odataRequest, odataQuery, ApiError } from '@/services/api'
 import { useToast } from '@/composables/useToast'
-import { paraInputData, paraInputHora, type Atividade } from './atividades'
+import { paraInputData, paraInputHora, carregarUsuariosAtivos, usuarioLogadoId, somarDias, inicioDoDia, type Atividade, type UsuarioOpcao } from './atividades'
 import { useTiposAtividade } from '@/composables/useTiposAtividade'
 import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 
@@ -43,6 +43,7 @@ interface FormState {
   vinculoId: number | null
   vinculoRotulo: string
   descricao: string
+  responsavelId: number | null
 }
 
 const form = reactive<FormState>(estadoVazio())
@@ -57,26 +58,64 @@ function estadoVazio(): FormState {
   return {
     titulo: '', tipo: padrao.value?.id ?? null, data: '', hora: '',
     vinculo: 'nenhum', vinculoId: null, vinculoRotulo: '', descricao: '',
+    responsavelId: usuarioLogadoId(),
   }
 }
+
+/** Próxima hora cheia (14:23 → 15:00). Depois das 23h, amanhã às 09:00. */
+function vencimentoPadrao(): Date {
+  const agora = new Date()
+  if (agora.getHours() >= 23) {
+    const amanha = somarDias(inicioDoDia(agora), 1)
+    amanha.setHours(9, 0, 0, 0)
+    return amanha
+  }
+  const d = new Date(agora)
+  d.setHours(agora.getHours() + 1, 0, 0, 0)
+  return d
+}
+
+// --- Responsável -----------------------------------------------------------
+const usuarios = ref<UsuarioOpcao[]>([])
+let usuariosCarregados = false
+async function carregarUsuarios() {
+  if (usuariosCarregados) return
+  try { usuarios.value = await carregarUsuariosAtivos(); usuariosCarregados = true }
+  catch { /* sem a lista, o responsável fica como o usuário logado (ou o atual da atividade) */ }
+}
+/** Opções do seletor; inclui o responsável atual da atividade mesmo que esteja inativo ou fora da lista. */
+const opcoesResponsavel = computed(() => {
+  const lista = [...usuarios.value]
+  const a = props.atividade
+  if (a?.ResponsavelId && !lista.some((u) => u.Id === a.ResponsavelId)) {
+    lista.push({ Id: a.ResponsavelId, Nome: a.ResponsavelNome ?? `Usuário #${a.ResponsavelId}` })
+  }
+  const logado = usuarioLogadoId()
+  if (!a && logado && !lista.some((u) => u.Id === logado)) lista.push({ Id: logado, Nome: 'Eu' })
+  return lista
+})
 
 watch(() => props.modelValue, (aberto) => {
   if (!aberto) return
   abertura.value++
   erroTitulo.value = false
   confirmarExclusao.value = false
+  carregarUsuarios()
+  resultados.value = []
+  mostrarResultados.value = false
+  buscaVinculo.value = ''
   if (props.atividade) carregarDe(props.atividade)
   else {
     Object.assign(form, estadoVazio())
-    if (props.dataInicial) {
-      form.data = paraInputData(props.dataInicial)
-      form.hora = paraInputHora(props.dataInicial)
-    }
+    const inicio = props.dataInicial ?? vencimentoPadrao()
+    form.data = paraInputData(inicio)
+    form.hora = paraInputHora(inicio)
     const v = props.vinculoInicial
     if (v) {
       form.vinculo = v.tipo
-      // O watch do tipo de vínculo limpa id e rótulo: preenche depois dele.
-      nextTick(() => { form.vinculoId = v.id; form.vinculoRotulo = v.rotulo; buscaVinculo.value = v.rotulo; mostrarResultados.value = false })
+      form.vinculoId = v.id
+      form.vinculoRotulo = v.rotulo
+      buscaVinculo.value = v.rotulo
     }
   }
 })
@@ -90,12 +129,20 @@ function carregarDe(a: Atividade) {
     form.hora = paraInputHora(a.DataVencimento)
   }
   form.descricao = a.Descricao ?? ''
+  form.responsavelId = a.ResponsavelId ?? null
   if (a.ClienteId) { form.vinculo = 'cliente'; form.vinculoId = a.ClienteId; form.vinculoRotulo = a.ClienteNome ?? `Cliente #${a.ClienteId}` }
   else if (a.PessoaContatoId) { form.vinculo = 'contato'; form.vinculoId = a.PessoaContatoId; form.vinculoRotulo = a.ContatoNome ?? `Contato #${a.PessoaContatoId}` }
   else if (a.NegocioId) { form.vinculo = 'negocio'; form.vinculoId = a.NegocioId; form.vinculoRotulo = a.NegocioTitulo ?? `Negócio #${a.NegocioId}` }
+  buscaVinculo.value = form.vinculoRotulo
 }
 
-interface OpcaoSimples { id: number; nome: string }
+type TipoVinculo = Exclude<Vinculo, 'nenhum'>
+interface OpcaoSimples { id: number; nome: string; tipo: TipoVinculo }
+const META_VINCULO: Record<TipoVinculo, { rotulo: string; icone: string }> = {
+  negocio: { rotulo: 'Negócio', icone: 'mdi-handshake-outline' },
+  cliente: { rotulo: 'Cliente', icone: 'mdi-domain' },
+  contato: { rotulo: 'Contato', icone: 'mdi-account-outline' },
+}
 // --- Busca assíncrona de vínculo ---------------------------------------
 const buscaVinculo = ref('')
 const resultados = ref<OpcaoSimples[]>([])
@@ -104,44 +151,46 @@ const mostrarResultados = ref(false)
 let timer: number | undefined
 let ctrl: AbortController | null = null
 
-watch(() => form.vinculo, () => {
-  form.vinculoId = null
-  form.vinculoRotulo = ''
-  buscaVinculo.value = ''
-  resultados.value = []
-})
-
 watch(buscaVinculo, (q) => {
   if (timer) clearTimeout(timer)
-  if (form.vinculo === 'nenhum' || q.trim().length < 2) { resultados.value = []; mostrarResultados.value = false; return }
+  // Editar o texto de um vínculo já escolhido desfaz a escolha.
+  if (form.vinculoId && q !== form.vinculoRotulo) {
+    form.vinculo = 'nenhum'; form.vinculoId = null; form.vinculoRotulo = ''
+  }
+  if (form.vinculoId || q.trim().length < 2) {
+    ctrl?.abort()
+    resultados.value = []; mostrarResultados.value = false; buscandoVinculo.value = false
+    return
+  }
   timer = window.setTimeout(() => buscarVinculo(q.trim()), 250)
 })
 
 async function buscarVinculo(q: string) {
   ctrl?.abort()
-  ctrl = new AbortController()
+  const meu = ctrl = new AbortController()
   buscandoVinculo.value = true
   mostrarResultados.value = true
-  const termo = q.replace(/'/g, "''")
-  const conf = {
-    cliente: { ent: 'Clientes', campo: 'Nome', sel: 'Id,Nome' },
-    contato: { ent: 'PessoasContato', campo: 'Nome', sel: 'Id,Nome' },
-    negocio: { ent: 'Negocios', campo: 'Titulo', sel: 'Id,Titulo' },
-  }[form.vinculo as Exclude<Vinculo, 'nenhum'>]
-  const filtro = encodeURIComponent(`contains(${conf.campo},'${termo}')`)
-  try {
-    const r = await odataRequest<{ value: Record<string, any>[] }>(
-      'GET', `${conf.ent}?$select=${conf.sel}&$filter=${filtro}&$top=8`,
-    )
-    resultados.value = r.value.map((x) => ({ id: x.Id, nome: x.Nome ?? x.Titulo ?? `#${x.Id}` }))
-  } catch (e) {
-    if (e instanceof ApiError) resultados.value = []
-  } finally {
-    buscandoVinculo.value = false
+  const termo = encodeURIComponent(q.toLowerCase().replace(/'/g, "''"))
+  const consulta = async (tipo: TipoVinculo, ent: string, campo: string): Promise<OpcaoSimples[]> => {
+    try {
+      const r = await odataRequest<{ value: Record<string, any>[] }>(
+        'GET', `${ent}?$select=Id,${campo}&$filter=${encodeURIComponent(`contains(tolower(${campo}),`)}'${termo}')&$top=5`,
+      )
+      return r.value.map((x) => ({ id: x.Id, nome: x[campo] ?? `#${x.Id}`, tipo }))
+    } catch { return [] }
   }
+  const [negocios, clientes, contatos] = await Promise.all([
+    consulta('negocio', 'Negocios', 'Titulo'),
+    consulta('cliente', 'Clientes', 'Nome'),
+    consulta('contato', 'PessoasContato', 'Nome'),
+  ])
+  if (meu !== ctrl) return
+  resultados.value = [...negocios, ...clientes, ...contatos]
+  buscandoVinculo.value = false
 }
 
 function escolherVinculo(o: OpcaoSimples) {
+  form.vinculo = o.tipo
   form.vinculoId = o.id
   form.vinculoRotulo = o.nome
   buscaVinculo.value = o.nome
@@ -149,10 +198,12 @@ function escolherVinculo(o: OpcaoSimples) {
 }
 
 function limparVinculo() {
+  form.vinculo = 'nenhum'
   form.vinculoId = null
   form.vinculoRotulo = ''
   buscaVinculo.value = ''
   resultados.value = []
+  mostrarResultados.value = false
 }
 
 onBeforeUnmount(() => { if (timer) clearTimeout(timer); ctrl?.abort() })
@@ -178,6 +229,7 @@ async function salvar() {
     ClienteId: form.vinculo === 'cliente' ? form.vinculoId : null,
     PessoaContatoId: form.vinculo === 'contato' ? form.vinculoId : null,
     NegocioId: form.vinculo === 'negocio' ? form.vinculoId : null,
+    ResponsavelId: form.responsavelId,
     ...(extrasRef.value?.nativos() ?? {}),
   }
   try {
@@ -201,6 +253,8 @@ async function salvar() {
       ClienteNome: form.vinculo === 'cliente' ? form.vinculoRotulo : null,
       ContatoNome: form.vinculo === 'contato' ? form.vinculoRotulo : null,
       NegocioTitulo: form.vinculo === 'negocio' ? form.vinculoRotulo : null,
+      ResponsavelId: form.responsavelId,
+      ResponsavelNome: opcoesResponsavel.value.find((u) => u.Id === form.responsavelId)?.Nome ?? null,
     }
     emit('salvo', salva)
     fechar()
@@ -229,9 +283,6 @@ async function excluir() {
 
 function fechar() { emit('update:modelValue', false) }
 
-const placeholderVinculo = computed(() => ({
-  nenhum: '', cliente: 'Buscar cliente…', contato: 'Buscar contato…', negocio: 'Buscar negócio…',
-}[form.vinculo]))
 </script>
 
 <template>
@@ -269,32 +320,35 @@ const placeholderVinculo = computed(() => ({
         </label>
       </div>
 
-      <label class="campo">
-        <span>Vínculo</span>
-        <select v-model="form.vinculo">
-          <option value="nenhum">— Sem vínculo —</option>
-          <option value="cliente">Cliente</option>
-          <option value="contato">Contato</option>
-          <option value="negocio">Negócio</option>
+      <label v-if="opcoesResponsavel.length" class="campo">
+        <span>Responsável</span>
+        <select v-model="form.responsavelId">
+          <option :value="null">— Sem responsável —</option>
+          <option v-for="u in opcoesResponsavel" :key="u.Id" :value="u.Id">{{ u.Nome }}</option>
         </select>
       </label>
 
-      <div class="campo busca-vinc" v-if="form.vinculo !== 'nenhum'">
+      <div class="campo busca-vinc">
+        <label for="af-vinculo"><span>Vínculo</span></label>
         <div class="vinc-input">
-          <input v-model="buscaVinculo" :placeholder="placeholderVinculo"
+          <input id="af-vinculo" v-model="buscaVinculo" placeholder="Buscar negócio, cliente ou contato…"
             @focus="mostrarResultados = resultados.length > 0" autocomplete="off" />
-          <button v-if="form.vinculoId" type="button" class="limpar" aria-label="Limpar vínculo" @click="limparVinculo">
+          <button v-if="buscaVinculo" type="button" class="limpar" aria-label="Remover seleção" @click="limparVinculo">
             <i class="mdi mdi-close"></i>
           </button>
         </div>
         <div v-if="mostrarResultados" class="vinc-lista">
           <div v-if="buscandoVinculo" class="vinc-item muted"><i class="mdi mdi-loading mdi-spin"></i> Buscando…</div>
           <div v-else-if="!resultados.length" class="vinc-item muted">Nada encontrado.</div>
-          <button v-for="o in resultados" :key="o.id" type="button" class="vinc-item" @click="escolherVinculo(o)">
-            {{ o.nome }}
+          <button v-for="o in resultados" :key="`${o.tipo}-${o.id}`" type="button" class="vinc-item" @click="escolherVinculo(o)">
+            <i class="mdi" :class="META_VINCULO[o.tipo].icone" aria-hidden="true"></i>
+            <span class="vinc-nome">{{ o.nome }}</span>
+            <span class="vinc-tipo">{{ META_VINCULO[o.tipo].rotulo }}</span>
           </button>
         </div>
-        <small v-if="form.vinculoId" class="sel-vinc"><i class="mdi mdi-check"></i> {{ form.vinculoRotulo }}</small>
+        <small v-if="form.vinculoId" class="sel-vinc">
+          <i class="mdi mdi-check"></i> {{ META_VINCULO[form.vinculo as TipoVinculo].rotulo }}: {{ form.vinculoRotulo }}
+        </small>
       </div>
 
       <label class="campo">
@@ -369,6 +423,11 @@ textarea { resize: vertical; }
   border: 0; background: none; color: var(--text-primary); cursor: pointer;
 }
 .vinc-item:hover { background: var(--bg-surface); }
+button.vinc-item { display: flex; align-items: center; gap: 8px; }
+.vinc-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vinc-tipo { font-size: 11px; color: var(--text-muted); }
+.busca-vinc > label > span { font-size: 12px; color: var(--text-secondary); font-weight: 600; }
+.vinc-input input { padding-right: 30px; }
 .vinc-item.muted { color: var(--text-muted); cursor: default; }
 .sel-vinc { color: #22c55e; font-size: 12px; display: inline-flex; gap: 4px; align-items: center; }
 .espaco { flex: 1; }

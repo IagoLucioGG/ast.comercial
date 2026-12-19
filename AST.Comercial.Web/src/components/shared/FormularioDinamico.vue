@@ -149,6 +149,61 @@ async function excluir() {
   try { await odataDelete(props.endpoint, registroId.value); emit('salvo'); emit('fechar') } catch (e: any) { erro.value = e.message ?? 'Erro' }
 }
 
+// ---- Consulta de CNPJ (só ao criar cliente): ao sair do campo Documento com um CNPJ válido, preenche os campos vazios.
+interface DadosCnpj {
+  RazaoSocial?: string | null; NomeFantasia?: string | null; Email?: string | null; Telefone?: string | null
+  Cep?: string | null; Endereco?: string | null; Cidade?: string | null; Estado?: string | null; Situacao?: string | null
+}
+const buscandoCnpj = ref(false)
+const avisoCnpj = ref('')
+const erroCnpj = ref('')
+let ultimoCnpj = ''
+
+function cnpjValido(d: string): boolean {
+  if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false
+  const dv = (n: number) => {
+    let soma = 0, peso = n - 7
+    for (let i = 0; i < n; i++) { soma += Number(d[i]) * peso; peso = peso === 2 ? 9 : peso - 1 }
+    const r = soma % 11
+    return r < 2 ? 0 : 11 - r
+  }
+  return dv(12) === Number(d[12]) && dv(13) === Number(d[13])
+}
+
+function aoSairDoCampo(e: FocusEvent) {
+  if (props.entidade !== 'Cliente' || modoEdicao.value) return
+  if (!(e.target as HTMLElement | null)?.closest?.('[data-campo="Documento"]')) return
+  void buscarCnpj()
+}
+
+async function buscarCnpj() {
+  const digitos = String(valores.value['Documento'] ?? '').replace(/\D/g, '')
+  if (!cnpjValido(digitos) || digitos === ultimoCnpj) return
+  ultimoCnpj = digitos
+  avisoCnpj.value = ''; erroCnpj.value = ''
+  buscandoCnpj.value = true
+  try {
+    const d = await apiRequest<DadosCnpj>('GET', `/api/cnpj/${digitos}`)
+    if (ultimoCnpj !== digitos) return // o usuário trocou o CNPJ durante a busca
+    const pode = (nome: string) => campos.value.some(c => !c.CampoId && c.NomeCampoFixo === nome && c.Visivel && !efetivo(c).SomenteLeitura)
+    const preencher = (nome: string, valor?: string | null) => {
+      if (valor && pode(nome) && vazio(valores.value[nome])) valores.value[nome] = valor
+    }
+    preencher('RazaoSocial', d.RazaoSocial)
+    preencher('Nome', d.NomeFantasia || d.RazaoSocial)
+    preencher('Email', d.Email)
+    preencher('Telefone', d.Telefone)
+    preencher('Cep', d.Cep)
+    preencher('Endereco', d.Endereco)
+    preencher('Cidade', d.Cidade)
+    preencher('Estado', d.Estado)
+    avisoCnpj.value = `Dados preenchidos pela Receita${d.Situacao ? ` (situação: ${d.Situacao})` : ''}. Confira antes de criar.`
+  } catch (e: any) {
+    if (ultimoCnpj !== digitos) return
+    erroCnpj.value = e?.message ?? 'Não foi possível consultar o CNPJ. Preencha os dados manualmente.'
+  } finally { if (ultimoCnpj === digitos) buscandoCnpj.value = false }
+}
+
 onMounted(async () => { await carregarFormulario(); await Promise.all([carregarDados(), carregarEstados()]) })
 </script>
 
@@ -159,12 +214,15 @@ onMounted(async () => { await carregarFormulario(); await Promise.all([carregarD
       <h3>{{ modoEdicao ? 'Editar' : 'Novo' }} {{ titulo.toLowerCase() }}</h3>
       <button class="fd-close" type="button" aria-label="Fechar" @click="emit('fechar')"><i class="mdi mdi-close" aria-hidden="true"></i></button>
     </div>
-    <div class="fd-body">
+    <div class="fd-body" @focusout="aoSairDoCampo">
+      <p v-if="buscandoCnpj" class="fd-nota" role="status">Buscando dados do CNPJ…</p>
+      <p v-else-if="avisoCnpj" class="fd-nota" role="status">{{ avisoCnpj }}</p>
+      <p v-else-if="erroCnpj" class="fd-nota fd-nota-erro" role="status">{{ erroCnpj }}</p>
       <div v-if="carregando" class="fd-loading">Carregando formulário...</div>
       <template v-else>
         <!-- Campos sem seção -->
         <div v-if="camposDaSecao(null).length" class="fd-grid">
-          <CampoDoFormulario v-for="c in camposDaSecao(null)" :key="c.Id" v-model="valores[chave(c)]" :campo="efetivo(c)" :def="defDe(c)" />
+          <CampoDoFormulario v-for="c in camposDaSecao(null)" :key="c.Id" :data-campo="c.NomeCampoFixo" v-model="valores[chave(c)]" :campo="efetivo(c)" :def="defDe(c)" />
         </div>
         <!-- Seções -->
         <div v-for="s in secoes" :key="s.Id" class="fd-secao">
@@ -173,7 +231,7 @@ onMounted(async () => { await carregarFormulario(); await Promise.all([carregarD
             <span>{{ s.Nome }}</span>
           </button>
           <div v-if="!secoesColapsadas.has(s.Id)" class="fd-grid" :style="{ 'grid-template-columns': `repeat(${s.Colunas || 2}, 1fr)` }">
-            <CampoDoFormulario v-for="c in camposDaSecao(s.Id)" :key="c.Id" v-model="valores[chave(c)]" :campo="efetivo(c)" :def="defDe(c)" />
+            <CampoDoFormulario v-for="c in camposDaSecao(s.Id)" :key="c.Id" :data-campo="c.NomeCampoFixo" v-model="valores[chave(c)]" :campo="efetivo(c)" :def="defDe(c)" />
           </div>
         </div>
       </template>
@@ -203,6 +261,8 @@ onMounted(async () => { await carregarFormulario(); await Promise.all([carregarD
 .fd-secao-head:hover{background:var(--bg-elevated)}
 .fd-secao-head .mdi{font-size:16px;color:var(--text-muted)}
 .fd-secao .fd-grid{padding:16px}
+.fd-nota{font-size:12px;color:var(--text-muted);margin:0 0 12px;padding:6px 10px;background:var(--bg-secondary);border-radius:6px}
+.fd-nota-erro{color:#ef4444}
 .fd-erro{color:#ef4444;font-size:13px;margin-top:12px;padding:8px 12px;background:rgba(239,68,68,.08);border-radius:6px}
 .fd-foot{display:flex;align-items:center;gap:10px;padding:14px 24px;border-top:1px solid var(--border)}
 .fd-btn-del{display:flex;align-items:center;gap:4px;padding:8px 14px;border:1px solid rgba(239,68,68,.3);border-radius:8px;background:transparent;color:#ef4444;font-size:13px;cursor:pointer}.fd-btn-del:hover{background:rgba(239,68,68,.1)}

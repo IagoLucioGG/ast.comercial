@@ -57,6 +57,16 @@ public class MapaPermissaoRotasTests
     }
 
     [Fact]
+    public void Consulta_de_cnpj_exige_ver_cliente()
+    {
+        var regra = Resolver("GET", "/api/cnpj/11222333000181");
+
+        Assert.Equal(TipoRegra.Entidade, regra.Tipo);
+        Assert.Equal(CatalogoEntidades.Cliente, regra.Entidade);
+        Assert.Equal(AcaoPermissao.Ver, regra.Acao);
+    }
+
+    [Fact]
     public void Renderizar_modelo_e_somente_leitura_mesmo_via_post()
     {
         var regra = Resolver("POST", "/odata/ModelosDocumento(3)/Renderizar(10)");

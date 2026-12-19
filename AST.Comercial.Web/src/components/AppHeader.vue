@@ -16,7 +16,9 @@ const router = useRouter()
 const auth = useAuthStore()
 const tema = useTemaStore()
 const ast = useAst()
-const { pode, perfil, perfilNome } = usePermissoes()
+const { pode, perfil, perfilNome, administrador } = usePermissoes()
+// Só decide depois de o status chegar; antes disso a barra normal continua visível.
+const astNaoConfigurado = computed(() => ast.status.value !== null && !ast.disponivel.value)
 const menuAberto = ref(false)
 const criarAberto = ref(false)
 const ajudaAberta = ref(false)
@@ -83,7 +85,12 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="hd-centro">
-      <BuscaGlobal ref="busca" modo-ast placeholder="Pergunte ao Ast… ex.: quais propostas vencem essa semana?" @perguntar="ast.perguntar" />
+      <div v-if="astNaoConfigurado" class="hd-ast-off" :title="administrador ? undefined : 'Peça ao administrador para ligar o Ast.'">
+        <i class="mdi mdi-creation" aria-hidden="true"></i>
+        <input type="text" disabled placeholder="Ast não configurado" aria-label="Ast não configurado" />
+        <router-link v-if="administrador" class="hd-ast-cfg" :to="{ name: 'admin-painel', params: { painel: 'ast' } }">Configurar</router-link>
+      </div>
+      <BuscaGlobal v-else ref="busca" modo-ast placeholder="Pergunte ao Ast… ex.: quais propostas vencem essa semana?" @perguntar="ast.perguntar" />
     </div>
 
     <div class="hd-dir">
@@ -147,6 +154,12 @@ onBeforeUnmount(() => {
 .hd { position: sticky; top: 0; z-index: 50; height: var(--header-h); display: flex; align-items: center; gap: 16px; padding: 0 16px; background: var(--bg-surface); border-bottom: 1px solid var(--border); }
 .hd-esq { display: flex; align-items: center; gap: 10px; flex-shrink: 0; width: 212px; }
 .hd-centro { flex: 1; min-width: 0; display: flex; justify-content: center; }
+.hd-ast-off { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 560px; padding: 4px 4px 4px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-primary); }
+.hd-ast-off .mdi { color: var(--text-muted); font-size: 18px; }
+.hd-ast-off input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 13px; cursor: not-allowed; }
+.hd-ast-off input::placeholder { color: var(--text-muted); }
+.hd-ast-cfg { flex-shrink: 0; height: 32px; padding: 0 16px; display: inline-flex; align-items: center; border-radius: 8px; background: var(--accent); color: var(--accent-contrast); font-size: 13px; font-weight: 600; text-decoration: none; }
+.hd-ast-cfg:hover { background: var(--accent-hover); }
 .hd-dir { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .hd-ic { position: relative; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-surface); color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; text-decoration: none; }
 .hd-ic:hover { color: var(--text-primary); border-color: var(--border-forte); }

@@ -12,6 +12,7 @@ import {
   EXPAND_ATIVIDADE, iniciais, nomeCurto, carregarUsuariosAtivos, usuarioLogadoId,
   type Atividade, type ModoCalendario, type UsuarioOpcao,
 } from '@/components/atividades/atividades'
+import { intervaloVisao, tituloDia, type ModoVisao } from '@/components/atividades/modoVisao'
 import { useTiposAtividade } from '@/composables/useTiposAtividade'
 
 const route = useRoute()
@@ -21,7 +22,7 @@ const { tipos, meta } = useTiposAtividade()
 
 type Visao = 'lista' | 'calendario'
 const visao = ref<Visao>('lista')
-const modoCal = ref<ModoCalendario>('mes')
+const modoCal = ref<ModoVisao>('mes')
 const dataRef = ref(new Date())
 
 const itens = ref<Atividade[]>([])
@@ -70,7 +71,7 @@ async function carregar() {
       ])
       linhas = [...pend, ...conc]
     } else {
-      const { inicio, fim } = intervaloCalendario(modoCal.value, dataRef.value)
+      const { inicio, fim } = intervaloVisao(modoCal.value, dataRef.value)
       const f = `DataVencimento ge ${inicio.toISOString()} and DataVencimento lt ${fim.toISOString()}`
       linhas = await odataTodos<Record<string, any>>(`Atividades?$filter=${montarFiltro(f, resp)}&$orderby=DataVencimento,Id&${EXPAND_ATIVIDADE}`)
     }
@@ -226,16 +227,28 @@ function aoExcluir(id: number) { itens.value = itens.value.filter((a) => a.Id !=
 function navegar(dir: -1 | 1) {
   const d = new Date(dataRef.value)
   if (modoCal.value === 'mes') { d.setDate(1); d.setMonth(d.getMonth() + dir) }
-  else d.setDate(d.getDate() + dir * 7)
+  else d.setDate(d.getDate() + dir * (modoCal.value === 'dia' ? 1 : 7))
   dataRef.value = d
 }
 function irHoje() { dataRef.value = new Date() }
+
+// Arrastar uma atividade para outro dia do calendário: mantém a hora e recarrega o período.
+async function reagendarNoCalendario(a: Atividade, quando: Date) {
+  try {
+    await reagendarAtividade(a.Id, quando)
+    toast.success('Atividade reagendada.')
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.message : 'Não foi possível reagendar.')
+  }
+  carregar()
+}
 
 const tituloPeriodo = computed(() => {
   if (modoCal.value === 'mes') {
     const t = dataRef.value.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
     return t.charAt(0).toUpperCase() + t.slice(1)
   }
+  if (modoCal.value === 'dia') return tituloDia(dataRef.value)
   const { dias } = intervaloCalendario('semana', dataRef.value)
   const a = dias[0]!, b = dias[6]!
   const fmt = (d: Date) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
@@ -321,6 +334,7 @@ function irVinculo(a: Atividade) {
         <div class="alterna pequeno">
           <button :class="{ ativo: modoCal === 'mes' }" @click="modoCal = 'mes'">Mês</button>
           <button :class="{ ativo: modoCal === 'semana' }" @click="modoCal = 'semana'">Semana</button>
+          <button :class="{ ativo: modoCal === 'dia' }" @click="modoCal = 'dia'">Dia</button>
         </div>
       </template>
     </div>
@@ -390,7 +404,7 @@ function irVinculo(a: Atividade) {
 
     <!-- Calendário -->
     <CalendarioAtividades v-else :modo="modoCal" :data-ref="dataRef" :itens="filtrados"
-      @abrir="abrirEdicao" @novo="abrirNovo" />
+      @abrir="abrirEdicao" @novo="abrirNovo" @reagendar="reagendarNoCalendario" />
 
     <AtividadeForm v-model="formAberto" :atividade="editando" :data-inicial="dataInicial"
       @salvo="aoSalvar" @excluido="aoExcluir" />

@@ -107,7 +107,8 @@ Não iniciadas. Escopo em `docs/paridade-configuracao-ploomes.md`, seção "Orde
 
 ## Propostas (trilha separada)
 
-Plano e andamento em `docs/propostas-plano.md`. P1 (tipo, código com prefixo, destinatário, modelo e duplicar), P2 (revisões), P3 (documento gerado do modelo), P4 (PDF pelo Chromium), P5a (envio por e-mail/WhatsApp e rastreio), P5b (assinatura no aceite e vencimento) e P6 (modelos por equipe e funil) concluídas: trilha de propostas completa.
+Plano e andamento em `docs/propostas-plano.md`; guia de uso em `docs/propostas-guia.md`; revisão de usabilidade (com
+capturas) em `docs/revisao-ux-propostas.md`. P1 (tipo, código com prefixo, destinatário, modelo e duplicar), P2 (revisões), P3 (documento gerado do modelo), P4 (PDF pelo Chromium), P5a (envio por e-mail/WhatsApp e rastreio), P5b (assinatura no aceite e vencimento) e P6 (modelos por equipe e funil) concluídas: trilha de propostas completa.
 
 ## Pendências conhecidas
 

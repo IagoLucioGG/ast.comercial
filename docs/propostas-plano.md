@@ -223,3 +223,27 @@ Cada fase fecha com testes de integração e de tela, documentação e commit lo
 - **Testes**: `PropostasAceiteTests` (3: assinatura, navegador e hash; comprovante no PDF; vencendo/expirada sem
   repetir e voltando com validade nova) e o e2e de aceite desenhando a assinatura. Totais: back 442, vitest 82,
   ponta a ponta 84.
+
+### P6. Modelos por equipe e por funil ✅ (commit `aeb9870`)
+
+- **No modelo** (editor → botão **Uso**): "Modelo padrão da empresa", **equipes que usam** (nenhuma = todos),
+  **funis em que pode ser usado** (nenhum = todos) e **padrão nos funis**. Migração `ModelosPorEquipeEFunil`
+  (listas no modelo; a equipe única antiga foi copiada para a lista).
+- **Regras ao salvar**: equipes e funis precisam existir; padrão só em funil permitido; um padrão da empresa e um
+  padrão por funil (marcar um tira a marca dos outros).
+- **Quem vê**: o vendedor vê os modelos sem equipe e os das equipes dele; o administrador vê todos. Modelo com funis
+  só aparece em propostas de negócios desses funis (proposta sem negócio aceita todos).
+- **Qual vem escolhido**: o padrão do funil do negócio; sem ele, o padrão da empresa; sem ele, o primeiro disponível.
+  Vale na nova proposta (tela e API: proposta criada sem modelo já recebe o padrão), na aba Documento e ao compartilhar.
+- **Proteção no servidor**: escolher (criar, editar, pré-visualizar ou gerar) um modelo fora do alcance do usuário ou
+  do funil responde 422. O modelo que a proposta já usa continua valendo mesmo que deixe de estar disponível.
+- `GET api/modelos-documento/disponiveis?negocioId=|propostaId=` devolve os modelos do usuário com o padrão marcado.
+- **Correção**: a nova proposta aberta direto pelo endereço (`/propostas?novo=1`) não carregava os modelos.
+- **Testes**: `PropostasModelosTests` (2) e e2e do painel Uso com a nova proposta já vindo com o padrão.
+  Totais: back 444, vitest 82, ponta a ponta 85.
+
+## Trilha de propostas concluída (P1 a P6)
+
+Pendências conhecidas da trilha: a ação "Enviar e-mail" das automações continua desligada (o envio existe; falta ligar
+a ação); atrás de balanceador (EKS), configurar os cabeçalhos encaminhados para gravar o IP real no aceite; o servidor
+precisa de Chromium para o PDF e de `Email:Smtp` (SES) e `App:UrlPublica` configurados.

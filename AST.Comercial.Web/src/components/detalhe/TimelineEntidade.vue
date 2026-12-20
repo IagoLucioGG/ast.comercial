@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localeConta } from '@/composables/formatosRegionais'
 import { ref, computed, watch, onMounted } from 'vue'
 import { ApiError, apiRequest, odataRequest, odataTodos, montarQuery } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
@@ -94,12 +95,12 @@ function formatarValor(k: string, v: unknown, moedaId: unknown): string {
   if (typeof v === 'number') {
     if (MONETARIOS.has(k)) {
       const m = moedas.value.find((x) => x.id === Number(moedaId))
-      return m ? formatarValorMoeda(v, m.simbolo, m.codigo) : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      return m ? formatarValorMoeda(v, m.simbolo, m.codigo) : v.toLocaleString(localeConta(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     }
     if (k === 'ResponsavelId') return nomesUsuarios.value[v] ?? props.nomes?.[k]?.[v] ?? `#${v}`
     if (k === 'TipoAtividadeId') return metaTipo(v).rotulo
     if (k.endsWith('Id')) return props.nomes?.[k]?.[v] ?? `#${v}`
-    return v.toLocaleString('pt-BR')
+    return v.toLocaleString(localeConta())
   }
   if (typeof v === 'string') {
     if (ISO.test(v)) {

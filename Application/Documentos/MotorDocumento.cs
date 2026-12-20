@@ -268,7 +268,7 @@ public static partial class MotorDocumento
             LimparSemCampos(corpo, ctx);
             return corpo.ChildNodes.Select(n => ctx.Doc.Import(n, true)).ToList();
         }
-        var texto = FormatadorDocumento.Formatar(v, formato, ctx.Dados.SimboloMoeda, ctx.Dados.Fuso);
+        var texto = FormatadorDocumento.Formatar(v, formato, ctx.Dados.SimboloMoeda, ctx.Dados.Fuso, ctx.Dados.Regional);
         var linhas = texto.Replace("\r\n", "\n").Split('\n');
         var nos = new List<INode>();
         for (var i = 0; i < linhas.Length; i++)
@@ -359,7 +359,7 @@ public static partial class MotorDocumento
             if (fm.Success && FormatadorDocumento.FormatoValido(fm.Groups[1].Value)) { formato = fm.Groups[1].Value; fim += fm.Length; }
 
             sb.Append(texto, pos, m.Index - pos);
-            sb.Append(valor is null || valor.Valor is RegistroDocumento ? "" : FormatadorDocumento.Formatar(valor, formato, ctx.Dados.SimboloMoeda, ctx.Dados.Fuso));
+            sb.Append(valor is null || valor.Valor is RegistroDocumento ? "" : FormatadorDocumento.Formatar(valor, formato, ctx.Dados.SimboloMoeda, ctx.Dados.Fuso, ctx.Dados.Regional));
             pos = fim;
             mudou = true;
         }

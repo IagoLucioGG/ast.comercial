@@ -9,7 +9,8 @@ public sealed record AnexoEmail(string Nome, byte[] Conteudo, string Tipo);
 
 public sealed record MensagemEmail(
     IReadOnlyList<string> Para, IReadOnlyList<string> Copia, string Assunto, string Html, string Texto,
-    string? ResponderPara, string? NomeRemetente, IReadOnlyList<AnexoEmail> Anexos);
+    string? ResponderPara, string? NomeRemetente, IReadOnlyList<AnexoEmail> Anexos,
+    long? EmpresaId = null, string? Origem = null, IReadOnlyList<string>? Cco = null);
 
 public interface IEnvioEmail
 {
@@ -50,6 +51,7 @@ public sealed class EnvioEmailSmtp(IConfiguration configuracao, ILogger<EnvioEma
         mime.From.Add(new MailboxAddress(nome, Remetente));
         foreach (var p in m.Para) mime.To.Add(MailboxAddress.Parse(p));
         foreach (var c in m.Copia) mime.Cc.Add(MailboxAddress.Parse(c));
+        foreach (var c in m.Cco ?? []) mime.Bcc.Add(MailboxAddress.Parse(c));
         if (!string.IsNullOrWhiteSpace(m.ResponderPara)) mime.ReplyTo.Add(MailboxAddress.Parse(m.ResponderPara));
         mime.Subject = m.Assunto;
         var corpo = new BodyBuilder { HtmlBody = m.Html, TextBody = m.Texto };

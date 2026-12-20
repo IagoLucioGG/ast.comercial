@@ -751,7 +751,7 @@ public class MotorAutomacao(
         if (assunto.Length > 200) assunto = assunto[..200];
         var (html, texto) = Application.Documentos.ModeloMensagem.Corpo(TextoDe(config, "corpo"), dados);
 
-        emailsPendentes.Add((-1, new Email.MensagemEmail(para, copia, assunto, html, texto, null, null, [])));
+        emailsPendentes.Add((-1, new Email.MensagemEmail(para, copia, assunto, html, texto, null, null, [], fila.EmpresaId, "Automacao")));
         return $"OK (e-mail para {string.Join(", ", para)})";
     }
 

@@ -28,6 +28,20 @@ public class EmpresaConfiguracao : IEntityTypeConfiguration<Empresa>
         builder.Property(e => e.SenhaTamanhoMinimo).HasDefaultValue(8);
         builder.Property(e => e.SenhaAvisoDias).HasDefaultValue(7);
         builder.Property(e => e.FusoHorario).IsRequired().HasMaxLength(64).HasDefaultValue("America/Sao_Paulo");
+        builder.Property(e => e.NomeSistema).HasMaxLength(60);
+        builder.Property(e => e.CorPrincipal).HasMaxLength(7);
+        builder.Property(e => e.CorDestaque).HasMaxLength(7);
+        builder.Property(e => e.LogoChave).HasMaxLength(100);
+        builder.Property(e => e.LogoTipo).HasMaxLength(40);
+        builder.Property(e => e.FaviconChave).HasMaxLength(100);
+        builder.Property(e => e.FaviconTipo).HasMaxLength(40);
+        builder.Property(e => e.MarcaToken).HasMaxLength(64);
+        builder.Property(e => e.MarcaVersao).HasDefaultValue(0);
+        builder.Property(e => e.Idioma).IsRequired().HasMaxLength(10).HasDefaultValue("pt-BR");
+        builder.Property(e => e.PaisPadrao).IsRequired().HasMaxLength(2).HasDefaultValue("BR");
+        builder.Property(e => e.EmailCopiaOculta).HasMaxLength(254);
+        builder.Property(e => e.SuportePolitica).IsRequired().HasMaxLength(20).HasDefaultValue("PedirLiberacao");
+        builder.HasIndex(e => e.MarcaToken).IsUnique();
         builder.HasIndex(e => e.Cnpj).IsUnique();
     }
 }

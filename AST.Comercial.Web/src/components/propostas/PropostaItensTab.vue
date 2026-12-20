@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localeConta } from '@/composables/formatosRegionais'
 import { reactive, ref, watch } from 'vue'
 import BuscaAssincrona, { type OpcaoBusca } from './BuscaAssincrona.vue'
 import EscolhaPartesKit from '@/components/produtos/EscolhaPartesKit.vue'
@@ -203,9 +204,9 @@ function numero(i: ItemProposta, campo: 'Quantidade' | 'PrecoUnitario' | 'Descon
                   <li v-for="x in partes.get(i.Id)" :key="x.id">{{ rotuloParte(x) }}<small v-if="x.grupo"> · {{ x.grupo }}</small></li>
                 </ul>
               </td>
-              <td class="c-num">{{ Number(i.Quantidade ?? 0).toLocaleString('pt-BR') }}</td>
+              <td class="c-num">{{ Number(i.Quantidade ?? 0).toLocaleString(localeConta()) }}</td>
               <td class="c-num">{{ formatarMoeda(i.PrecoUnitario ?? 0, moeda) }}</td>
-              <td class="c-num">{{ Number(i.Desconto ?? 0).toLocaleString('pt-BR') }}%</td>
+              <td class="c-num">{{ Number(i.Desconto ?? 0).toLocaleString(localeConta()) }}%</td>
               <td class="c-tot">{{ formatarMoeda(totalLinha(i), moeda) }}</td>
               <td class="c-acao"></td>
             </tr>

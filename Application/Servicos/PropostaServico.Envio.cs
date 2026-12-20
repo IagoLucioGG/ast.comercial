@@ -59,7 +59,7 @@ public partial class PropostaServico
         try
         {
             await email.EnviarAsync(new MensagemEmail(para, copia, assunto, html, texto,
-                EnvioEmailSmtp.EnderecoValido(responsavelEmail) ? responsavelEmail : null, empresa, anexos), ct);
+                EnvioEmailSmtp.EnderecoValido(responsavelEmail) ? responsavelEmail : null, empresa, anexos, p.EmpresaId, "Proposta"), ct);
             envio.Situacao = SituacaoEnvioProposta.Enviado;
         }
         catch (Exception e) when (e is not OperationCanceledException and not EmailIndisponivelException)
@@ -82,8 +82,9 @@ public partial class PropostaServico
         string? telefone = null;
         if (canal == CanalEnvioProposta.WhatsApp)
         {
-            telefone = Telefone(r.Destinatario)
-                ?? throw new RegraNegocioException("Informe o celular com DDD (ex.: 11 98765-4321).");
+            var pais = await db.Empresas.AsNoTracking().Where(e => e.Id == db.EmpresaIdAtual).Select(e => e.PaisPadrao).FirstOrDefaultAsync(ct);
+            telefone = Telefone(r.Destinatario, Conta.FormatosRegionais.DdiDe(pais))
+                ?? throw new RegraNegocioException("Informe o celular com DDD (ex.: 11 98765-4321) ou com o código do país (ex.: +351 912 345 678).");
         }
 
         var preparo = await PrepararEnvioAsync(id, r.Origem, ct);
@@ -173,13 +174,19 @@ public partial class PropostaServico
     [GeneratedRegex(@"\D")]
     private static partial Regex RegexNaoDigito();
 
-    /// <summary>Celular só com dígitos e o código do país (55 quando vier só com DDD).</summary>
-    public static string? Telefone(string? texto)
+    /// <summary>Celular só com dígitos e o código do país (o da conta, 55 por padrão, quando vier só o número nacional).</summary>
+    public static string? Telefone(string? texto, string ddi = "55")
     {
         var digitos = RegexNaoDigito().Replace(texto ?? "", "");
-        if (digitos.StartsWith("00")) digitos = digitos[2..];
-        if (digitos.Length is 10 or 11) digitos = "55" + digitos;
-        return digitos.Length is >= 12 and <= 15 ? digitos : null;
+        var internacional = digitos.StartsWith("00");
+        if (internacional) digitos = digitos[2..];
+        if (ddi == "55")
+        {
+            if (digitos.Length is 10 or 11) digitos = "55" + digitos;
+            return digitos.Length is >= 12 and <= 15 ? digitos : null;
+        }
+        if (!internacional && !digitos.StartsWith(ddi) && digitos.Length is >= 7 and <= 11) digitos = ddi + digitos;
+        return digitos.Length is >= 10 and <= 15 ? digitos : null;
     }
 
     private async Task<(string Empresa, string? Email, string? Nome)> RemetenteAsync(Proposta p, CancellationToken ct)

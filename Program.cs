@@ -82,7 +82,13 @@ builder.Services.AddScoped<AST.Comercial.Application.Seguranca.SenhaServico>();
 builder.Services.AddScoped<AST.Comercial.Application.Seguranca.MfaServico>();
 builder.Services.AddScoped<IPropostaServico, PropostaServico>();
 // E-mail (SMTP pela configuração Email:*; em desenvolvimento, Mailpit ou pasta).
-builder.Services.AddSingleton<AST.Comercial.Infrastructure.Email.IEnvioEmail, AST.Comercial.Infrastructure.Email.EnvioEmailSmtp>();
+builder.Services.AddSingleton<AST.Comercial.Infrastructure.Email.EnvioEmailSmtp>();
+// O registrador veste o e-mail com a marca da empresa, acrescenta a cópia oculta e registra o envio.
+builder.Services.AddSingleton<AST.Comercial.Infrastructure.Email.IEnvioEmail>(sp => new AST.Comercial.Infrastructure.Email.EnvioEmailRegistrador(
+    sp.GetRequiredService<AST.Comercial.Infrastructure.Email.EnvioEmailSmtp>(), sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ILogger<AST.Comercial.Infrastructure.Email.EnvioEmailRegistrador>>()));
+builder.Services.AddScoped<AparenciaServico>();
+builder.Services.AddScoped<SuporteServico>();
 // Um navegador headless para o processo todo (PDF do documento da proposta).
 builder.Services.AddSingleton<AST.Comercial.Infrastructure.Pdf.IGeradorPdf, AST.Comercial.Infrastructure.Pdf.GeradorPdf>();
 builder.Services.AddScoped<IProdutoServico, ProdutoServico>();
@@ -278,6 +284,7 @@ app.UseAuthentication();
 app.UseMiddleware<RateLimitMiddleware>();
 app.UseAuthorization();
 app.UseMiddleware<TenantMiddleware>();
+app.UseMiddleware<AcessoSuporteMiddleware>(); // sessão do suporte: liberação vigente, somente leitura e trilha
 app.UseMiddleware<RestricaoSessaoMiddleware>(); // sessão restrita (senha vencida / MFA exigido): só resolve a pendência
 app.UseMiddleware<AST.Comercial.Infrastructure.Autorizacao.AutorizacaoMiddleware>(); // 403 por perfil × entidade × ação
 app.MapControllers();

@@ -63,4 +63,6 @@ public sealed class DadosDocumento
     public TimeZoneInfo Fuso { get; set; } = Infrastructure.Fusos.FusoHorarioEmpresa.Brasilia;
     /// <summary>Data de referência ("hoje") do documento.</summary>
     public DateTime Hoje { get; set; } = DateTime.UtcNow;
+    /// <summary>Idioma/região da conta: número, moeda e data seguem este formato (padrão pt-BR).</summary>
+    public Conta.FormatoRegional Regional { get; set; } = Conta.FormatoRegional.Padrao;
 }

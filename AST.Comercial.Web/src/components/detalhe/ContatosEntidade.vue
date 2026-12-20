@@ -6,6 +6,7 @@ import { useToast } from '@/composables/useToast'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import DetalheEstado from './DetalheEstado.vue'
 import ContatoFormModal from './ContatoFormModal.vue'
+import { telefoneComDdi } from '@/composables/formatosRegionais'
 
 /** Contatos de um cliente. Com `editavel` permite criar, editar e excluir. */
 const props = defineProps<{
@@ -24,6 +25,7 @@ const carregando = ref(false)
 const erro = ref('')
 const modal = ref(false)
 const editando = ref<Registro | null>(null)
+const paisCliente = ref<string | null>(null)
 
 async function carregar() {
   carregando.value = true
@@ -31,6 +33,11 @@ async function carregar() {
   try {
     const q = montarQuery({ $filter: `ClienteId eq ${props.clienteId}`, $orderby: 'Nome asc', $top: 100 })
     itens.value = lista<Registro>(await odataRequest<unknown>('GET', `PessoasContato${q}`))
+    // País do cliente: telefone de outro país da conta aparece com o código do país.
+    try {
+      const cli = await odataRequest<{ Pais?: string | null }>('GET', `Clientes(${props.clienteId})${montarQuery({ $select: 'Pais' })}`)
+      paisCliente.value = cli.Pais ?? null
+    } catch { paisCliente.value = null }
   } catch (e) {
     erro.value = mensagemErro(e, 'Não foi possível carregar os contatos')
   } finally {
@@ -92,7 +99,7 @@ defineExpose({ carregar })
             <div class="ce-sub">
               <span v-if="campo(c, 'Cargo')">{{ campo(c, 'Cargo') }}</span>
               <a v-if="campo(c, 'Email')" :href="`mailto:${campo(c, 'Email')}`">{{ campo(c, 'Email') }}</a>
-              <span v-if="campo(c, 'Telefone')">{{ campo(c, 'Telefone') }}</span>
+              <span v-if="campo(c, 'Telefone')">{{ telefoneComDdi(campo(c, 'Telefone'), paisCliente) }}</span>
             </div>
           </div>
           <button

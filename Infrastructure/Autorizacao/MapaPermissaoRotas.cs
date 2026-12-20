@@ -388,6 +388,13 @@ public static partial class MapaPermissaoRotas
         var recurso = seg[1].ToLowerInvariant();
         switch (recurso)
         {
+            // Aparência: todos leem (o app se veste com a marca); só o Administrador altera.
+            case "aparencia":
+                return metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) ? RegraRota.Livre : new RegraRota(TipoRegra.SomenteAdministrador);
+            // Acesso do suporte e e-mails enviados: Administrador (a entrada do suporte é anônima e protegida pela chave da plataforma).
+            case "suporte":
+            case "emails-enviados":
+                return new RegraRota(TipoRegra.SomenteAdministrador);
             case "mfa":          // MFA do próprio usuário (o controller só mexe no usuário logado)
             case "autenticacao": // login/refresh são anônimos; logout só precisa estar autenticado
             case "publico":      // anônimo

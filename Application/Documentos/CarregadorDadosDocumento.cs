@@ -61,6 +61,7 @@ public static partial class CarregadorDadosDocumento
         {
             SimboloMoeda = moeda?.Simbolo ?? (moeda?.Codigo is "BRL" or null ? "R$" : moeda.Codigo),
             Fuso = await Infrastructure.Fusos.FusoHorarioEmpresa.ObterAsync(db, p.EmpresaId, ct),
+            Regional = Conta.FormatosRegionais.Formato(await db.Empresas.IgnoreQueryFilters().AsNoTracking().Where(e => e.Id == p.EmpresaId).Select(e => e.Idioma).FirstOrDefaultAsync(ct)),
         };
         var totais = itens.ToDictionary(i => i.Id, TotalItem);
         var subtotal = totais.Values.Sum();
@@ -255,7 +256,7 @@ public static partial class CarregadorDadosDocumento
         var (personalizados, campos) = await PersonalizadosAsync(db, registros, ct);
         void Extras(RegistroDocumento r, EntidadeAlvo a, long? rid2) => AdicionarPersonalizados(r, personalizados, campos, a, rid2);
 
-        var dados = new DadosDocumento();
+        var dados = new DadosDocumento { Regional = Conta.FormatosRegionais.Formato(empresa?.Idioma) };
         var rc = DeEntidade(cliente, typeof(Cliente)).Definir("Documento", cliente?.Documento, TipoValor.Texto, "cnpj", "cpf", "cnpjcpf", "cpfcnpj");
         Extras(rc, EntidadeAlvo.Cliente, cliente?.Id);
         dados.Raizes["cliente"] = rc;

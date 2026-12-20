@@ -11,6 +11,7 @@ import { usePermissoes } from '@/composables/usePermissoes'
 import BuscaGlobal from '@/components/busca/BuscaGlobal.vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import emblema from '@/assets/emblema.png'
+import { useMarca } from '@/composables/useMarca'
 
 defineEmits<{ 'toggle-sidebar': [] }>()
 
@@ -18,6 +19,7 @@ const router = useRouter()
 const auth = useAuthStore()
 const tema = useTemaStore()
 const ast = useAst()
+const { nomeSistema, personalizado: marcaPersonalizada, logoUrl: logoMarca } = useMarca()
 const { pode, perfil, perfilNome, administrador } = usePermissoes()
 // Só decide depois de o status chegar; antes disso a barra normal continua visível.
 const astNaoConfigurado = computed(() => ast.status.value !== null && !ast.disponivel.value)
@@ -86,9 +88,10 @@ onBeforeUnmount(() => {
       <button class="hd-ic" type="button" aria-label="Abrir ou recolher o menu" @click="$emit('toggle-sidebar')">
         <i class="mdi mdi-menu" aria-hidden="true"></i>
       </button>
-      <router-link to="/" class="hd-marca" aria-label="AST Comercial, ir para o Resumo">
-        <img :src="emblema" alt="" class="hd-emblema" />
-        <span class="hd-nome"><strong>AST</strong><small>COMERCIAL</small></span>
+      <router-link to="/" class="hd-marca" :aria-label="`${nomeSistema}, ir para o Resumo`">
+        <img :src="logoMarca ?? emblema" alt="" class="hd-emblema" :class="{ 'hd-logo': !!logoMarca }" />
+        <span v-if="!marcaPersonalizada" class="hd-nome"><strong>AST</strong><small>COMERCIAL</small></span>
+        <span v-else class="hd-nome"><strong>{{ nomeSistema }}</strong></span>
       </router-link>
     </div>
 
@@ -177,6 +180,7 @@ onBeforeUnmount(() => {
 .hd-ic .mdi { font-size: 20px; }
 .hd-marca { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--text-primary); }
 .hd-emblema { width: 30px; height: 30px; object-fit: contain; }
+.hd-emblema.hd-logo { width: auto; max-width: 150px; }
 .hd-nome { display: flex; flex-direction: column; line-height: 1; }
 .hd-nome strong { font-size: 16px; font-weight: 800; letter-spacing: .12em; }
 .hd-nome small { font-size: 9px; font-weight: 600; letter-spacing: .22em; color: var(--text-muted); margin-top: 3px; }

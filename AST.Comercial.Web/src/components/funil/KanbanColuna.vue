@@ -5,6 +5,7 @@ import { useFunisStore, type EtapaItem } from '@/stores/funis'
 import { formatarValor } from '@/composables/useFunilFormato'
 import type { EstadoColuna, TotalMoeda } from '@/composables/useFunilKanban'
 import type { IndicadorNegocio } from '@/composables/useIndicadoresNegocio'
+import { textosFunil, type TextosFunil } from '@/composables/textosFunil'
 
 const props = defineProps<{
   /** Etapa da coluna; null na coluna de ganhos do mês. */
@@ -19,6 +20,8 @@ const props = defineProps<{
   vazioTexto?: string
   indicadores?: Record<number, IndicadorNegocio>
   ganhos?: boolean
+  /** Nome da unidade do funil ("negócio", "oportunidade"...); sem ele valem os padrões. */
+  textos?: TextosFunil
 }>()
 
 const emit = defineEmits<{
@@ -37,12 +40,13 @@ const emit = defineEmits<{
 
 const store = useFunisStore()
 const sobre = ref(false)
+const nomes = computed(() => props.textos ?? textosFunil())
 
 /** Total da coluna (por moeda) e quantidade, ex.: "R$ 85.700,00 · 5 negócios". */
 const resumo = computed(() => {
   const valores = props.totais.map((t) => formatarValor(t.total, store.moedaDe(t.moedaId)))
   const qtd = props.estado.qtd
-  return `${valores.length ? valores.join(' + ') : formatarValor(0, store.moedaDe(null))} · ${qtd} ${qtd === 1 ? 'negócio' : 'negócios'}`
+  return `${valores.length ? valores.join(' + ') : formatarValor(0, store.moedaDe(null))} · ${nomes.value.contagem(qtd)}`
 })
 
 function aoSoltar() {
@@ -57,7 +61,7 @@ function aoSoltar() {
     <header class="kc-cab">
       <div class="kc-linha">
         <h3 class="kc-nome">{{ titulo }}</h3>
-        <button v-if="etapa" class="kc-add" type="button" :aria-label="`Novo negócio em ${titulo}`" @click="emit('novo', etapa.id)">
+        <button v-if="etapa" class="kc-add" type="button" :aria-label="`${nomes.novo} em ${titulo}`" @click="emit('novo', etapa.id)">
           <i class="mdi mdi-plus" aria-hidden="true"></i>
         </button>
       </div>
@@ -83,7 +87,7 @@ function aoSoltar() {
           @perder="emit('perder', $event)" @reabrir="emit('reabrir', $event)"
           @dragstart="(id, ev) => emit('iniciarArraste', id, ev)" @dragend="emit('fimArraste')"
         />
-        <p v-if="!estado.cards.length" class="kc-vazio">{{ buscando ? 'Nenhum resultado.' : (vazioTexto ?? 'Nenhum negócio nesta etapa.') }}</p>
+        <p v-if="!estado.cards.length" class="kc-vazio">{{ buscando ? 'Nenhum resultado.' : (vazioTexto ?? `${nomes.nenhum} nesta etapa.`) }}</p>
         <button v-if="!estado.fim && estado.cards.length" type="button" class="kc-mais" :disabled="estado.carregandoMais" @click="emit('mais')">
           {{ estado.carregandoMais ? 'Carregando…' : `Ver mais (${estado.qtd - estado.cards.length})` }}
         </button>

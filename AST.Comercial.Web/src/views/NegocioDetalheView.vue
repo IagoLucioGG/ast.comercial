@@ -6,6 +6,7 @@ import {
   campo, lista, mensagemErro, formatarValorMoeda, formatarData, carregarMoedas, type Registro, type MoedaInfo,
 } from '@/composables/useEntidadeDetalhe'
 import { useAcoesNegocio } from '@/composables/useAcoesNegocio'
+import { estiloAcao, textosFunil, type AparenciaFunil } from '@/composables/textosFunil'
 import { useToast } from '@/composables/useToast'
 import UiTabs, { type AbaConfig } from '@/components/ui/UiTabs.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -127,6 +128,9 @@ const camposPadrao = computed<CampoDef[]>(() => [
 const formularioDoFunil = ref<number | null>(null)
 /** O funil pode desligar ganhar, perder e gerar propostas (o servidor também recusa). */
 const opcoesFunil = ref({ podeGanhar: true, podePerder: true, podeGerarPropostas: true, podeMesclarNegocios: true })
+/** Nome da unidade, ícone, cor e botões do funil do negócio. */
+const aparenciaFunil = ref<AparenciaFunil | null>(null)
+const textos = computed(() => textosFunil(aparenciaFunil.value))
 
 async function carregarAuxiliares() {
   const neg = negocio.value
@@ -135,9 +139,15 @@ async function carregarAuxiliares() {
   apiRequest<StatusFunil[]>('GET', `/api/funis/${funilId}/status-negocio`)
     .then((l) => { statusFunil.value = l.filter((s) => s.tipoBase === 'Aberto') })
     .catch(() => { statusFunil.value = [] })
-  odataRequest<Registro>('GET', `Funis(${funilId})?$select=Id,FormularioId,PodeGanhar,PodePerder,PodeGerarPropostas,PodeMesclarNegocios`)
+  odataRequest<Registro>('GET', `Funis(${funilId})?$select=Id,FormularioId,PodeGanhar,PodePerder,PodeGerarPropostas,PodeMesclarNegocios,NomeSingular,NomePlural,UnidadeFeminina,Icone,Cor,TextoGanhar,TextoPerder,CorGanhar,CorPerder`)
     .then((f) => {
       formularioDoFunil.value = campo<number | null>(f, 'FormularioId') ?? null
+      aparenciaFunil.value = {
+        nomeSingular: campo<string | null>(f, 'NomeSingular') ?? null, nomePlural: campo<string | null>(f, 'NomePlural') ?? null,
+        unidadeFeminina: campo(f, 'UnidadeFeminina') === true, icone: campo<string | null>(f, 'Icone') ?? null, cor: campo<string | null>(f, 'Cor') ?? null,
+        textoGanhar: campo<string | null>(f, 'TextoGanhar') ?? null, textoPerder: campo<string | null>(f, 'TextoPerder') ?? null,
+        corGanhar: campo<string | null>(f, 'CorGanhar') ?? null, corPerder: campo<string | null>(f, 'CorPerder') ?? null,
+      }
       opcoesFunil.value = {
         podeGanhar: campo(f, 'PodeGanhar') !== false, podePerder: campo(f, 'PodePerder') !== false, podeGerarPropostas: campo(f, 'PodeGerarPropostas') !== false,
         podeMesclarNegocios: campo(f, 'PodeMesclarNegocios') !== false,
@@ -229,7 +239,7 @@ async function irParaEtapa(e: EtapaItem) {
   movendo.value = e.id
   try {
     await odataRequest('PATCH', `Negocios(${id.value})`, { EtapaId: e.id })
-    toast.success(`Negócio movido para "${e.nome}".`)
+    toast.success(`${textos.value.singular} ${textos.value.flexionar('movido')} para "${e.nome}".`)
     await recarregar()
   } catch (err) {
     // 422 = regra do funil (ex.: não pode voltar etapa). A tela permanece como estava.
@@ -292,12 +302,13 @@ onMounted(iniciar)
 
       <template v-else-if="negocio">
         <nav class="nd-trilha" aria-label="Navegação">
-          <RouterLink to="/negocios"><i class="mdi mdi-arrow-left"></i> Negócios</RouterLink>
+          <RouterLink to="/negocios"><i class="mdi mdi-arrow-left"></i> {{ textos.plural }}</RouterLink>
         </nav>
 
         <header class="nd-cab">
           <div class="nd-cab-topo">
             <div class="nd-titulo">
+              <i v-if="textos.icone || textos.cor" class="mdi nd-funil-ico" :class="textos.icone ?? 'mdi-filter-variant'" :style="textos.cor ? { color: textos.cor } : undefined" :title="`Funil: ${campo(campo(negocio, 'Funil'), 'Nome') ?? ''}`" aria-hidden="true"></i>
               <h1>{{ campo(negocio, 'Titulo') }}</h1>
               <select v-if="podeTrocarStatus" class="nd-status" aria-label="Status do negÃ³cio" :value="statusAtualId" :disabled="trocandoStatus" @change="trocarStatus(($event.target as HTMLSelectElement).value)">
                 <option v-for="s in statusFunil" :key="s.id" :value="s.id">{{ s.nome }}</option>
@@ -310,8 +321,8 @@ onMounted(iniciar)
                 <RouterLink v-if="pode('Proposta', 'criar') && opcoesFunil.podeGerarPropostas" class="nd-btn" :to="rotaNovaProposta"><i class="mdi mdi-file-document-plus-outline" aria-hidden="true"></i> Nova proposta</RouterLink>
               </template>
               <template v-if="!fechado && pode('Negocio', 'ganharPerder')">
-                <button v-if="opcoesFunil.podeGanhar" class="nd-btn nd-ganhar" :disabled="processando" @click="ganharAberto = true"><i class="mdi mdi-trophy-outline"></i> Ganhar</button>
-                <button v-if="opcoesFunil.podePerder" class="nd-btn nd-perder" :disabled="processando" @click="perderAberto = true"><i class="mdi mdi-close-circle-outline"></i> Perder</button>
+                <button v-if="opcoesFunil.podeGanhar" class="nd-btn nd-ganhar" :style="estiloAcao(textos.corGanhar, 'contorno')" :disabled="processando" @click="ganharAberto = true"><i class="mdi mdi-trophy-outline"></i> {{ textos.ganhar }}</button>
+                <button v-if="opcoesFunil.podePerder" class="nd-btn nd-perder" :style="estiloAcao(textos.corPerder, 'contorno')" :disabled="processando" @click="perderAberto = true"><i class="mdi mdi-close-circle-outline"></i> {{ textos.perder }}</button>
               </template>
               <button v-else-if="fechado && pode('Negocio', 'reabrir')" class="nd-btn" :disabled="processando" @click="aoReabrir"><i class="mdi mdi-restore"></i> Reabrir</button>
               <BotaoMesclar tipo="negocios" :registro-id="id" :funil-id="campo(negocio, 'FunilId') ?? null" :oculto="!opcoesFunil.podeMesclarNegocios" class="nd-btn" @mesclado="iniciar" />
@@ -350,7 +361,7 @@ onMounted(iniciar)
           <div v-if="!fechado" class="nd-proximo" :class="{ atrasada: proximaAtrasada, vazio: !proxima }" role="note" aria-label="Próxima atividade">
             <i class="mdi" :class="proxima ? 'mdi-calendar-clock' : 'mdi-calendar-alert'" aria-hidden="true"></i>
             <span v-if="proxima">Próxima atividade: <strong>{{ proxima.titulo }}</strong> · {{ quandoProxima(proxima.dataVencimento) }}<template v-if="proximaAtrasada"> (atrasada)</template></span>
-            <span v-else>Nenhuma atividade marcada para este negócio.</span>
+            <span v-else>Nenhuma atividade marcada para {{ textos.este }} {{ textos.singularMin }}.</span>
             <span v-if="naEtapa" class="nd-naetapa" :class="{ vencido: naEtapa.vencido }" :title="naEtapa.prazo ? `Prazo da etapa: ${naEtapa.prazo} dias` : undefined">
               <i class="mdi" :class="naEtapa.vencido ? 'mdi-clock-alert-outline' : 'mdi-clock-outline'" aria-hidden="true"></i>
               {{ naEtapa.texto }}<template v-if="naEtapa.vencido"> · Prazo da etapa vencido</template>
@@ -373,7 +384,7 @@ onMounted(iniciar)
                 class="nd-etapa"
                 :disabled="fechado || movendo !== null"
                 :aria-current="estadoEtapa(i) === 'atual' ? 'step' : undefined"
-                :title="fechado ? 'Reabra o negócio para mudar de etapa' : `Mover para ${e.nome}`"
+                :title="fechado ? `Reabra ${textos.artigo} ${textos.singularMin} para mudar de etapa` : `Mover para ${e.nome}`"
                 @click="irParaEtapa(e)"
               >
                 <i v-if="movendo === e.id" class="mdi mdi-loading mdi-spin"></i>
@@ -406,8 +417,8 @@ onMounted(iniciar)
         </section>
 
         <RemanejarNegocioModal v-model="remanejarAberto" :negocio-id="id" :funil-atual-id="campo(negocio, 'FunilId') ?? null" @movido="iniciar" />
-    <PerderNegocioModal v-model="perderAberto" :negocio-id="id" :titulo="campo(negocio, 'Titulo')" :funil-id="campo(negocio, 'FunilId') ?? null" @perdido="aoPerder" />
-        <GanharNegocioModal v-model="ganharAberto" :negocio-id="id" :titulo="campo(negocio, 'Titulo')" @ganho="aoGanhar" />
+    <PerderNegocioModal v-model="perderAberto" :negocio-id="id" :titulo="campo(negocio, 'Titulo')" :funil-id="campo(negocio, 'FunilId') ?? null" :funil="aparenciaFunil" @perdido="aoPerder" />
+        <GanharNegocioModal v-model="ganharAberto" :negocio-id="id" :titulo="campo(negocio, 'Titulo')" :funil="aparenciaFunil" @ganho="aoGanhar" />
         <AtividadeForm v-model="atividadeAberta" :atividade="null" :vinculo-inicial="vinculoNegocio" @salvo="aoCriarAtividade" />
       </template>
     </DetalheEstado>
@@ -446,6 +457,7 @@ onMounted(iniciar)
 }
 .nd-btn:hover:not(:disabled) { background: var(--bg-elevated); color: var(--text-primary); }
 .nd-btn:disabled { opacity: .5; cursor: not-allowed; }
+.nd-funil-ico { font-size: 22px; line-height: 1; color: var(--text-secondary); }
 .nd-ganhar { border-color: rgba(34, 197, 94, .5); color: #22c55e; }
 .nd-perder { border-color: rgba(239, 68, 68, .5); color: var(--danger); }
 .nd-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px 20px; margin: 16px 0 0; }

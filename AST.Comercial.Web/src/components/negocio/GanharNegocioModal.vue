@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { estiloAcao, textosFunil, type AparenciaFunil } from '@/composables/textosFunil'
 import UiModal from '@/components/ui/UiModal.vue'
 import { useAcoesNegocio } from '@/composables/useAcoesNegocio'
 import { odataRequest } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 
-const props = defineProps<{ modelValue: boolean; negocioId: number | null; titulo?: string }>()
+/** funil: nome da unidade e verbo do botão do funil do negócio (sem ele, valem os padrões). */
+const props = defineProps<{ modelValue: boolean; negocioId: number | null; titulo?: string; funil?: AparenciaFunil | null }>()
+const textos = computed(() => textosFunil(props.funil))
 const emit = defineEmits<{ 'update:modelValue': [v: boolean]; ganho: [id: number] }>()
 
 const { ganhar, processando } = useAcoesNegocio()
@@ -60,25 +63,26 @@ async function confirmar() {
 </script>
 
 <template>
-  <UiModal :model-value="modelValue" titulo="Ganhar negócio" largura="460px" @update:model-value="emit('update:modelValue', $event)">
+  <UiModal :model-value="modelValue" :titulo="textos.tituloGanhar" largura="460px" @update:model-value="emit('update:modelValue', $event)">
     <p v-if="titulo" class="gn-nome">{{ titulo }}</p>
 
-    <p v-if="verificando" class="gn-info"><i class="mdi mdi-loading mdi-spin" aria-hidden="true"></i> Verificando o negócio...</p>
+    <p v-if="verificando" class="gn-info"><i class="mdi mdi-loading mdi-spin" aria-hidden="true"></i> Verificando {{ textos.artigo }} {{ textos.singularMin }}...</p>
     <p v-else-if="erro" class="gn-erro" role="alert">{{ erro }}</p>
     <div v-else-if="pendencias.length" class="gn-alerta" role="alert">
-      <strong>Antes de ganhar, resolva:</strong>
+      <strong>Antes de {{ textos.ganhar.toLocaleLowerCase('pt-BR') }}, resolva:</strong>
       <ul><li v-for="p in pendencias" :key="p">{{ p }}</li></ul>
       <small>Essas exigências vêm das regras do funil (Administração → Funis) e das regras de aprovação.</small>
       <button v-if="podeSolicitar" type="button" class="gn-btn gn-solicitar" :disabled="solicitando" @click="solicitarAprovacao">
         <i class="mdi mdi-account-check-outline" aria-hidden="true"></i> {{ solicitando ? 'Solicitando...' : 'Solicitar aprovação' }}
       </button>
     </div>
+    <p v-else-if="textos.verboGanharProprio" class="gn-info">{{ textos.confirmarGanhar }} As integrações configuradas (como o ERP) serão acionadas.</p>
     <p v-else class="gn-info">Confirma que este negócio foi ganho? As integrações configuradas (como o ERP) serão acionadas.</p>
 
     <template #rodape>
-      <button class="gn-btn" type="button" @click="emit('update:modelValue', false)">Cancelar</button>
-      <button class="gn-btn gn-ok" type="button" :disabled="verificando || processando || pendencias.length > 0 || !!erro" @click="confirmar">
-        {{ processando ? 'Salvando...' : 'Marcar como ganho' }}
+      <button class="gn-btn" type="button" @click="emit('update:modelValue', false)">{{ textos.verboGanharProprio ? 'Voltar' : 'Cancelar' }}</button>
+      <button class="gn-btn gn-ok" :style="estiloAcao(textos.corGanhar, 'cheio')" type="button" :disabled="verificando || processando || pendencias.length > 0 || !!erro" @click="confirmar">
+        {{ processando ? 'Salvando...' : (textos.verboGanharProprio ? textos.ganhar : 'Marcar como ganho') }}
       </button>
     </template>
   </UiModal>

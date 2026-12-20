@@ -5,6 +5,7 @@ import UiSlideOver from '@/components/ui/UiSlideOver.vue'
 import { apiRequest, montarQuery, odataQuery, odataRequest } from '@/services/api'
 import { lerCampo, formatarValor, iniciais } from '@/composables/useFunilFormato'
 import { useFunisStore } from '@/stores/funis'
+import { estiloAcao, textosFunil } from '@/composables/textosFunil'
 import { corEtiqueta, type EtiquetaResumo, type IndicadorNegocio } from '@/composables/useIndicadoresNegocio'
 import { useAst } from '@/composables/useAst'
 import { usePermissoes } from '@/composables/usePermissoes'
@@ -46,6 +47,7 @@ const etapa = computed(() => String(lerCampo(campo('Etapa'), 'Nome') ?? ''))
 const valor = computed(() => formatarValor(campo('Valor') as number | null, store.moedaDe(campo('MoedaId') as number | null)))
 const fechado = computed(() => !!campo('FechadoEm'))
 const funil = computed(() => store.funilPorId(campo('FunilId') as number | null))
+const textos = computed(() => textosFunil(funil.value))
 const nivel = computed(() => (props.indicador?.nivel ?? 'Bom').toLowerCase())
 const timeline = computed(() => [...atividades.value].sort((a, b) => (b.dataVencimento ?? b.criadoEm).localeCompare(a.dataVencimento ?? a.criadoEm)))
 
@@ -53,7 +55,7 @@ const timeline = computed(() => [...atividades.value].sort((a, b) => (b.dataVenc
 const resumo = computed(() => {
   const i = props.indicador
   if (!i) return ''
-  if (i.situacao !== 'Aberto') return `Negócio ${i.situacao.toLowerCase()}.`
+  if (i.situacao !== 'Aberto') return `${textos.value.singular} ${textos.value.flexionar(i.situacao.toLowerCase())}.`
   const partes = [`Saúde ${i.saude}%`, i.diasParado ? `${i.diasParado} dias sem movimento` : 'movimentado hoje']
   if (i.diasNaEtapa !== undefined) partes.push(i.diasNaEtapa === 1 ? '1 dia na etapa' : `${i.diasNaEtapa} dias na etapa`)
   if (i.prazoEtapaVencido) partes.push('prazo da etapa vencido')
@@ -129,7 +131,7 @@ function abrirCompleto() {
 </script>
 
 <template>
-  <UiSlideOver v-model="aberto" largura="460px" :titulo="titulo || 'Negócio'">
+  <UiSlideOver v-model="aberto" largura="460px" :titulo="titulo || textos.singular">
     <div v-if="carregando" class="nd-msg"><i class="mdi mdi-loading mdi-spin"></i> Carregando…</div>
     <div v-else-if="erro" class="nd-msg nd-erro">{{ erro }}</div>
     <div v-else-if="negocio" class="nd">
@@ -199,14 +201,14 @@ function abrirCompleto() {
         <p v-else class="nd-vazio">Nenhuma atividade registrada.</p>
       </section>
 
-      <button type="button" class="nd-ast" @click="perguntarAst"><i class="mdi mdi-creation" aria-hidden="true"></i> Perguntar ao Ast sobre este negócio</button>
+      <button type="button" class="nd-ast" @click="perguntarAst"><i class="mdi mdi-creation" aria-hidden="true"></i> Perguntar ao Ast sobre {{ textos.este }} {{ textos.singularMin }}</button>
     </div>
 
     <template #rodape>
       <button type="button" class="nd-btn" @click="abrirCompleto">Abrir completo</button>
       <template v-if="negocio && !fechado && pode('Negocio', 'ganharPerder')">
-        <button v-if="funil?.podePerder !== false" type="button" class="nd-btn nd-perder" @click="negocioId !== null && emit('perder', negocioId)">Perder</button>
-        <button v-if="funil?.podeGanhar !== false" type="button" class="nd-btn nd-ganhar" @click="negocioId !== null && emit('ganhar', negocioId)">Ganhar</button>
+        <button v-if="funil?.podePerder !== false" type="button" class="nd-btn nd-perder" :style="estiloAcao(textos.corPerder, 'texto')" @click="negocioId !== null && emit('perder', negocioId)">{{ textos.perder }}</button>
+        <button v-if="funil?.podeGanhar !== false" type="button" class="nd-btn nd-ganhar" :style="estiloAcao(textos.corGanhar, 'cheio')" @click="negocioId !== null && emit('ganhar', negocioId)">{{ textos.ganhar }}</button>
       </template>
     </template>
   </UiSlideOver>

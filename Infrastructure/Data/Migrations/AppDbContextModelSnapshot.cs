@@ -2397,6 +2397,18 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<string>("ChaveExterna")
                         .HasColumnType("text");
 
+                    b.Property<string>("Cor")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<string>("CorGanhar")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<string>("CorPerder")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -2449,10 +2461,22 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<bool>("GanharSomenteUltimaEtapa")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("Icone")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
+
+                    b.Property<string>("NomePlural")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("NomeSingular")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
 
                     b.Property<int>("Ordem")
                         .HasColumnType("integer");
@@ -2506,6 +2530,17 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.Property<long?>("StatusNegocioPadraoId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("TextoGanhar")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("TextoPerder")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<bool>("UnidadeFeminina")
+                        .HasColumnType("boolean");
 
                     b.PrimitiveCollection<List<long>>("UsuariosPermitidos")
                         .IsRequired()

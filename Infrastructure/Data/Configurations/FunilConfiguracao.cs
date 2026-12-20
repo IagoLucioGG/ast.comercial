@@ -13,6 +13,14 @@ public class FunilConfiguracao : IEntityTypeConfiguration<Funil>
 
         builder.Property(f => f.Nome).IsRequired().HasMaxLength(150);
         builder.Property(f => f.Descricao).HasMaxLength(500);
+        builder.Property(f => f.NomeSingular).HasMaxLength(60);
+        builder.Property(f => f.NomePlural).HasMaxLength(60);
+        builder.Property(f => f.Icone).HasMaxLength(80);
+        builder.Property(f => f.Cor).HasMaxLength(7);
+        builder.Property(f => f.TextoGanhar).HasMaxLength(30);
+        builder.Property(f => f.TextoPerder).HasMaxLength(30);
+        builder.Property(f => f.CorGanhar).HasMaxLength(7);
+        builder.Property(f => f.CorPerder).HasMaxLength(7);
         builder.Property(f => f.ProibirRetornoEtapa).HasDefaultValue(false);
         builder.Property(f => f.ExigirTodasEtapas).HasDefaultValue(false);
         builder.Property(f => f.ExigirContatoAoGanhar).HasDefaultValue(false);

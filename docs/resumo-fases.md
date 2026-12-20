@@ -13,7 +13,7 @@ Atualizado a cada bloco entregue. Commits só locais, na branch `feature/regras-
 
 | # | Bloco | Itens | Situação | Commits |
 |---|---|---|---|---|
-| 1 | Perfis personalizados, escopo por ação e permissões de ação | 3.2, 3.3, 3.4, 3.7 | 🟡 falta escopo em pedidos (módulo pausado) e "mesclar" (não existe mesclagem) | `bcf703e`, `2237d66` |
+| 1 | Perfis personalizados, escopo por ação e permissões de ação | 3.2, 3.3, 3.4, 3.7 | 🟡 falta escopo em pedidos (módulo pausado); "mesclar" entrou no lote 2 da Fase 2 | `bcf703e`, `2237d66` |
 | 2 | Colaboradores em negócio e cliente | 3.5 | ✅ | `225cbca` |
 | 3 | Funil: quem vê, ganhar só na última etapa, remanejamento, motivos de perda por funil | 1.5, 1.6, 1.8, 1.9 | ✅ | `c328068` |
 | 4 | Tipos de atividade configuráveis | 7.2 | ✅ | `e20e0e8` |
@@ -87,8 +87,8 @@ Pedido para não lançar sem cobertura. Tudo roda localmente (CI no GitLab fica 
 
 | Camada | Ferramenta | Testes hoje | Commits |
 |---|---|---|---|
-| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 584 | `d808010`, `1aaaf73` |
-| Unitários do front | Vitest | 106 | `b3e5a86` |
+| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 694 | `d808010`, `1aaaf73` |
+| Unitários do front | Vitest | 121 | `b3e5a86` |
 | Ponta a ponta (telas) | Playwright, build de produção | 89 | `b3e5a86`, `554519a`, `a827421` |
 
 Telas cobertas: login, negócios, funis e formulários por funil, campos personalizados, clientes, atividades e tipos, propostas (com link público), cadastros seguindo o formulário, regras de campo e checklist com campos, abas compartilhadas, listas de preço em Configurações, aprovação de negócio, ações de automação,
@@ -124,7 +124,34 @@ Feito em paralelo por 5 frentes, cada uma num worktree com banco de testes próp
   conta; a migração converteu os horários gravados em UTC). Transferir carteira ao inativar usuário. Permissões
   gerais do perfil: exportar, importar, ver atividades de todos, configurar marcadores, criar abas e alterar colunas.
 
-Restante da Fase 2 e a Fase 3: escopo em `docs/paridade-configuracao-ploomes.md`, seção "Ordem sugerida".
+## Lote 2 da Fase 2, 20/12/2026 (commit `b4b1a82`)
+
+Mesmo formato: 5 frentes em worktrees, integradas na branch, com smoke no navegador das telas novas.
+
+- **Mesclagem e duplicados (11.5, 1.15, 3.7).** "Mesclar com…" no detalhe de cliente e negócio e no contato:
+  comparação lado a lado, escolha do valor campo a campo e, numa transação, os vínculos do que sai passam para o
+  que fica (contatos, negócios, atividades, propostas, etiquetas, colaboradores, valores, aprovações, histórico
+  de automação). O que sai é inativado; a chave externa dele continua apontando para o que fica, para a
+  integração não recriar. Permissão "Mesclar" por entidade (padrão igual a "Excluir") e opção no funil.
+  Configurações > Gestão de dados > Duplicados agrupa clientes e contatos por CNPJ/CPF, nome, e-mail e telefone.
+- **Formulários externos (11.2).** Configurações > Formulários externos: campos de Cliente, Contato e Negócio,
+  funil e etapa, responsável fixo ou rodízio, etiqueta, duplicados, agradecimento ou redirecionamento, link e
+  iframe, envios recentes. Página pública `/f/{token}` sem login; o servidor valida tudo, limita por IP e por
+  formulário e tem honeypot. Os registros criados disparam as automações "Criado".
+- **Campos avançados (2.8, 2.10, 2.13, 2.16, 2.20).** Tipo Anexo (arquivos em `Arquivos:Pasta`), vários valores
+  no mesmo campo, listas de opções compartilhadas, limitar itens por condição ou fórmula, seção do formulário
+  com "Visível para".
+- **Automações, marcadores e interações (5.3, 5.4, 7.3, 7.4).** Condição por fórmula no filtro, gatilhos
+  "Etiqueta adicionada/removida", etiqueta com descrição e "Vale para", tipos de interação configuráveis.
+- **Metas e status por funil (9.5, 1.10).** Meta personalizada (entidade, contagem/soma/média, campo de data,
+  filtros, cor) calculada no banco e no fuso da conta. Status de andamento por funil, com padrão.
+
+Na integração: o formulário externo passou a aplicar a etiqueta pelo mesmo caminho da tela (confere o "Vale
+para" e emite "Etiqueta adicionada"), e o cartão de status do editor de funil usava uma rota inexistente.
+
+Restante da Fase 2 (kits e campos de produto por grupo, campo de produto ligado a grupo, incluir clientes de
+negócios da equipe, acesso por módulo, módulos do sistema, modelos por tipo) e a Fase 3: escopo em
+`docs/paridade-configuracao-ploomes.md`, seção "Ordem sugerida".
 
 ## Propostas (trilha separada)
 
@@ -147,6 +174,15 @@ capturas) em `docs/revisao-ux-propostas.md`. P1 (tipo, código com prefixo, dest
 - O bloqueio de exportação depende do cabeçalho `X-Exportacao` enviado pela tela (o CSV é montado no navegador).
 - Na visão Tabela de negócios a lista não filtra pelo funil selecionado.
 - E-mail da automação pode se perder se o processo cair entre o commit e o envio.
+- Produção: definir `Arquivos:Pasta` (persistente, com backup) e aceitar corpo de até 26 MB no proxy; arquivos de
+  campos ou registros excluídos não são apagados do disco.
+- Anexo obrigatório não é exigido pelo servidor; no cadastro novo, o arquivo só sobe depois de salvar.
+- Formulário externo em iframe: a hospedagem do front não pode mandar `X-Frame-Options: DENY` em `/f/*`.
+  Cliente ou contato reaproveitado pelo formulário não é atualizado.
+- Não há tela para registrar uma interação à mão (só pela automação).
+- A varredura de duplicados fica em Configurações (só admin); o "Mesclar com…" vale para quem tem a permissão.
+  Mesclar dispara "Removido" no registro que sai.
+- Filtro de itens de campo lê até 1.000 candidatos por busca.
 
 Revisão de UX das demais telas (Resumo, Negócios, Clientes, Contatos, Atividades, Pedidos, Produtos, Aprovações,
 Metas, Relatórios e Configurações), com capturas: `docs/revisao-ux-geral.md`.

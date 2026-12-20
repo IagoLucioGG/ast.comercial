@@ -30,12 +30,12 @@ Fonte: `templates-ptbr/app/Submodules/Pipeline/pipelinesWrapper/pipelinePage/pip
 | 1.7 | Pode ganhar / pode perder negócios neste funil (`MayWinDeals`, `MayLoseDeals`) | ✅ (opções no funil; o servidor recusa ganhar/perder, inclusive pelas automações) | P2 | P |
 | 1.8 | Para quais funis o negócio pode ser remanejado (todos, nenhum, lista) | ✅ (tela "Mover para outro funil" no negócio + permissão de perfil "Remanejar para outro funil") | P1 | P |
 | 1.9 | **Motivos de perda por funil** (`LossReasons` do funil) | ✅ ("Vale para os funis"; sem funil marcado vale para todos) | P1 | P |
-| 1.10 | **Status do negócio por funil** (andamento: atualizado por registro de interação, campo ou botão) | 🟡 (`StatusNegocio` global; `StatusNegocioConfig` por funil existe e não é usado) | P2 | M |
+| 1.10 | **Status do negócio por funil** (andamento: atualizado por registro de interação, campo ou botão) | ✅ (status de andamento por funil, com ordem e padrão; o servidor recusa status fora do funil e troca para o padrão ao remanejar; mudança por interação ou campo só via automação) | P2 | M |
 | 1.11 | **Formulário de novo negócio e formulário mini por funil** (`FormId`, `QuickFormId`) | ✅ (formulário do negócio na aba Dados e formulário rápido no "Novo negócio", escolhidos no editor do funil) | P1 | M |
 | 1.12 | Pode gerar propostas, vendas e documentos neste funil (`MayCreateQuotes/Orders/Documents`) | ✅ (só propostas: o servidor recusa proposta ligada a negócio do funil; venda e documento não existem) | P2 | P |
 | 1.13 | Limitar modelos de proposta, venda e documento por funil, com modelo padrão | ❌ | P2 | M |
 | 1.14 | Visualizações disponíveis no funil: tabela e/ou kanban (`EnableTableViewMode`, `EnableFunnelViewMode`) | ✅ (Kanban e/ou Tabela; ao menos uma) | P3 | P |
-| 1.15 | Pode mesclar negócios deste funil | ❌ (não há mesclagem) | P2 | G |
+| 1.15 | Pode mesclar negócios deste funil | ✅ ("Pode mesclar negócios deste funil"; funis diferentes não se mesclam) | P2 | G |
 | 1.16 | Destacar negócios com última atualização não lida | ❌ | P3 | M |
 | 1.17 | Automações por etapa (atalho "Configurar automações" na etapa) | ✅ (filtro pela etapa no "Etapa mudou" e atalho "Configurar automações" em cada etapa) | P2 | P |
 | 1.18 | Executar automações do funil com o usuário de automação | ❌ | P3 | P |
@@ -61,19 +61,19 @@ Fonte: `templates-ptbr/app/Modules/FormConfig/FieldConfig/fieldConfig.directive.
 | 2.5 | **Regras de campo** (`RegraCampo`: mostrar, esconder, obrigar, bloquear, definir valor) executadas | ✅ (mostrar, esconder, obrigar, opcional, bloquear e liberar pelo valor de outro campo ou por fórmula, avaliadas no estado do campo e ao gravar; tela no editor do campo. "Definir valor" fica com a fórmula de cálculo) | P1 | M |
 | 2.6 | **Permissão por campo**: quem é afetado pela obrigatoriedade, quem pode editar, quem pode ver (usuários, equipes, perfis) | ✅ (visível para, editável por e obrigatório para; o servidor aplica nos personalizados; nos do sistema, editar e obrigatório) | P1 | M |
 | 2.7 | **Formulários renderizados nas telas** (seções, ordem, largura) para cliente, contato, negócio, produto | ✅ (aba Dados de cliente e negócio e "Novo cliente" seguem o formulário: seções, ordem, rótulos, largura, campos personalizados e ocultos; cadastros de contato, produto, atividade e proposta mostram os campos do formulário além dos fixos, com obrigatório, ocultar e bloquear) | P1 | M |
-| 2.8 | Seção de formulário com permissão de visualização | ❌ | P2 | P |
+| 2.8 | Seção de formulário com permissão de visualização | ✅ ("Visível para" na seção; o servidor esconde o valor quando o campo só aparece em seções ocultas) | P2 | P |
 | 2.9 | **MultiLista** preenchível | ✅ (tipo "Lista de múltipla escolha"; listas marcadas como múltiplas foram convertidas; fórmulas recebem a lista de nomes) | P1 | P |
-| 2.10 | Campo múltiplo (vários valores no mesmo campo) | 🟡 (`PermiteMultiplosValores` não aplicado) | P2 | M |
+| 2.10 | Campo múltiplo (vários valores no mesmo campo) | ✅ (texto, e-mail, telefone, número e anexo; cada valor validado; até 50) | P2 | M |
 | 2.11 | Campo chave (valor único, base para duplicidade) | ✅ ("Valor único" em campo personalizado; comparação normalizada; recusa ligar com repetidos; sem índice no banco) | P2 | M |
 | 2.12 | Tipo **referência a outra entidade** (cliente, contato, usuário, produto) | ✅ (cliente, contato, negócio, produto e usuário; busca no cadastro e mostra o nome; só registros da empresa) | P1 | M |
-| 2.13 | Tipo **anexo/arquivo** | ❌ | P2 | M |
+| 2.13 | Tipo **anexo/arquivo** | ✅ (tipo real conferido, executáveis bloqueados, download com permissão; produção precisa de `Arquivos:Pasta`) | P2 | M |
 | 2.14 | Tipo **acumulador** (soma/contagem de outra entidade com filtro) | ❌ | P2 | G |
 | 2.15 | Tipos duração, cor, data relativa, consentimento, assinatura | ❌ | P3 | M |
-| 2.16 | Limitar itens listados por filtro simples ou por fórmula (em listas e referências) | ❌ | P2 | M |
+| 2.16 | Limitar itens listados por filtro simples ou por fórmula (em listas e referências) | ✅ (condições simples ou fórmula com `$item` e `$registro`; conferido no servidor ao gravar) | P2 | M |
 | 2.17 | Máscara aplicada no preenchimento | ✅ (`9`/`#` dígito, `A` letra, `*` qualquer; aplicada ao digitar e validada no servidor) | P2 | P |
 | 2.18 | Largura em colunas (1 a 4) e "campo de duas colunas" | ✅ (aplicada em todos os formulários; uma coluna no celular) | P3 | P |
 | 2.19 | Texto informativo do campo (dica) exibido na tela | ✅ (dica abaixo do controle, também na criação e nos personalizados da aba Dados) | P3 | P |
-| 2.20 | Opções pré-cadastradas (listas de opções reutilizáveis entre campos) | ❌ | P2 | M |
+| 2.20 | Opções pré-cadastradas (listas de opções reutilizáveis entre campos) | ✅ (listas de opções compartilhadas; opção em uso é inativada, não apagada) | P2 | M |
 | 2.21 | Campo de produto ligado a um grupo de produtos; campo usável como filtro de produto | ❌ | P2 | P |
 | 2.22 | Marcar como dado de pessoa física (LGPD) | ❌ | P3 | P |
 | 2.23 | Exibir booleano como interruptor | ✅ (`UiSwitch` com role="switch") | P3 | P |
@@ -92,7 +92,7 @@ Fonte: `templates-ptbr/app/Modules/Administration/Users/Profiles/*` (perfil com 
 | 3.4 | **Escopo aplicado em todas as entidades** (clientes, contatos, propostas, pedidos) | 🟡 (negócios, atividades, clientes, contatos e propostas; falta pedidos) | P1 | M |
 | 3.5 | **Colaboradores** no negócio e no cliente ("sob sua responsabilidade ou colaboração") | ✅ (ver, editar e excluir; contatos seguem os colaboradores do cliente) | P1 | M |
 | 3.6 | Incluir clientes e contatos quando estão em negócios de membros da equipe | ❌ | P2 | P |
-| 3.7 | Permissões de ação: pode ganhar/perder, pode reabrir, pode mesclar, pode criar | 🟡 (ganhar/perder, reabrir próprios e remanejar para outro funil; falta mesclar, que ainda não existe no sistema) | P1 | P |
+| 3.7 | Permissões de ação: pode ganhar/perder, pode reabrir, pode mesclar, pode criar | ✅ (ganhar/perder, reabrir, remanejar e mesclar; "Mesclar" por entidade, padrão igual a "Excluir") | P1 | P |
 | 3.8 | Permissões gerais: criar abas e alterar colunas, configurar marcadores, exportar (Excel/Power BI), importar planilha, ver atividades de todos | ✅ (exportar, importar, ver atividades de todos, configurar marcadores, criar abas e alterar colunas; exportar é CSV no navegador, barrado pelo cabeçalho `X-Exportacao`) | P2 | P |
 | 3.9 | Acesso por módulo (tarefas, e-mails, chat, relatórios...) | 🟡 (via "Ver" da entidade) | P2 | P |
 | 3.10 | Usuário: foto, inativar e reativar, lista de inativos, transferir carteira ao inativar | ✅ (inativar/reativar e lista de inativos já existiam; ao inativar, transfere clientes, negócios e atividades abertos e propostas aguardando; falta foto) | P2 | M |
@@ -120,8 +120,8 @@ Fonte: `analise/02-mapeamento-ploomes.md` §5, `i18n` (`PIPELINE_AUTOMATION_*`).
 |---|---|---|---|---|
 | 5.1 | Gatilhos por evento, campo alterado e periódico; filtros; impedir cascata; fila | ✅/🟡 | | |
 | 5.2 | **Auditar ações**: editar campo, mover etapa, perder com motivo, criar e concluir tarefa, e-mail, marcador, adicionar colaborador | ✅ (todas as ações executam pelas regras do sistema, inclusive Enviar e-mail: enviado só depois do commit, sem reenvio na nova tentativa) | P1 | M |
-| 5.3 | Condição por fórmula (hoje recusada pelo serviço) | ❌ | P2 | M |
-| 5.4 | Gatilho "Etiqueta adicionada" com emissor | 🟡 | P2 | P |
+| 5.3 | Condição por fórmula (hoje recusada pelo serviço) | ✅ (fórmula verdadeiro/falso no filtro, com teste; erro conta como filtro falso) | P2 | M |
+| 5.4 | Gatilho "Etiqueta adicionada" com emissor | ✅ ("Etiqueta adicionada" e "Etiqueta removida", com filtro pela etiqueta) | P2 | P |
 | 5.5 | Ação WhatsApp e cadência | ❌ | P3 | G |
 
 ## 6. Sistema, conta e segurança
@@ -146,8 +146,8 @@ Fonte: `templates/app/Modules/Administration/General/systemSettings.component.ht
 |---|---|---|---|---|
 | 7.1 | Status de cliente, origens, ramos, portes, motivos de perda, status de negócio | ✅ | | |
 | 7.2 | **Tipos de atividade/tarefa configuráveis** | ✅ (cadastro por empresa com nome, ícone, cor, ordem e padrão; usados no formulário, filtros, relatórios e na ação "Criar tarefa") | P1 | M |
-| 7.3 | Tipos de registro de interação | ❌ | P2 | M |
-| 7.4 | Marcadores por entidade, com descrição | 🟡 (etiqueta é global, só nome e cor) | P2 | P |
+| 7.3 | Tipos de registro de interação | ✅ (cadastro com ícone e cor; tipo na timeline, no filtro e na ação de automação) | P2 | M |
+| 7.4 | Marcadores por entidade, com descrição | ✅ (descrição e "Vale para"; o servidor recusa etiqueta fora da entidade) | P2 | P |
 
 ## 8. Produtos e preços
 
@@ -166,7 +166,7 @@ Fonte: `templates/app/Modules/Administration/General/systemSettings.component.ht
 | 9.2 | Modelos separados por tipo (proposta, venda, documento) e formulário por modelo | 🟡 | P2 | M |
 | 9.3 | Assinatura eletrônica (Clicksign, DocuSign, D4Sign) | ❌ | P3 | G |
 | 9.4 | **Meta do mês marcando R$ 0 realizado** com negócios ganhos (bug) | ✅ (negócio sem moeda conta na moeda padrão) | P1 | P |
-| 9.5 | Metas flexíveis: qualquer campo, agregação, filtro, cor (hoje 5 métricas fixas) | 🟡 | P2 | M |
+| 9.5 | Metas flexíveis: qualquer campo, agregação, filtro, cor (hoje 5 métricas fixas) | ✅ (meta personalizada: entidade, contagem/soma/média, campo de data, filtros e cor; as 5 métricas fixas continuam) | P2 | M |
 
 ## 10. Abas, visualizações e cards
 
@@ -181,10 +181,10 @@ Fonte: `templates/app/Modules/Administration/General/systemSettings.component.ht
 | # | Item | Situação | Prio | Tam |
 |---|---|---|---|---|
 | 11.1 | Integrações por API, usuários de integração, importação CSV e da Ploomes | ✅ | | |
-| 11.2 | **Formulários externos** (página pública que cria cliente e negócio, com mapeamento de campos) | ❌ | P2 | G |
+| 11.2 | **Formulários externos** (página pública que cria cliente e negócio, com mapeamento de campos) | ✅ (página pública `/f/{token}`, cria cliente, contato e negócio; limite por IP e por formulário, honeypot, validação no servidor) | P2 | G |
 | 11.3 | Deduplicação por usuário de integração | ❌ | P3 | M |
 | 11.4 | Integrações prontas (Google Agenda, Outlook, RD Station, Zapier) | ❌ | P3 | G |
-| 11.5 | Gestão de dados: varredura de duplicados e mesclagem | ❌ | P2 | G |
+| 11.5 | Gestão de dados: varredura de duplicados e mesclagem | ✅ (varredura de clientes e contatos e mesclagem de clientes, contatos e negócios; a chave externa do que sai continua apontando para o que fica) | P2 | G |
 | 11.6 | Ambiente de testes (sandbox) | ❌ | P3 | G |
 
 ---

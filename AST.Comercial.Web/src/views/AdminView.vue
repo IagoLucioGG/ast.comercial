@@ -34,6 +34,8 @@ const todasCategorias: AdminCategoria[] = [
     icon: 'mdi-cog-outline',
     items: [
       { icon: 'mdi-domain', label: 'Dados da empresa', componente: 'DadosEmpresa', slug: 'dados-empresa', descricao: 'Nome, CNPJ, logotipo e vendas integradas ao ERP' },
+      { icon: 'mdi-palette-outline', label: 'Aparência', componente: 'Aparencia', slug: 'aparencia', descricao: 'Logo, favicon, cores e nome do sistema no menu, nas páginas públicas e nos e-mails' },
+      { icon: 'mdi-email-fast-outline', label: 'E-mails enviados', componente: 'EmailsEnviados', slug: 'emails-enviados', descricao: 'Cópia oculta dos e-mails do sistema e registro do que foi enviado' },
       { icon: 'mdi-form-select', label: 'Campos e formulários', componente: 'CamposFormularios', slug: 'campos-formularios', descricao: 'Campos personalizados, obrigatórios, fórmulas e formulários de cadastro' },
       { icon: 'mdi-form-textbox', label: 'Formulários externos', componente: 'FormulariosExternos', slug: 'formularios-externos', descricao: 'Páginas públicas que criam cliente, contato e negócio: link, código para incorporar e envios recentes' },
       { icon: 'mdi-filter-outline', label: 'Funis', componente: 'Funis', slug: 'funis', descricao: 'Etapas, regras para ganhar e perder, checklists' },
@@ -53,6 +55,7 @@ const todasCategorias: AdminCategoria[] = [
       { icon: 'mdi-briefcase-outline', label: 'Cargos', componente: 'Cargos', slug: 'cargos', descricao: 'Cargos dos usuários' },
       { icon: 'mdi-sitemap-outline', label: 'Departamentos', componente: 'Departamentos', slug: 'departamentos', descricao: 'Departamentos dos usuários' },
       { icon: 'mdi-shield-lock-outline', label: 'Segurança', componente: 'Seguranca', slug: 'seguranca', descricao: 'Política de senha (tamanho, validade, histórico) e verificação em duas etapas' },
+      { icon: 'mdi-lifebuoy', label: 'Acesso do suporte', componente: 'Suporte', slug: 'acesso-suporte', descricao: 'Liberar o suporte da plataforma por tempo limitado, revogar e consultar o registro de acessos' },
       { icon: 'mdi-history', label: 'Registro de alterações', componente: 'RegistroAtividades', slug: 'atividades', descricao: 'Registros de auditoria: quem alterou o quê e os acessos ao sistema' },
     ],
   },

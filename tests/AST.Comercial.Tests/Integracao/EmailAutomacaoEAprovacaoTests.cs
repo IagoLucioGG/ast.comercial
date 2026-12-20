@@ -84,6 +84,9 @@ public class EmailAutomacaoEAprovacaoTests(ApiFixture api) : TesteApi(api)
         Assert.Contains("Cia <i>Forte</i> & Filhos", m.Texto);
         var exec = Assert.Single(await ExecucoesAsync(automacao));
         Assert.Equal(StatusExecucao.Sucesso, exec.Status);
+        // 6.9: o envio fica registrado, com a origem.
+        var registro = Assert.Single(await Api.NoBancoAsync(C.EmpresaA, db => db.RegistrosEmail.AsNoTracking().Where(r => r.Para == para).ToListAsync()));
+        Assert.Equal(("Automacao", SituacaoRegistroEmail.Enviado), (registro.Origem, registro.Situacao));
     }
 
     [Fact]
@@ -275,6 +278,8 @@ public class EmailAutomacaoEAprovacaoTests(ApiFixture api) : TesteApi(api)
 
             var paraBruno = Enviada(Cenario.EmailBruno, marca) ?? throw new Xunit.Sdk.XunitException("Bruno não foi avisado.");
             Assert.Contains("Aprovação pendente", paraBruno.Assunto);
+            Assert.Equal("Aprovacao", await Api.NoBancoAsync(C.EmpresaA, db =>
+                db.RegistrosEmail.AsNoTracking().Where(r => r.Para == Cenario.EmailBruno && r.Assunto.Contains(marca)).Select(r => r.Origem).SingleAsync()));
             Assert.Contains("Contrato &lt;b&gt;grande&lt;/b&gt;", paraBruno.Html); // escapado
             Assert.Contains("Urgente &amp; importante", paraBruno.Html);
             Assert.Contains("http://localhost:5173/aprovacoes", paraBruno.Html);

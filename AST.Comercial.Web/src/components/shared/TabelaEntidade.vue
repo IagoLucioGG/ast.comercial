@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localeConta } from '@/composables/formatosRegionais'
 import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
 import { odataGet, type ODataParams } from '@/services/api'
 import TabsFiltro from '@/components/shared/TabsFiltro.vue'
@@ -304,8 +305,8 @@ function formatarValor(item: any, col: ColunaConfig): string {
   }
   if (val === null || val === undefined) return '-'
   switch (col.tipo) {
-    case 'data': return new Date(val).toLocaleDateString('pt-BR')
-    case 'moeda': return `${simboloDaMoeda(moedas.value, props.campoMoeda ? item[props.campoMoeda] : null)} ${Number(val).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    case 'data': return new Date(val).toLocaleDateString(localeConta())
+    case 'moeda': return `${simboloDaMoeda(moedas.value, props.campoMoeda ? item[props.campoMoeda] : null)} ${Number(val).toLocaleString(localeConta(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     case 'enum': return rotuloEnum(val, col)
     case 'status': return val ? 'Ativo' : 'Inativo'
     case 'booleano': return val ? 'Sim' : 'Não'
@@ -348,8 +349,8 @@ async function exportar() {
       expand,
       campoMoeda: props.campoMoeda,
     })
-    if (r.truncado) toast.warning(`Exportados apenas os primeiros ${r.total.toLocaleString('pt-BR')} registros (limite). Refine o filtro para exportar o restante.`)
-    else toast.success(`Exportados ${r.total.toLocaleString('pt-BR')} registro(s) em ${r.arquivo}.`)
+    if (r.truncado) toast.warning(`Exportados apenas os primeiros ${r.total.toLocaleString(localeConta())} registros (limite). Refine o filtro para exportar o restante.`)
+    else toast.success(`Exportados ${r.total.toLocaleString(localeConta())} registro(s) em ${r.arquivo}.`)
   } catch (e) {
     toast.error(e instanceof Error && e.message ? `Não foi possível exportar: ${e.message}` : 'Não foi possível exportar.')
   } finally { exportando.value = false }

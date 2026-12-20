@@ -3,6 +3,7 @@
 // mas chama a API com fetch simples, sem o cabeçalho Authorization. O servidor valida tudo de novo.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useMarcaPublica } from '@/composables/useMarca'
 import CampoDoFormulario from '@/components/shared/CampoDoFormulario.vue'
 import type { CampoDoFormularioDados } from '@/components/shared/CampoDoFormulario.vue'
 import type { CampoDef } from '@/composables/useValoresCampo'
@@ -31,6 +32,8 @@ type Estado = 'carregando' | 'ok' | 'naoEncontrado' | 'erro' | 'enviado'
 
 const route = useRoute()
 const token = computed(() => String(route.params.token ?? ''))
+// Marca da empresa (cores, logo, favicon), pelo token do próprio formulário.
+const marcaPublica = useMarcaPublica('formulario', token)
 const estado = ref<Estado>('carregando')
 const dados = ref<FormularioPublico | null>(null)
 const respostas = ref<Record<string, unknown>>({})
@@ -61,6 +64,7 @@ async function carregar() {
 
 /** Logo só por http/https (nada de javascript:, data: etc.). */
 const logo = computed(() => {
+  if (marcaPublica.logoUrl.value) return marcaPublica.logoUrl.value // logo enviada como arquivo (endereço do próprio sistema)
   const u = dados.value?.empresaLogoUrl
   if (!u) return null
   try { return ['http:', 'https:'].includes(new URL(u).protocol) ? u : null } catch { return null }
@@ -138,7 +142,7 @@ watch(token, carregar)
 </script>
 
 <template>
-  <div class="publica">
+  <div class="publica" :style="marcaPublica.estilo.value">
     <main class="pagina">
       <p v-if="estado === 'carregando'" class="estado" role="status">Carregando...</p>
 

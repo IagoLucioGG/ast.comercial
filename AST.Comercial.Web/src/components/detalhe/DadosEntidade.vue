@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localeConta } from '@/composables/formatosRegionais'
 import { ref, computed, watch, onMounted } from 'vue'
 import { apiRequest, odataRequest, odataTodos, montarQuery } from '@/services/api'
 import { lista, mensagemErro, lit, formatarData, formatarValorMoeda, type Registro, type MoedaInfo } from '@/composables/useEntidadeDetalhe'
@@ -241,13 +242,13 @@ function exibirPersonalizado(c: Personalizado): string {
   if (c.Tipo === 'Referencia') return ehReferencia(v) ? v.nome : '-'
   if (c.Tipo === 'Anexo') return Array.isArray(v) ? (v as unknown[]).map((a) => (a as { nome: string }).nome).join(', ') : '-'
   // Vários valores (texto, e-mail, telefone, número): separados por vírgula.
-  if (Array.isArray(v)) return (v as unknown[]).map((x) => (c.Tipo === 'Numero' ? Number(x).toLocaleString('pt-BR') : String(x))).join(', ')
+  if (Array.isArray(v)) return (v as unknown[]).map((x) => (c.Tipo === 'Numero' ? Number(x).toLocaleString(localeConta()) : String(x))).join(', ')
   switch (c.Tipo) {
     case 'Moeda': return formatarValorMoeda(Number(v), moedaAtual.value?.simbolo, moedaAtual.value?.codigo)
-    case 'Percentagem': return `${Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%`
-    case 'Numero': case 'Decimal': return Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 6 })
+    case 'Percentagem': return `${Number(v).toLocaleString(localeConta(), { maximumFractionDigits: 4 })}%`
+    case 'Numero': case 'Decimal': return Number(v).toLocaleString(localeConta(), { maximumFractionDigits: 6 })
     case 'Data': return formatarData(String(v))
-    case 'DataHora': return new Date(String(v)).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+    case 'DataHora': return new Date(String(v)).toLocaleString(localeConta(), { dateStyle: 'short', timeStyle: 'short' })
     case 'Lista': return c.Opcoes?.find((o) => o.Id === Number(v))?.Rotulo ?? '-'
     default: return String(v)
   }
@@ -305,7 +306,7 @@ function exibir(def: CampoDef): string {
     const m = props.moedas?.find((x) => x.id === Number(props.registro.MoedaId))
     return formatarValorMoeda(Number(v), m?.simbolo, m?.codigo)
   }
-  if (def.tipo === 'numero') return Number(v).toLocaleString('pt-BR')
+  if (def.tipo === 'numero') return Number(v).toLocaleString(localeConta())
   if (def.tipo === 'select') return nomeOpcao(def, v)
   return String(v)
 }

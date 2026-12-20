@@ -1,5 +1,8 @@
 import { computed, ref } from 'vue'
 import { definirFusoConta } from './fusoConta'
+import { definirRegiaoConta } from './formatosRegionais'
+import { aplicarMarca, limparMarca } from './useMarca'
+import type { MarcaConta } from './marca'
 
 /** ganharPerder, reabrir e remanejar valem só para Negócio; mesclar, para Cliente, Contato e Negócio. */
 export type AcaoPermissao = 'ver' | 'criar' | 'editar' | 'excluir' | 'ganharPerder' | 'reabrir' | 'remanejar' | 'mesclar'
@@ -79,6 +82,13 @@ interface MinhasPermissoes {
   gerais?: PermissoesGeraisPerfil
   /** Fuso da conta (id IANA). */
   fusoHorario?: string
+  /** Idioma/região da conta (formatos de número, moeda, data) e país do telefone. */
+  idioma?: string
+  pais?: string
+  /** Marca da empresa (nome, cores, logo, favicon). */
+  marca?: MarcaConta | null
+  /** Presente quando a sessão é do suporte da plataforma. */
+  suporte?: { modo: string; expiraEm: string | null } | null
   /** Usuários que dividem alguma equipe com o usuário logado (inclui ele). */
   equipe?: number[]
 }
@@ -131,6 +141,8 @@ function carregar(forcar = false): Promise<void> {
     .then((r) => {
       dados.value = r
       definirFusoConta(r.fusoHorario)
+      definirRegiaoConta(r.idioma, r.pais)
+      aplicarMarca(r.marca)
       falhou.value = false
     })
     .catch(() => {
@@ -147,6 +159,8 @@ function carregar(forcar = false): Promise<void> {
 function limpar() {
   dados.value = null
   definirFusoConta(null)
+  definirRegiaoConta(null, null)
+  limparMarca()
   falhou.value = false
 }
 
@@ -219,5 +233,7 @@ export function usePermissoes() {
 
   const equipe = computed<number[]>(() => dados.value?.equipe ?? (dados.value?.usuarioId ? [dados.value.usuarioId] : []))
 
-  return { carregar, limpar, pode, podeGeral, escopo, moduloAtivo, carregado, carregando, falhou, administrador, perfil, perfilNome, vendasIntegradas, nomeErp, equipe }
+  /** Sessão do suporte da plataforma (modo e validade do token); nulo numa sessão comum. */
+  const suporte = computed(() => dados.value?.suporte ?? null)
+  return { carregar, limpar, pode, podeGeral, escopo, moduloAtivo, carregado, carregando, falhou, administrador, perfil, perfilNome, vendasIntegradas, nomeErp, equipe, suporte }
 }

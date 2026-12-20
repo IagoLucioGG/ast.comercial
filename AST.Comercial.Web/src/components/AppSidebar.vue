@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localeConta } from '@/composables/formatosRegionais'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { usePermissoes, type ModuloSistema } from '@/composables/usePermissoes'
@@ -91,12 +92,12 @@ async function carregarMeta() {
 }
 const ehValor = computed(() => meta.value?.metrica === 'ValorGanho' || (meta.value?.metrica === 'Personalizada' && meta.value.moedaId != null))
 function fmt(v: number) {
-  if (!ehValor.value) return v.toLocaleString('pt-BR')
-  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
+  if (!ehValor.value) return v.toLocaleString(localeConta())
+  return v.toLocaleString(localeConta(), { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 }
 function fmtCurto(v: number) {
-  if (!ehValor.value) return v.toLocaleString('pt-BR')
-  return v >= 1000 ? `R$ ${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} mil` : fmt(v)
+  if (!ehValor.value) return v.toLocaleString(localeConta())
+  return v >= 1000 ? `R$ ${(v / 1000).toLocaleString(localeConta(), { maximumFractionDigits: 0 })} mil` : fmt(v)
 }
 const faltam = computed(() => (meta.value ? Math.max(0, meta.value.alvo - meta.value.realizado) : 0))
 /** De quem é a meta mostrada: título do cartão, frase do ritmo e o filtro da tela Metas. */

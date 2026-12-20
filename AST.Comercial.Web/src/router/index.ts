@@ -26,6 +26,13 @@ const router = createRouter({
       component: () => import('../views/LoginView.vue'),
       meta: { public: true },
     },
+    // Entrada do suporte da plataforma (chave do servidor + liberação do administrador da empresa).
+    {
+      path: '/suporte/entrar',
+      name: 'suporte-entrar',
+      component: () => import('../views/SuporteEntradaView.vue'),
+      meta: { public: true },
+    },
     {
       path: '/',
       component: AppLayout,

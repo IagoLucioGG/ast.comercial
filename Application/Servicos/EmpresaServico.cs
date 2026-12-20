@@ -29,8 +29,21 @@ public class EmpresaServico(AppDbContext db, IModulosEmpresaServico modulos) : I
         var fusoAntes = empresa.FusoHorario;
 
         var modulosDesativados = empresa.ModulosDesativados;
+        var marca = (empresa.NomeSistema, empresa.CorPrincipal, empresa.CorDestaque, empresa.LogoChave, empresa.LogoTipo,
+            empresa.FaviconChave, empresa.FaviconTipo, empresa.MarcaToken, empresa.MarcaVersao);
+        var (copiaOculta, suportePolitica) = (empresa.EmailCopiaOculta, empresa.SuportePolitica);
         delta.Patch(empresa);
         empresa.ModulosDesativados = modulosDesativados; // só api/permissoes/modulos altera os módulos
+        // Marca, cópia oculta e política do suporte têm telas e validações próprias: o PATCH da empresa não os altera.
+        (empresa.NomeSistema, empresa.CorPrincipal, empresa.CorDestaque, empresa.LogoChave, empresa.LogoTipo,
+            empresa.FaviconChave, empresa.FaviconTipo, empresa.MarcaToken, empresa.MarcaVersao) = marca;
+        (empresa.EmailCopiaOculta, empresa.SuportePolitica) = (copiaOculta, suportePolitica);
+        var idioma = Conta.FormatosRegionais.NormalizarIdioma(empresa.Idioma)
+            ?? throw new RegraNegocioException("Idioma inválido. Use pt-BR, en-US ou es.");
+        empresa.Idioma = idioma;
+        var pais = Conta.FormatosRegionais.Pais(empresa.PaisPadrao)
+            ?? throw new RegraNegocioException("País inválido para o formato de telefone.");
+        empresa.PaisPadrao = pais.Codigo;
 
         // Campos de controle não podem ser alterados pelo cliente.
         empresa.Id = idOriginal;

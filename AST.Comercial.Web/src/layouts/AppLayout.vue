@@ -51,6 +51,10 @@ function fecharAviso() {
       <AppSidebar :collapsed="recolhida" :mobile-aberta="gavetaAberta" @toggle="alternar" @navegou="gavetaAberta = false" />
       <div v-if="gavetaAberta" class="ly-veu" aria-hidden="true" @click="gavetaAberta = false"></div>
       <main class="ly-conteudo">
+        <div v-if="permissoes.suporte.value" class="ly-aviso-suporte" role="status">
+          <i class="mdi mdi-lifebuoy" aria-hidden="true"></i>
+          <span>Acesso do suporte em modo {{ permissoes.suporte.value.modo === 'SomenteLeitura' ? 'somente leitura' : 'leitura e escrita' }}. Tudo o que você faz fica registrado.</span>
+        </div>
         <div v-if="diasSenha !== null && !avisoFechado" class="ly-aviso-senha">
           <i class="mdi mdi-lock-clock" aria-hidden="true"></i>
           <span>Sua senha vence em {{ diasSenha }} {{ diasSenha === 1 ? 'dia' : 'dias' }}.</span>
@@ -70,6 +74,9 @@ function fecharAviso() {
 .ly-conteudo { flex: 1; min-width: 0; padding: 16px 20px 28px; }
 .ly-aviso-senha { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 8px 12px; border-radius: 8px; font-size: 13px;
   background: rgba(245, 158, 11, .1); border: 1px solid rgba(245, 158, 11, .35); color: var(--text-secondary); }
+.ly-aviso-suporte { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 8px 12px; border-radius: 8px; font-size: 13px;
+  background: var(--info-soft); border: 1px solid var(--info); color: var(--text-secondary); }
+.ly-aviso-suporte .mdi { color: var(--info); font-size: 16px; }
 .ly-aviso-senha .mdi-lock-clock { color: #f59e0b; font-size: 16px; }
 .ly-aviso-senha a { color: var(--accent); font-weight: 600; }
 .ly-aviso-senha button { margin-left: auto; background: none; border: 0; color: var(--text-muted); cursor: pointer; font-size: 16px; }

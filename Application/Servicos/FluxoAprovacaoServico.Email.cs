@@ -166,6 +166,6 @@ public partial class FluxoAprovacaoServico
         if (link is not null) html += $"<p><a href=\"{WebUtility.HtmlEncode(link)}\">{WebUtility.HtmlEncode(textoLink)}</a></p>";
         var texto = string.Join("\n\n", linhas) + (link is null ? "" : $"\n\n{textoLink}: {link}");
         var corpo = $"<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;line-height:1.5\">{html}</div>";
-        await email.EnviarAsync(new MensagemEmail([para], [], assunto.Replace('\r', ' ').Replace('\n', ' '), corpo, texto, null, null, []), ct);
+        await email.EnviarAsync(new MensagemEmail([para], [], assunto.Replace('\r', ' ').Replace('\n', ' '), corpo, texto, null, null, [], db.EmpresaIdAtual, "Aprovacao"), ct);
     }
 }

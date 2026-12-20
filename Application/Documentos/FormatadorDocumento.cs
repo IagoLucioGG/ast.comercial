@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using AST.Comercial.Application.Conta;
 namespace AST.Comercial.Application.Documentos;
 
 /// <summary>
@@ -29,52 +30,51 @@ public static class FormatadorDocumento
         _ => null,
     };
 
-    public static string Formatar(ValorTipado v, string? formato, string simboloMoeda, TimeZoneInfo? fuso = null)
+    public static string Formatar(ValorTipado v, string? formato, string simboloMoeda, TimeZoneInfo? fuso = null, FormatoRegional? regional = null)
     {
         if (v.Valor is null) return "";
         fuso ??= Infrastructure.Fusos.FusoHorarioEmpresa.Brasilia;
+        var r = regional ?? FormatoRegional.Padrao;
+        var c = r.Cultura;
         var f = formato is null ? "" : Canonico(formato) ?? "";
         switch (f)
         {
-            case "maiusculas": return Formatar(v, null, simboloMoeda, fuso).ToUpper(Br);
-            case "minusculas": return Formatar(v, null, simboloMoeda, fuso).ToLower(Br);
-            case "moeda": return Numero(v.Valor) is { } m ? Moeda(m, simboloMoeda) : Texto(v.Valor, fuso);
-            case "decimal": return Numero(v.Valor) is { } d ? d.ToString("N2", Br) : Texto(v.Valor, fuso);
-            case "numero": return Numero(v.Valor) is { } n ? Math.Round(n, 0, MidpointRounding.AwayFromZero).ToString("N0", Br) : Texto(v.Valor, fuso);
-            case "percentual": return Numero(v.Valor) is { } p ? $"{p.ToString("0.##", Br)}%" : Texto(v.Valor, fuso);
-            case "data": return Data(v.Valor, fuso) is { } dt ? dt.ToString("dd/MM/yyyy", Br) : Texto(v.Valor, fuso);
-            case "datahora": return Data(v.Valor, fuso) is { } dh ? dh.ToString("dd/MM/yyyy HH:mm", Br) : Texto(v.Valor, fuso);
-            case "simnao": return v.Valor is bool b ? (b ? "Sim" : "Não") : Texto(v.Valor, fuso);
+            case "maiusculas": return Formatar(v, null, simboloMoeda, fuso, r).ToUpper(c);
+            case "minusculas": return Formatar(v, null, simboloMoeda, fuso, r).ToLower(c);
+            case "moeda": return Numero(v.Valor) is { } m ? Moeda(m, simboloMoeda, c) : Texto(v.Valor, fuso, r);
+            case "decimal": return Numero(v.Valor) is { } d ? d.ToString("N2", c) : Texto(v.Valor, fuso, r);
+            case "numero": return Numero(v.Valor) is { } n ? Math.Round(n, 0, MidpointRounding.AwayFromZero).ToString("N0", c) : Texto(v.Valor, fuso, r);
+            case "percentual": return Numero(v.Valor) is { } p ? $"{p.ToString("0.##", c)}%" : Texto(v.Valor, fuso, r);
+            case "data": return Data(v.Valor, fuso) is { } dt ? dt.ToString(r.Data, c) : Texto(v.Valor, fuso, r);
+            case "datahora": return Data(v.Valor, fuso) is { } dh ? dh.ToString(r.DataHora, c) : Texto(v.Valor, fuso, r);
+            case "simnao": return v.Valor is bool b ? (b ? "Sim" : "Não") : Texto(v.Valor, fuso, r);
             case "extenso":
-                if (Numero(v.Valor) is not { } e) return Texto(v.Valor, fuso);
+                if (Numero(v.Valor) is not { } e) return Texto(v.Valor, fuso, r);
                 return v.Tipo == TipoValor.Moeda ? Extenso.Reais(e) : Extenso.Numero(e);
         }
         return v.Tipo switch
         {
-            TipoValor.Moeda => Formatar(v, "moeda", simboloMoeda, fuso),
-            TipoValor.Decimal => Numero(v.Valor) is { } d ? d.ToString("#,##0.##", Br) : Texto(v.Valor, fuso),
-            TipoValor.Numero => Formatar(v, "numero", simboloMoeda, fuso),
-            TipoValor.Percentual => Formatar(v, "percentual", simboloMoeda, fuso),
-            TipoValor.Data => Formatar(v, "data", simboloMoeda, fuso),
-            TipoValor.DataHora => Formatar(v, "datahora", simboloMoeda, fuso),
-            TipoValor.Booleano => Formatar(v, "simnao", simboloMoeda, fuso),
-            _ => Texto(v.Valor, fuso),
+            TipoValor.Moeda => Formatar(v, "moeda", simboloMoeda, fuso, r),
+            TipoValor.Decimal => Numero(v.Valor) is { } d ? d.ToString("#,##0.##", c) : Texto(v.Valor, fuso, r),
+            TipoValor.Numero => Formatar(v, "numero", simboloMoeda, fuso, r),
+            TipoValor.Percentual => Formatar(v, "percentual", simboloMoeda, fuso, r),
+            TipoValor.Data => Formatar(v, "data", simboloMoeda, fuso, r),
+            TipoValor.DataHora => Formatar(v, "datahora", simboloMoeda, fuso, r),
+            TipoValor.Booleano => Formatar(v, "simnao", simboloMoeda, fuso, r),
+            _ => Texto(v.Valor, fuso, r),
         };
     }
-
-    public static string Moeda(decimal valor, string simbolo)
-        => $"{(string.IsNullOrWhiteSpace(simbolo) ? "R$" : simbolo)} {valor.ToString("N2", Br)}";
-
-    private static string Texto(object valor, TimeZoneInfo fuso) => valor switch
+    public static string Moeda(decimal valor, string simbolo, CultureInfo? cultura = null)
+        => $"{(string.IsNullOrWhiteSpace(simbolo) ? "R$" : simbolo)} {valor.ToString("N2", cultura ?? Br)}";
+    private static string Texto(object valor, TimeZoneInfo fuso, FormatoRegional r) => valor switch
     {
         bool b => b ? "Sim" : "Não",
-        DateTime d => Data(d, fuso)!.Value.ToString("dd/MM/yyyy", Br),
-        decimal m => m.ToString("#,##0.##", Br),
-        double x => x.ToString("#,##0.##", Br),
-        IFormattable fm => fm.ToString(null, Br),
+        DateTime d => Data(d, fuso)!.Value.ToString(r.Data, r.Cultura),
+        decimal m => m.ToString("#,##0.##", r.Cultura),
+        double x => x.ToString("#,##0.##", r.Cultura),
+        IFormattable fm => fm.ToString(null, r.Cultura),
         _ => valor.ToString() ?? "",
     };
-
     private static decimal? Numero(object valor) => valor switch
     {
         decimal m => m,

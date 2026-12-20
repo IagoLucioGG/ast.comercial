@@ -399,7 +399,9 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
             : null;
         var modulos = await modulosEmpresa.ObterAsync(db.EmpresaIdAtual, ct);
         var equipe = await AST.Comercial.Application.Ast.ContextoAst.CompanheirosDeEquipeAsync(db, ct);
-        var fusoSalvo = await db.Empresas.AsNoTracking().Where(e => e.Id == db.EmpresaIdAtual).Select(e => e.FusoHorario).FirstOrDefaultAsync(ct);
+        var empresaAtual = await db.Empresas.AsNoTracking().FirstOrDefaultAsync(e => e.Id == db.EmpresaIdAtual, ct);
+        var fusoSalvo = empresaAtual?.FusoHorario;
+        var modoSuporte = User.FindFirst("suporte_modo")?.Value;
         return Ok(new
         {
             usuarioId = db.UsuarioIdAtual,
@@ -410,6 +412,12 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
             permissoes = itens,
             // Fuso da conta (id IANA): datas e horários da tela seguem este fuso.
             fusoHorario = FusoHorarioEmpresa.ParaIana(string.IsNullOrWhiteSpace(fusoSalvo) ? FusoHorarioEmpresa.Padrao : fusoSalvo),
+            // Idioma/região (formatos de número, moeda, data e telefone) e a marca da empresa (o app se veste com ela).
+            idioma = empresaAtual?.Idioma ?? "pt-BR",
+            pais = empresaAtual?.PaisPadrao ?? "BR",
+            marca = empresaAtual is null ? null : AST.Comercial.Application.Servicos.AparenciaServico.Montar(empresaAtual),
+            // Sessão do suporte da plataforma: o app mostra a faixa de aviso (modo e validade do token).
+            suporte = modoSuporte is null ? null : new { modo = modoSuporte, expiraEm = long.TryParse(User.FindFirst("exp")?.Value, out var exp) ? DateTimeOffset.FromUnixTimeSeconds(exp).UtcDateTime : (DateTime?)null },
             // Permissões gerais do perfil: o front esconde exportar, importar, etiquetas e abas/colunas quando desligadas.
             gerais = new
             {

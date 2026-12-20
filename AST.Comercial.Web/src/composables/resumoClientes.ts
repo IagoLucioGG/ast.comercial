@@ -1,4 +1,5 @@
 import { odataRequest } from '@/services/api'
+import { localeConta } from './formatosRegionais'
 
 /** Resumo comercial do cliente (odata/Clientes@Resumo): negócios abertos, valor em aberto, última e próxima atividade. */
 export interface ResumoCliente {
@@ -30,5 +31,5 @@ export function haQuanto(iso: string | null | undefined, agora = new Date()): st
 }
 
 export function valorCurto(v: number): string {
-  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
+  return v.toLocaleString(localeConta(), { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 }

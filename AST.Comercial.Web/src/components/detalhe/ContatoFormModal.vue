@@ -6,6 +6,7 @@ import { useToast } from '@/composables/useToast'
 import UiModal from '@/components/ui/UiModal.vue'
 import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import BotaoMesclar from '@/components/mesclagem/BotaoMesclar.vue'
+import { aplicarMascaraTelefone, mascaraTelefone } from '@/composables/formatosRegionais'
 
 /**
  * Criar/editar pessoa de contato. Se `clienteId` vier preenchido o cliente é fixo;
@@ -19,6 +20,14 @@ const props = defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [v: boolean]; salvo: [] }>()
 
 const toast = useToast()
+const exemploTelefone = mascaraTelefone().replace(/9/g, '0')
+/** Máscara do país da conta ao digitar. Número com "+" (de outro país) fica como foi digitado. */
+function digitarTelefone(e: Event) {
+  const el = e.target as HTMLInputElement
+  if (el.value.trim().startsWith('+')) return
+  const apagando = (e as InputEvent).inputType?.startsWith('delete') ?? false
+  form.value.Telefone = aplicarMascaraTelefone(el.value, undefined, apagando)
+}
 const salvando = ref(false)
 const form = ref({ Nome: '', Email: '', Telefone: '', Cargo: '', Documento: '', Observacoes: '', Decisor: false })
 const clienteEscolhido = ref<{ id: number; nome: string } | null>(null)
@@ -142,7 +151,7 @@ async function salvar() {
       </div>
       <div class="cf-campo cf-largo"><label for="cf-nome" class="obrig">Nome</label><input id="cf-nome" v-model="form.Nome" type="text" maxlength="200" required /></div>
       <div class="cf-campo"><label for="cf-email">E-mail</label><input id="cf-email" v-model="form.Email" type="email" /></div>
-      <div class="cf-campo"><label for="cf-tel">Telefone</label><input id="cf-tel" v-model="form.Telefone" type="text" /></div>
+      <div class="cf-campo"><label for="cf-tel">Telefone</label><input id="cf-tel" v-model="form.Telefone" type="text" :placeholder="exemploTelefone" @input="digitarTelefone" /></div>
       <div class="cf-campo"><label for="cf-cargo">Cargo</label><input id="cf-cargo" v-model="form.Cargo" type="text" /></div>
       <div class="cf-campo"><label for="cf-doc">Documento (CPF)</label><input id="cf-doc" v-model="form.Documento" type="text" /></div>
       <label class="cf-check cf-largo"><input v-model="form.Decisor" type="checkbox" /> Decisor</label>

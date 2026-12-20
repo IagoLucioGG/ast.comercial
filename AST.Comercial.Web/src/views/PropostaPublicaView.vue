@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useMarcaPublica } from '@/composables/useMarca'
 import { formatarMoeda } from '@/composables/usePropostaTotais'
 import { aoCarregarIframe } from '@/composables/alturaIframe'
 import AssinaturaPad from '@/components/propostas/AssinaturaPad.vue'
@@ -40,6 +41,8 @@ type Estado = 'carregando' | 'ok' | 'naoEncontrada' | 'erro'
 
 const route = useRoute()
 const chave = computed(() => String(route.params.chave ?? ''))
+// Marca da empresa (cores, logo, favicon), pela chave da própria proposta.
+const marcaPublica = useMarcaPublica('proposta', chave)
 const estado = ref<Estado>('carregando')
 const dados = ref<PropostaPublica | null>(null)
 const mensagemErro = ref('')
@@ -127,6 +130,7 @@ async function enviar() {
 
 /** Logo só por http/https (nada de javascript:, data: etc.). */
 const logo = computed(() => {
+  if (marcaPublica.logoUrl.value) return marcaPublica.logoUrl.value // logo enviada como arquivo (endereço do próprio sistema)
   const u = dados.value?.empresaLogoUrl
   if (!u) return null
   try { return ['http:', 'https:'].includes(new URL(u).protocol) ? u : null } catch { return null }
@@ -161,7 +165,7 @@ watch(chave, carregar)
 </script>
 
 <template>
-  <div class="publica">
+  <div class="publica" :style="marcaPublica.estilo.value">
     <main class="pagina">
       <p v-if="estado === 'carregando'" class="estado" role="status">Carregando proposta...</p>
 

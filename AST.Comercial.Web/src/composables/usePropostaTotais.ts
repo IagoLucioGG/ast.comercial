@@ -1,4 +1,5 @@
 import { computed, type Ref } from 'vue'
+import { localeConta } from './formatosRegionais'
 
 /** Linha mínima necessária para o cálculo de totais. */
 export interface LinhaCalculo {
@@ -44,12 +45,12 @@ export function simboloMoeda(moeda?: string | null): string {
 export function formatarMoeda(v: number | null | undefined, moeda?: string | null): string {
   const n = arredondar(Number(v ?? 0))
   const codigo = (moeda ?? '').trim().toUpperCase()
-  const numero = n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const numero = n.toLocaleString(localeConta(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   if (!codigo) return numero
   const simbolo = simbolos.get(codigo)
   if (simbolo) return `${simbolo} ${numero}`
   try {
-    return n.toLocaleString('pt-BR', { style: 'currency', currency: codigo })
+    return n.toLocaleString(localeConta(), { style: 'currency', currency: codigo })
   } catch {
     return `${codigo} ${numero}`
   }

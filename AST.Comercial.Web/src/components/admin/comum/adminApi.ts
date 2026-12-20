@@ -1,4 +1,5 @@
 import { ApiError, montarQuery, odataQuery, odataRequest } from '@/services/api'
+import { localeConta } from '@/composables/formatosRegionais'
 
 /** Texto amigável para toast a partir de qualquer erro. */
 export function msgErro(e: unknown, padrao = 'Não foi possível concluir a operação.'): string {
@@ -97,11 +98,11 @@ export function ehIntegracao(tipo: unknown): boolean {
 export function dataBr(v: unknown): string {
   if (!v) return '-'
   const d = new Date(String(v))
-  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleDateString('pt-BR')
+  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleDateString(localeConta())
 }
 
 export function dataHoraBr(v: unknown): string {
   if (!v) return '-'
   const d = new Date(String(v))
-  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString(localeConta(), { dateStyle: 'short', timeStyle: 'short' })
 }

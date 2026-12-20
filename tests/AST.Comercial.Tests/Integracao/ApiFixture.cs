@@ -22,6 +22,8 @@ namespace AST.Comercial.Tests.Integracao;
 public sealed class ApiFixture : IAsyncLifetime
 {
     public const string SenhaPadrao = "Teste@2026!";
+    /// <summary>Chave do suporte da plataforma (Suporte:ChavePlataforma) usada nos testes.</summary>
+    public const string ChavePlataformaTeste = "chave-plataforma-de-teste-0123456789";
 
     private WebApplicationFactory<Program> _fabrica = null!;
     private readonly Dictionary<string, string> _tokens = new(StringComparer.OrdinalIgnoreCase);
@@ -46,6 +48,7 @@ public sealed class ApiFixture : IAsyncLifetime
             b.UseEnvironment("Development");
             b.UseSetting("ConnectionStrings:DefaultConnection", conexao);
             // Anexos de campos: pasta temporária própria da execução (não suja o App_Data do projeto).
+            b.UseSetting("Suporte:ChavePlataforma", ChavePlataformaTeste);
             b.UseSetting("Arquivos:Pasta", Path.Combine(Path.GetTempPath(), "ast-testes-arquivos", Guid.NewGuid().ToString("N")));
             b.ConfigureTestServices(s =>
             {
@@ -54,7 +57,10 @@ public sealed class ApiFixture : IAsyncLifetime
                     && d.ImplementationType?.Namespace?.StartsWith("AST.Comercial", StringComparison.Ordinal) == true).ToList();
                 foreach (var d in hospedados) s.Remove(d);
                 foreach (var d in s.Where(d => d.ServiceType == typeof(AST.Comercial.Infrastructure.Email.IEnvioEmail)).ToList()) s.Remove(d);
-                s.AddSingleton<AST.Comercial.Infrastructure.Email.IEnvioEmail>(Emails);
+                // A caixa de teste fica dentro do registrador (marca, cópia oculta e registro dos e-mails valem como em produção).
+                s.AddSingleton<AST.Comercial.Infrastructure.Email.IEnvioEmail>(sp => new AST.Comercial.Infrastructure.Email.EnvioEmailRegistrador(
+                    Emails, sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(),
+                    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<AST.Comercial.Infrastructure.Email.EnvioEmailRegistrador>>()));
                 // Consulta de CNPJ sem internet: respostas fixas por CNPJ (ver CnpjFalso).
                 foreach (var d in s.Where(d => d.ServiceType == typeof(AST.Comercial.Application.Clientes.ICnpjConsulta)).ToList()) s.Remove(d);
                 s.AddSingleton<AST.Comercial.Application.Clientes.ICnpjConsulta>(new CnpjFalso());

@@ -2,6 +2,7 @@
 // (um erro não derruba os demais). Valores monetários são sempre agrupados por moeda.
 import { ref, type Ref } from 'vue'
 import { odataQuery, odataRequest, odataAction, odataTodos, montarQuery } from '@/services/api'
+import { localeConta } from '@/composables/formatosRegionais'
 
 export type PeriodoChave = 'mes' | 'mesAnterior' | '30dias' | 'ano'
 
@@ -268,7 +269,7 @@ export function inicialDoNome(nome: string | null | undefined): string {
 export function formatarData(iso8601: string | null | undefined): string {
   if (!iso8601) return ''
   const d = new Date(iso8601)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR')
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(localeConta())
 }
 
 /**
@@ -277,7 +278,7 @@ export function formatarData(iso8601: string | null | undefined): string {
  */
 export function formatarValor(valor: number, moedaId: number | null, moedas: Moeda[]): string {
   const m = moedaId === null ? moedas.find((x) => x.padrao) : moedas.find((x) => x.id === moedaId)
-  const numero = valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const numero = valor.toLocaleString(localeConta(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   if (!m) return moedaId === null ? numero : `${numero} (moeda #${moedaId})`
   return `${m.simbolo || m.codigo}\u00a0${numero}`
 }

@@ -175,6 +175,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SecaoModelo> SecoesModelo => Set<SecaoModelo>();
     public DbSet<RegistroAlteracao> RegistrosAlteracao => Set<RegistroAlteracao>();
     public DbSet<Empresa> Empresas => Set<Empresa>();
+    public DbSet<RegistroEmail> RegistrosEmail => Set<RegistroEmail>();
+    public DbSet<LiberacaoSuporte> LiberacoesSuporte => Set<LiberacaoSuporte>();
+    public DbSet<EventoSuporte> EventosSuporte => Set<EventoSuporte>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<TokenAcesso> TokensAcesso => Set<TokenAcesso>();
     public DbSet<HistoricoSenha> HistoricosSenha => Set<HistoricoSenha>();

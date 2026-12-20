@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { odataQuery, odataRequest, apiRequest, montarQuery } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { usePermissoes } from '@/composables/usePermissoes'
+import { IDIOMAS, PAISES, aplicarMascaraTelefone, definirRegiaoConta, mascaraTelefone } from '@/composables/formatosRegionais'
 import { msgErro } from './comum/adminApi'
 import './comum/admin-comum.css'
 
@@ -12,8 +13,9 @@ interface Empresa {
   Cep: string | null; LogoUrl: string | null
   VendasIntegradasErp: boolean; NomeErp: string | null
   FusoHorario: string
+  Idioma: string; PaisPadrao: string
 }
-type CampoEmpresa = Exclude<keyof Empresa, 'Id' | 'VendasIntegradasErp' | 'FusoHorario'>
+type CampoEmpresa = Exclude<keyof Empresa, 'Id' | 'VendasIntegradasErp' | 'FusoHorario' | 'Idioma' | 'PaisPadrao'>
 
 interface FusoOpcao { id: string; nome: string; grupo: string; horaAtual: string; deslocamento: string }
 const FUSO_PADRAO = 'America/Sao_Paulo'
@@ -28,7 +30,7 @@ const CAMPOS: { chave: CampoEmpresa; rotulo: string; max: number; obrig?: boolea
   { chave: 'Endereco', rotulo: 'Endereço', max: 300, largo: true },
   { chave: 'Cidade', rotulo: 'Cidade', max: 100 },
   { chave: 'Estado', rotulo: 'Estado', max: 50 },
-  { chave: 'LogoUrl', rotulo: 'URL da logo', max: 500, largo: true },
+  { chave: 'LogoUrl', rotulo: 'URL da logo nos documentos (PDF)', max: 500, largo: true },
   { chave: 'NomeErp', rotulo: 'Nome do ERP', max: 60 },
 ]
 // "Nome do ERP" aparece na seção de integração de vendas, não na grade de dados cadastrais.
@@ -40,6 +42,20 @@ const form = ref<Record<string, string>>({})
 const vendasIntegradas = ref(false)
 const fuso = ref(FUSO_PADRAO)
 const fusos = ref<FusoOpcao[]>([])
+const idioma = ref('pt-BR')
+const pais = ref('BR')
+const exemploFormatos = computed(() => {
+  // Mostra como ficam número, moeda e data com a escolha atual (sem mudar o resto da tela antes de salvar).
+  const locale = idioma.value === 'es' ? 'es-ES' : idioma.value
+  const moeda = `R$ ${(1234567.89).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  return `${moeda} · ${new Date(2026, 0, 31).toLocaleDateString(locale)}`
+})
+const exemploTelefone = computed(() => mascaraTelefone(pais.value).replace(/9/g, '0'))
+function digitarTelefone(e: Event) {
+  const el = e.target as HTMLInputElement
+  const apagando = (e as InputEvent).inputType?.startsWith('delete') ?? false
+  form.value.Telefone = aplicarMascaraTelefone(el.value, pais.value, apagando)
+}
 // O fuso salvo pode não estar na lista curta (ex.: id do Windows ou outro fuso): continua selecionável.
 const fusosBrasil = computed(() => fusos.value.filter((f) => f.grupo === 'Brasil'))
 const fusosMundo = computed(() => fusos.value.filter((f) => f.grupo !== 'Brasil'))
@@ -57,6 +73,8 @@ function paraForm(e: Empresa) {
   form.value = f
   vendasIntegradas.value = !!e.VendasIntegradasErp
   fuso.value = e.FusoHorario || FUSO_PADRAO
+  idioma.value = e.Idioma || 'pt-BR'
+  pais.value = e.PaisPadrao || 'BR'
 }
 
 async function carregarFusos() {
@@ -91,6 +109,8 @@ const alterados = computed(() => {
   }
   if (vendasIntegradas.value !== !!o.VendasIntegradasErp) r.VendasIntegradasErp = vendasIntegradas.value
   if (fuso.value !== (o.FusoHorario || FUSO_PADRAO)) r.FusoHorario = fuso.value
+  if (idioma.value !== (o.Idioma || 'pt-BR')) r.Idioma = idioma.value
+  if (pais.value !== (o.PaisPadrao || 'BR')) r.PaisPadrao = pais.value
   return r
 })
 const sujo = computed(() => Object.keys(alterados.value).length > 0)
@@ -117,6 +137,7 @@ async function salvar() {
     const atualizado = await odataRequest<Empresa>('PATCH', `Empresas(${original.value.Id})`, alterados.value)
     original.value = { ...original.value, ...atualizado }
     paraForm(original.value)
+    definirRegiaoConta(original.value.Idioma, original.value.PaisPadrao) // os formatos da tela já valem
     await permissoes.carregar(true) // o menu (Pedidos) acompanha a mudança na hora
     toast.success('Dados da empresa salvos.')
   } catch (e) {
@@ -146,7 +167,8 @@ const logoOk = computed(() => /^(https?:\/\/|\/)/.test((form.value.LogoUrl ?? ''
       <div class="adm-form adm-form-grade">
         <div v-for="c in CAMPOS_CADASTRAIS" :key="c.chave" class="adm-campo" :class="{ largo: c.largo }">
           <label :for="`emp-${c.chave}`">{{ c.rotulo }} <span v-if="c.obrig" class="adm-obrig" aria-hidden="true">*</span></label>
-          <input :id="`emp-${c.chave}`" v-model="form[c.chave]" class="adm-input" :type="c.tipo ?? 'text'" :maxlength="c.max" />
+          <input :id="`emp-${c.chave}`" v-model="form[c.chave]" class="adm-input" :type="c.tipo ?? 'text'" :maxlength="c.max"
+            :placeholder="c.chave === 'Telefone' ? exemploTelefone : undefined" @input="c.chave === 'Telefone' ? digitarTelefone($event) : undefined" />
           <span v-if="erros[c.chave]" class="adm-invalido" role="alert">{{ erros[c.chave] }}</span>
         </div>
       </div>
@@ -173,6 +195,27 @@ const logoOk = computed(() => /^(https?:\/\/|\/)/.test((form.value.LogoUrl ?? ''
       </fieldset>
 
       <fieldset class="empresa-integracao">
+        <legend>Idioma e região</legend>
+        <div class="empresa-par">
+          <div class="adm-campo">
+            <label for="emp-idioma">Formato de números, moeda e datas</label>
+            <select id="emp-idioma" v-model="idioma" class="adm-select">
+              <option v-for="i in IDIOMAS" :key="i.valor" :value="i.valor">{{ i.rotulo }}</option>
+            </select>
+          </div>
+          <div class="adm-campo">
+            <label for="emp-pais">País da conta (telefones)</label>
+            <select id="emp-pais" v-model="pais" class="adm-select">
+              <option v-for="p in PAISES" :key="p.codigo" :value="p.codigo">{{ p.nome }} (+{{ p.ddi }})</option>
+            </select>
+          </div>
+        </div>
+        <small class="empresa-ajuda">
+          Exemplo: {{ exemploFormatos }}. Vale para números, moeda e datas na tela e nos documentos. Os textos do sistema continuam em português.
+          O país define a máscara do telefone e o código usado no envio por WhatsApp; clientes de outro país aparecem com o código do país.
+        </small>
+      </fieldset>
+      <fieldset class="empresa-integracao">
         <legend>Integração de vendas</legend>
         <label class="empresa-check">
           <input v-model="vendasIntegradas" type="checkbox" />
@@ -197,6 +240,7 @@ const logoOk = computed(() => /^(https?:\/\/|\/)/.test((form.value.LogoUrl ?? ''
 <style scoped>
 .empresa-form { max-width: 720px; display: flex; flex-direction: column; gap: 18px; }
 .empresa-acoes { display: flex; justify-content: flex-end; gap: 8px; }
+.empresa-par { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
 .empresa-integracao { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .empresa-integracao legend { padding: 0 6px; font-size: 12px; color: var(--text-muted); }
 .empresa-check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }

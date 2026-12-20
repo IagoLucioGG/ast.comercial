@@ -85,6 +85,12 @@ public class Campo : EntidadeBase
     /// <summary>Campo do tipo Referencia: cadastro escolhido (Cliente, PessoaContato, Negocio, Produto ou Usuario).</summary>
     public EntidadeAlvo? EntidadeReferencia { get; set; }
 
+    /// <summary>Campo de Produto: só vale para produtos destes grupos (GrupoProduto). Vazio = todos os grupos.</summary>
+    public List<long> ValeParaGruposProduto { get; set; } = [];
+    /// <summary>Campo Referência a Produto: só oferece produtos destes grupos. Vazio = todos.</summary>
+    public List<long> GruposProdutoReferencia { get; set; } = [];
+    /// <summary>Campo de Produto: aparece como filtro na busca e na seleção de produtos.</summary>
+    public bool UsarComoFiltroProduto { get; set; }
     // Permissão por campo (ver PermissoesCampo). Cada lista vazia = todos.
     public List<long> VisivelParaUsuarios { get; set; } = [];
     public List<long> VisivelParaEquipes { get; set; } = [];

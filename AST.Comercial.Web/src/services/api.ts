@@ -103,6 +103,8 @@ export interface ODataParams {
   select?: string
   expand?: string
   count?: boolean
+  /** Parâmetros que não são do OData (ex.: `campo=12:5`), já no formato chave=valor. */
+  extras?: string[]
 }
 
 function buildQuery(params?: ODataParams): string {
@@ -115,6 +117,7 @@ function buildQuery(params?: ODataParams): string {
   if (params.select) parts.push(`$select=${params.select}`)
   if (params.expand) parts.push(`$expand=${params.expand}`)
   if (params.count) parts.push('$count=true')
+  if (params.extras?.length) parts.push(...params.extras)
   return parts.length ? '?' + parts.join('&') : ''
 }
 

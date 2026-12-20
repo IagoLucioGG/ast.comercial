@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AST.Comercial.Application.Dtos;
 using AST.Comercial.Application.Interfaces;
+using AST.Comercial.Application.Servicos;
 using AST.Comercial.Domain.Entidades;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OData.Deltas;
@@ -234,6 +235,25 @@ public class PropostasController(IPropostaServico servico) : ODataController
         var resultado = await servico.AtualizarProdutoAsync(key, delta, ct);
         return resultado is null ? NotFound() : Entidade(resultado);
     }
+
+    /// <summary>Kit na proposta: POST cria o item com as partes escolhidas; PUT troca as partes; GET lista as partes dos itens.</summary>
+    [HttpPost("odata/Propostas@ProdutosKit")]
+    public async Task<ActionResult> CriarProdutoKit([FromBody] NovoItemKitProposta? corpo, CancellationToken ct)
+    {
+        if (corpo is null) return BadRequest(new { erro = "Informe o kit e as partes escolhidas.", status = 400 });
+        return Entidade(await servico.CriarKitAsync(corpo, ct), 201);
+    }
+
+    [HttpPut("odata/Propostas@ProdutosKit({key})")]
+    public async Task<ActionResult> DefinirPartesKit(long key, [FromBody] PartesKitRequest? corpo, CancellationToken ct)
+    {
+        var resultado = await servico.DefinirPartesKitAsync(key, corpo?.Partes ?? [], ct);
+        return resultado is null ? NotFound() : Entidade(resultado);
+    }
+
+    [HttpGet("odata/Propostas@ProdutosPartes")]
+    public async Task<ActionResult> PartesDosProdutos([FromQuery] long propostaId, CancellationToken ct)
+        => Ok(await servico.ObterPartesKitAsync(propostaId, ct));
 
     [HttpDelete("odata/Propostas@Produtos({key})")]
     public async Task<ActionResult> RemoverProduto(long key, CancellationToken ct)

@@ -1,4 +1,5 @@
 using AST.Comercial.Application.Interfaces;
+using AST.Comercial.Application.Produtos;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.AspNetCore.OData.Deltas;
@@ -10,6 +11,13 @@ public class ProdutoServico(AppDbContext db) : IProdutoServico
 {
     public IQueryable<Produto> ObterTodos()
         => db.Produtos.AsNoTracking();
+
+    public IQueryable<Produto> ObterTodos(IReadOnlyCollection<string> filtrosCampos)
+        => FiltroCamposProduto.Aplicar(db, db.Produtos.AsNoTracking(), filtrosCampos);
+
+    public Task<KitDto> ObterKitAsync(long id, CancellationToken ct = default) => KitsProduto.ObterAsync(db, id, ct);
+
+    public Task<KitDto> SalvarKitAsync(long id, KitEntrada entrada, CancellationToken ct = default) => KitsProduto.SalvarAsync(db, id, entrada, ct);
 
     public async Task<Produto?> ObterPorIdAsync(long id, CancellationToken ct = default)
         => await db.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);

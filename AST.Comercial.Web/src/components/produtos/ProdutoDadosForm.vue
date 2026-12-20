@@ -173,7 +173,7 @@ async function salvar() {
         <textarea v-model="form.Descricao" rows="4" maxlength="2000"></textarea>
       </label>
       <CamposExtrasFormulario ref="extrasRef" class="pd-total" entidade="Produto" :fixos="FIXOS" :colunas="2"
-        :registro-id="idProduto" :registro="produto" :somente-leitura="!podeEditar" />
+        :registro-id="idProduto" :registro="produto" :somente-leitura="!podeEditar" :grupo-produto-id="numeroOuNulo(form.GrupoProdutoId)" />
     </fieldset>
     <div v-if="podeEditar" class="pd-acoes">
       <button type="button" class="pd-btn" :disabled="salvando" @click="preencher(); extrasRef?.recarregar()">Descartar alterações</button>

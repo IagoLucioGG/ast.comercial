@@ -42,7 +42,11 @@ public static class FiltroItensCampo
     public static bool TipoAceita(TipoCampo tipo) => tipo is TipoCampo.Lista or TipoCampo.MultiLista or TipoCampo.Referencia;
 
     public static bool TemFiltro(Campo c)
-        => TipoAceita(c.Tipo) && (!string.IsNullOrWhiteSpace(c.FormulaFiltroItens) || LerCondicoes(c.FiltroItens).Count > 0);
+        => TipoAceita(c.Tipo) && (!string.IsNullOrWhiteSpace(c.FormulaFiltroItens) || LerCondicoes(c.FiltroItens).Count > 0 || LimitaPorGrupoProduto(c));
+
+    /// <summary>Referência a Produto limitada a grupos de produto ("Grupos de produto" do campo).</summary>
+    private static bool LimitaPorGrupoProduto(Campo c)
+        => c.Tipo == TipoCampo.Referencia && c.EntidadeReferencia == EntidadeAlvo.Produto && c.GruposProdutoReferencia.Count > 0;
 
     public static List<CondicaoFiltro> LerCondicoes(string? json)
     {
@@ -171,6 +175,8 @@ public static class FiltroItensCampo
 
     private static bool Atende(Campo campo, Candidato c, Dictionary<string, object?>? variaveisRegistro, TimeZoneInfo fuso)
     {
+        if (LimitaPorGrupoProduto(campo) && !(c.Itens.GetValueOrDefault("GrupoProdutoId") is long grupo && campo.GruposProdutoReferencia.Contains(grupo)))
+            return false;
         foreach (var cond in LerCondicoes(campo.FiltroItens))
         {
             object? atual = cond.Campo.StartsWith("$campos.", StringComparison.Ordinal)

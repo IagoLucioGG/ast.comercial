@@ -29,6 +29,14 @@ export interface CampoDef {
   /** Limitar itens (Lista, MultiLista, Referência): com filtro, as opções vêm do servidor. */
   FiltroItens?: string | null
   FormulaFiltroItens?: string | null
+  /** Campo de Produto: só vale para estes grupos de produto (vazio = todos). */
+  ValeParaGruposProduto?: number[]
+}
+
+/** O campo de produto vale para o grupo? Sem lista de grupos vale para todos; produto sem grupo só tem os campos de todos os grupos. */
+export function campoValeParaGrupo(c: Pick<CampoDef, 'ValeParaGruposProduto'> | undefined, grupoId: number | null | undefined): boolean {
+  const grupos = c?.ValeParaGruposProduto ?? []
+  return grupos.length === 0 || (grupoId != null && grupos.includes(grupoId))
 }
 
 /** Campo com filtro de itens: as opções são buscadas no servidor (api/valores-campo/.../opcoes). */
@@ -67,7 +75,7 @@ export function buscarOpcoesCampo(entidade: string, registroId: number, campoId:
     { busca, nativos: edicao?.nativos, personalizados: edicao?.personalizados })
 }
 
-const SELECT_CAMPO = 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,EntidadeReferencia,Descricao,Mascara,ExibirComoInterruptor,PermiteMultiplosValores,ArquivoTamanhoMaximoMb,ArquivoTiposPermitidos,FiltroItens,FormulaFiltroItens'
+const SELECT_CAMPO = 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,EntidadeReferencia,Descricao,Mascara,ExibirComoInterruptor,PermiteMultiplosValores,ArquivoTamanhoMaximoMb,ArquivoTiposPermitidos,FiltroItens,FormulaFiltroItens,ValeParaGruposProduto'
 /** Opções das listas (com as inativas: o valor antigo ainda precisa do nome). */
 export const EXPAND_OPCOES = 'Opcoes($select=Id,Rotulo,Ordem,Inativa;$orderby=Ordem)'
 

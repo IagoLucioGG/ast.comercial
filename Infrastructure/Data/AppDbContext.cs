@@ -123,6 +123,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<PorteEmpresa> PortesEmpresa => Set<PorteEmpresa>();
     public DbSet<FamiliaProduto> FamiliasProduto => Set<FamiliaProduto>();
     public DbSet<GrupoProduto> GruposProduto => Set<GrupoProduto>();
+    public DbSet<GrupoParteKit> GruposParteKit => Set<GrupoParteKit>();
+    public DbSet<ParteKit> PartesKit => Set<ParteKit>();
+    public DbSet<ParteItem> PartesItem => Set<ParteItem>();
     public DbSet<Moeda> Moedas => Set<Moeda>();
     public DbSet<ConfiguracaoIa> ConfiguracoesIa => Set<ConfiguracaoIa>();
     public DbSet<PerfilAcesso> PerfisAcesso => Set<PerfilAcesso>();

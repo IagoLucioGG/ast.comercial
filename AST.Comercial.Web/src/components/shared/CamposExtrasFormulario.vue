@@ -8,7 +8,7 @@
 import { computed, ref, watch } from 'vue'
 import { apiRequest, montarQuery, odataRequest } from '@/services/api'
 import CampoDoFormulario from './CampoDoFormulario.vue'
-import { carregarDefinicoes, lerValores, mesmoValor, salvarValores, type CampoDef, type ValorSimples } from '@/composables/useValoresCampo'
+import { carregarDefinicoes, lerValores, mesmoValor, salvarValores, type CampoDef, campoValeParaGrupo, type ValorSimples } from '@/composables/useValoresCampo'
 import { extrairLista, lerCampo } from '@/composables/useFunilFormato'
 
 const props = withDefaults(defineProps<{
@@ -26,6 +26,8 @@ const props = withDefaults(defineProps<{
   /** Colunas da grade. */
   colunas?: number
   somenteLeitura?: boolean
+  /** Produto: grupo do produto (também o que está sendo editado). Campos que valem só para outros grupos ficam de fora. */
+  grupoProdutoId?: number | null
 }>(), { formularioId: null, usarPadrao: true, registroId: null, registro: null, colunas: 1, somenteLeitura: false })
 
 const emit = defineEmits<{
@@ -54,11 +56,13 @@ const campos = ref<CampoExtra[]>([])
 const valores = ref<Record<string, unknown>>({})
 const iniciais = ref<Record<string, unknown>>({})
 const tentou = ref(false)
+/** Campos do formulário que valem para o registro (em produto, só os do grupo escolhido). */
+const visiveis = computed(() => campos.value.filter((c) => props.entidade !== 'Produto' || !c.campoId || campoValeParaGrupo(c.def, props.grupoProdutoId ?? null)))
 let seq = 0
 
 const vazio = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)
 // Anexo no cadastro novo só pode ser enviado depois de salvo: não trava a criação.
-const faltando = computed(() => new Set(campos.value.filter((c) => c.obrigatorio && !c.bloqueado && vazio(valores.value[c.chave])
+const faltando = computed(() => new Set(visiveis.value.filter((c) => c.obrigatorio && !c.bloqueado && vazio(valores.value[c.chave])
   && !(c.def.Tipo === 'Anexo' && !props.registroId)).map((c) => c.chave)))
 
 async function idDoFormulario(): Promise<number | null> {
@@ -110,11 +114,13 @@ async function carregar() {
       if (campoId) {
         const def = defs[campoId]
         const e = def ? est[def.Chave] : undefined
-        if (!def || e?.oculto || (def.Tipo === 'Referencia' && !def.EntidadeReferencia)) continue
+        // Produto: campo oculto só porque vale para outro grupo entra na lista; `visiveis` o mostra se o grupo escolhido no formulário for o dele.
+        const foraDoGrupoGravado = props.entidade === 'Produto' && !!def && !campoValeParaGrupo(def, Number(props.registro?.GrupoProdutoId) || null)
+        if (!def || (e?.oculto && !foraDoGrupoGravado) || (def.Tipo === 'Referencia' && !def.EntidadeReferencia)) continue
         const bloqueado = bloqForm || !!e?.bloqueado
         if (bloqueado && !props.registroId) continue // no cadastro novo não há o que mostrar num campo travado
         const chave = `c:${campoId}`
-        lista.push({ chave, propriedade: null, campoId, rotulo: rotuloForm || def.Nome, obrigatorio: obrigForm || !!e?.obrigatorio, bloqueado, dica: dicaForm, largura, def })
+        lista.push({ chave, propriedade: null, campoId, rotulo: rotuloForm || def.Nome, obrigatorio: obrigForm || !!e?.obrigatorio || (foraDoGrupoGravado && def.Obrigatorio), bloqueado, dica: dicaForm, largura, def })
         v[chave] = paraEntrada(def.Tipo, (vals as Record<string, unknown>)[String(campoId)])
         continue
       }
@@ -149,7 +155,7 @@ function validar(): boolean {
 
 /** Primeiro campo obrigatório vazio (para mensagens). */
 function primeiroFaltando(): string | null {
-  const c = campos.value.find((x) => faltando.value.has(x.chave))
+  const c = visiveis.value.find((x) => faltando.value.has(x.chave))
   return c ? c.rotulo : null
 }
 
@@ -163,7 +169,7 @@ function valorNativo(c: CampoExtra, v: unknown): unknown {
 /** Campos do sistema para o corpo do POST (só preenchidos) ou do PATCH (só os alterados; vazio = null). */
 function nativos(): Record<string, unknown> {
   const corpo: Record<string, unknown> = {}
-  for (const c of campos.value) {
+  for (const c of visiveis.value) {
     if (!c.propriedade || c.bloqueado) continue
     const v = valores.value[c.chave]
     if (props.registroId) { if (!mesmoValor(v as ValorSimples, iniciais.value[c.chave] as ValorSimples)) corpo[c.propriedade] = valorNativo(c, v) }
@@ -175,7 +181,7 @@ function nativos(): Record<string, unknown> {
 /** Grava os campos personalizados do registro (depois de criado ou junto com a edição). */
 async function salvar(registroId: number): Promise<void> {
   const corpo: Record<string, ValorSimples> = {}
-  for (const c of campos.value) {
+  for (const c of visiveis.value) {
     // Anexo: enviado e removido pelo próprio campo.
     if (!c.campoId || c.bloqueado || c.def.Tipo === 'Anexo') continue
     const v = valores.value[c.chave] as ValorSimples
@@ -186,13 +192,13 @@ async function salvar(registroId: number): Promise<void> {
   iniciais.value = { ...valores.value }
 }
 
-const temCampos = computed(() => campos.value.length > 0)
+const temCampos = computed(() => visiveis.value.length > 0)
 defineExpose({ validar, primeiroFaltando, nativos, salvar, recarregar: carregar, temCampos })
 </script>
 
 <template>
-  <div v-if="campos.length" class="cef" :style="{ '--cef-colunas': colunas }">
-    <div v-for="c in campos" :key="c.chave" class="cef-campo" :style="c.largura ? { '--cef-span': Math.min(Math.max(c.largura, 1), colunas) } : undefined">
+  <div v-if="visiveis.length" class="cef" :style="{ '--cef-colunas': colunas }">
+    <div v-for="c in visiveis" :key="c.chave" class="cef-campo" :style="c.largura ? { '--cef-span': Math.min(Math.max(c.largura, 1), colunas) } : undefined">
       <CampoDoFormulario
         :campo="{ Id: c.def.Id, NomeCampoFixo: c.propriedade, CampoId: c.campoId, Rotulo: c.rotulo, Placeholder: null, Dica: c.dica, Obrigatorio: c.obrigatorio && !c.bloqueado, SomenteLeitura: c.bloqueado || somenteLeitura }"
         :def="c.def" :model-value="valores[c.chave] ?? null" :entidade="entidade" :registro-id="registroId" @update:model-value="valores[c.chave] = $event" />

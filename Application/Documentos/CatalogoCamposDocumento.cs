@@ -48,7 +48,7 @@ public static partial class CatalogoCamposDocumento
         negocio.AddRange(Extras(EntidadeAlvo.Negocio, "$negocio"));
 
         var item = Fixos("$item",
-            ("ProdutoNome", "Produto / descrição", "Texto"), ("ProdutoCodigo", "Código do produto", "Texto"), ("Quantidade", "Quantidade", "Decimal"),
+            ("ProdutoNome", "Produto / descrição", "Texto"), ("Partes", "Partes do kit", "Texto"), ("ProdutoCodigo", "Código do produto", "Texto"), ("Quantidade", "Quantidade", "Decimal"),
             ("Unidade", "Unidade", "Texto"), ("PrecoUnitario", "Preço unitário", "Moeda"), ("Desconto", "Desconto (%)", "Percentual"), ("Total", "Total do item", "Moeda"));
         item.AddRange(Extras(EntidadeAlvo.ItemProposta, "$item"));
         item.AddRange(Refletidos(typeof(Produto), "$item.Produto").Select(c => c with { Rotulo = $"Produto: {c.Rotulo}" }));

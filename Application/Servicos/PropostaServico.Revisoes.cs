@@ -173,6 +173,9 @@ public partial class PropostaServico
 
         var itens = await db.ItensProposta.AsNoTracking().Where(i => i.PropostaId == origemId).OrderBy(i => i.Ordem).ToListAsync(ct);
         var novoItem = new Dictionary<long, ItemProposta>();
+        var idsItensOrigem = itens.Select(x => x.Id).ToList();
+        var partesDosItens = (await db.PartesItem.AsNoTracking().Where(x => x.ItemPropostaId != null && idsItensOrigem.Contains(x.ItemPropostaId.Value)).ToListAsync(ct))
+            .GroupBy(x => x.ItemPropostaId!.Value).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var i in itens)
         {
             var ni = new ItemProposta
@@ -192,6 +195,14 @@ public partial class PropostaServico
             });
         await db.SaveChangesAsync(ct);
 
+        // Partes escolhidas dos kits vão junto, como estavam.
+        foreach (var (antigo, novo) in novoItem)
+            foreach (var pt in partesDosItens.GetValueOrDefault(antigo) ?? [])
+                db.PartesItem.Add(new ParteItem
+                {
+                    EmpresaId = destino.EmpresaId, ItemPropostaId = novo.Id, ParteKitId = pt.ParteKitId, ProdutoId = pt.ProdutoId, Nome = pt.Nome,
+                    Codigo = pt.Codigo, Grupo = pt.Grupo, Quantidade = pt.Quantidade, PrecoUnitario = pt.PrecoUnitario, Ordem = pt.Ordem,
+                });
         var mapa = new Dictionary<(EntidadeAlvo, long), long> { [(EntidadeAlvo.Proposta, origemId)] = destino.Id };
         foreach (var (antigo, novo) in novoItem) mapa[(EntidadeAlvo.ItemProposta, antigo)] = novo.Id;
         var registros = mapa.Keys.Select(k => k.Item2).ToList();

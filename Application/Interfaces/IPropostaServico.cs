@@ -52,6 +52,10 @@ public interface IPropostaServico
     Task<ItemProposta> CriarProdutoAsync(Delta<ItemProposta> delta, CancellationToken ct = default);
     Task<ItemProposta?> AtualizarProdutoAsync(long id, Delta<ItemProposta> delta, CancellationToken ct = default);
     Task<bool> RemoverProdutoAsync(long id, CancellationToken ct = default);
+    /// <summary>Item que é kit: cria com as partes escolhidas (preço do kit ou soma das partes).</summary>
+    Task<ItemProposta> CriarKitAsync(AST.Comercial.Application.Servicos.NovoItemKitProposta dados, CancellationToken ct = default);
+    Task<ItemProposta?> DefinirPartesKitAsync(long id, IReadOnlyCollection<long> partes, CancellationToken ct = default);
+    Task<List<AST.Comercial.Application.Produtos.ParteItemDto>> ObterPartesKitAsync(long propostaId, CancellationToken ct = default);
 
     IQueryable<SecaoProposta> ObterSecoes();
     Task<SecaoProposta> CriarSecaoAsync(Delta<SecaoProposta> delta, CancellationToken ct = default);

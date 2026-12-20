@@ -147,10 +147,12 @@ export async function buscarClientes(termo: string): Promise<OpcaoBusca[]> {
   return r.map((c) => ({ id: c.Id, texto: c.Nome }))
 }
 
-export async function buscarProdutos(termo: string): Promise<OpcaoBusca[]> {
+/** `filtrosCampo`: filtros dos campos de produto marcados "Usar como filtro" (campoId:valor). */
+export async function buscarProdutos(termo: string, filtrosCampo: string[] = []): Promise<OpcaoBusca[]> {
   const filtro = termo ? `&$filter=contains(tolower(Nome),'${aspas(termo.toLowerCase())}')` : ''
-  const r = await listar<{ Id: number; Nome: string; Codigo?: string | null; Preco: number }>(
-    `Produtos${montarQuery({ $top: 15, $select: 'Id,Nome,Codigo,Preco', $orderby: 'Nome' })}${filtro}`,
+  const extra = filtrosCampo.map((f) => `&campo=${encodeURIComponent(f)}`).join('')
+  const r = await listar<{ Id: number; Nome: string; Codigo?: string | null; Preco: number; EhKit?: boolean }>(
+    `Produtos${montarQuery({ $top: 15, $select: 'Id,Nome,Codigo,Preco,EhKit', $orderby: 'Nome' })}${filtro}${extra}`,
   )
   return r.map((p) => ({ id: p.Id, texto: p.Nome, extra: p }))
 }

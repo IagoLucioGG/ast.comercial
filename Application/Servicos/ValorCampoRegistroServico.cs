@@ -68,6 +68,8 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
                 new Infrastructure.Formulas.ValoresEmEdicao(Personalizados: valores.ToDictionary(kv => kv.Key, kv => (object?)kv.Value)));
         var quem = db.QuemAcessaAtual;
         var ocultosPorSecao = await VisibilidadeSecoes.CamposOcultosAsync(db, entidade, quem, ct);
+        long? grupoProduto = entidade == EntidadeAlvo.Produto
+            ? await db.Produtos.AsNoTracking().Where(p => p.Id == registroId).Select(p => p.GrupoProdutoId).FirstOrDefaultAsync(ct) : null;
         Dictionary<string, object?>? variaveisRegistro = null;
 
         foreach (var (campoId, valor) in valores)
@@ -78,6 +80,9 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
                 throw new RegraNegocioException($"O campo \"{campo.Nome}\" não pertence a esta entidade.");
             if (campo.Nativo)
                 throw new RegraNegocioException($"O campo \"{campo.Nome}\" é nativo e é gravado junto com o cadastro.");
+            // Campo de produto que vale só para outros grupos: não recebe valor (esvaziar continua permitido).
+            if (Produtos.CamposDeProduto.ForaDoGrupo(campo, grupoProduto) && !ConversorValorCampo.EhVazio(valor))
+                throw new RegraNegocioException($"O campo \"{campo.Nome}\" não vale para o grupo deste produto.");
             // Campo calculado: o valor vem da fórmula (recalculada ao salvar); o que veio da tela é ignorado.
             if (!string.IsNullOrWhiteSpace(campo.Formula) && Infrastructure.Formulas.RecalculadorFormulas.TipoAceitaFormula(campo.Tipo))
                 continue;

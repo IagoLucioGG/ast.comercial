@@ -44,6 +44,8 @@ public class ItemPropostaPublicoDto
     public decimal? PrecoUnitario { get; set; }
     public double? Desconto { get; set; }
     public decimal? Total { get; set; }
+    /// <summary>Kit: partes escolhidas ("2× Monitor"); vazio nos outros itens.</summary>
+    public List<string> Partes { get; set; } = [];
 }
 
 public class ParcelaPropostaPublicaDto

@@ -339,6 +339,10 @@ public partial class PropostaServico(
             .Where(i => i.PropostaId == p.Id).OrderBy(i => i.Ordem).ThenBy(i => i.Id).ToListAsync(ct);
         var parcelas = await db.ParcelasProposta.AsNoTracking()
             .Where(x => x.PropostaId == p.Id).OrderBy(x => x.Numero).ToListAsync(ct);
+        var idsItens = itens.Select(i => i.Id).ToList();
+        var partesPorItem = (await db.PartesItem.AsNoTracking().Where(x => x.ItemPropostaId != null && idsItens.Contains(x.ItemPropostaId.Value))
+                .OrderBy(x => x.Ordem).ThenBy(x => x.Id).ToListAsync(ct))
+            .GroupBy(x => x.ItemPropostaId!.Value).ToDictionary(g => g.Key, g => g.ToList());
         var empresa = await db.Empresas.AsNoTracking().Where(e => e.Id == p.EmpresaId).Select(e => new { e.Nome, e.LogoUrl }).FirstOrDefaultAsync(ct);
         var responsavelId = p.ResponsavelId ?? p.CriadorId;
         var responsavel = responsavelId is null ? null
@@ -373,6 +377,7 @@ public partial class PropostaServico(
                 Quantidade = i.Quantidade,
                 PrecoUnitario = i.PrecoUnitario,
                 Desconto = i.Desconto,
+                Partes = partesPorItem.TryGetValue(i.Id, out var partesDoItem) ? partesDoItem.Select(x => Produtos.KitsProduto.Resumo([x])).ToList() : [],
                 Total = i.Total ?? (i.Quantidade is null || i.PrecoUnitario is null ? null
                     : Arredondar((decimal)i.Quantidade.Value * i.PrecoUnitario.Value * (1m - (decimal)(i.Desconto ?? 0) / 100m)))
             }).ToList(),
@@ -544,7 +549,11 @@ public partial class PropostaServico(
         var antes = (entidade.ProdutoId, entidade.Quantidade, entidade.PrecoUnitario, entidade.Desconto);
         var propostaAntes = entidade.PropostaId;
         await RevisoesProposta.ExigirUltimaAsync(db, propostaAntes, ct);
+        var produtoAntes = entidade.ProdutoId;
         delta.Patch(entidade);
+        // As partes pertenciam ao kit anterior (item virou texto livre ou outro produto).
+        if (entidade.ProdutoId != produtoAntes)
+            db.PartesItem.RemoveRange(await db.PartesItem.Where(x => x.ItemPropostaId == id).ToListAsync(ct));
         if (entidade.PropostaId != propostaAntes) await RevisoesProposta.ExigirUltimaAsync(db, entidade.PropostaId, ct);
         NormalizarDatasUtc(entidade);
         await db.SaveChangesAsync(ct);

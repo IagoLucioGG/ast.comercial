@@ -60,6 +60,8 @@ const props = withDefaults(defineProps<{
   complementar?: (itens: Record<string, any>[]) => Promise<void>
   /** Mude quando as colunas padrão mudarem: quem tinha colunas salvas passa a ver as novas. */
   versaoColunas?: number
+  /** Parâmetros extras da consulta (chave=valor, já codificados), ex.: filtros por campos de produto. A lista recarrega quando muda. */
+  consultaExtra?: string[]
 }>(), {
   ordenacaoPadrao: 'Nome asc',
   placeholderBusca: 'Buscar...',
@@ -214,6 +216,7 @@ async function carregar() {
     if (expand) params.expand = expand
     const filtro = montarFiltro()
     if (filtro) params.filter = filtro
+    if (props.consultaExtra?.length) params.extras = props.consultaExtra
     const res = await odataGet<any>(props.endpoint, params)
     const lista = res.value ?? []
     if (props.complementar && lista.length) {
@@ -351,6 +354,7 @@ async function exportar() {
 }
 
 watch(() => props.colunas, inicializarColunas, { immediate: true })
+watch(() => (props.consultaExtra ?? []).join('&'), () => pesquisar())
 onMounted(() => {
   carregar()
   if (props.colunas.some(c => c.tipo === 'moeda')) carregarMoedas().then(m => { moedas.value = m })

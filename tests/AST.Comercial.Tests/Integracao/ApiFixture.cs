@@ -31,6 +31,8 @@ public sealed class ApiFixture : IAsyncLifetime
 
     /// <summary>E-mails enviados pela API durante os testes.</summary>
     public CaixaEmailTeste Emails { get; } = new();
+    /// <summary>Provedores de assinatura eletrônica falsos (sem internet).</summary>
+    public ProvedoresAssinaturaFalsos Assinatura { get; } = new();
 
     public async Task InitializeAsync()
     {
@@ -58,6 +60,9 @@ public sealed class ApiFixture : IAsyncLifetime
                 // Consulta de CNPJ sem internet: respostas fixas por CNPJ (ver CnpjFalso).
                 foreach (var d in s.Where(d => d.ServiceType == typeof(AST.Comercial.Application.Clientes.ICnpjConsulta)).ToList()) s.Remove(d);
                 s.AddSingleton<AST.Comercial.Application.Clientes.ICnpjConsulta>(new CnpjFalso());
+                // Assinatura eletrônica sem internet: os provedores reais saem e entram os falsos (ver ProvedorAssinaturaFalso).
+                foreach (var d in s.Where(d => d.ServiceType == typeof(AST.Comercial.Infrastructure.Assinatura.IProvedoresAssinatura)).ToList()) s.Remove(d);
+                s.AddSingleton<AST.Comercial.Infrastructure.Assinatura.IProvedoresAssinatura>(Assinatura);
             });
         });
 

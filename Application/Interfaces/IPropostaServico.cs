@@ -41,6 +41,10 @@ public interface IPropostaServico
     Task<ArquivoPdf?> PdfAsync(long id, CancellationToken ct = default);
     /// <summary>PDF do documento compartilhado, pelo link público.</summary>
     Task<ArquivoPdf?> PdfPublicoAsync(string chave, CancellationToken ct = default);
+    /// <summary>PDF atual para assinatura eletrônica (mesmas regras do envio, documento gerado de novo); null se a proposta não existe.</summary>
+    Task<ArquivoPdf?> PdfParaAssinaturaAsync(long id, CancellationToken ct = default);
+    /// <summary>Aceite/recusa vindos da assinatura eletrônica, pelo mesmo caminho do aceite do link; false se já foi respondida.</summary>
+    Task<bool> RegistrarRespostaExternaAsync(long propostaId, bool aceitar, string? nome, string? email, string? motivo, string origem, string? hashDocumento, CancellationToken ct = default);
     /// <summary>Cria a revisão seguinte (mesmo número) a partir da revisão atual.</summary>
     Task<Proposta> RevisarAsync(long id, CancellationToken ct = default);
     /// <summary>Revisões do mesmo número; null se a proposta não existe.</summary>

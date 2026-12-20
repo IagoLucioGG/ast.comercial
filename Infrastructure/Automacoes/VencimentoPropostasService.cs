@@ -41,6 +41,13 @@ public class VencimentoPropostasService(IServiceScopeFactory scopeFactory, ILogg
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex) { logger.LogError(ex, "Erro ao verificar o prazo da etapa dos negócios"); }
 
+            try
+            {
+                var n = await SincronizacaoAssinaturas.ExecutarAsync(scopeFactory, logger, stoppingToken);
+                if (n > 0) logger.LogInformation("Assinatura eletrônica: {Envelopes} envios mudaram de situação", n);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception ex) { logger.LogError(ex, "Erro ao consultar as assinaturas eletrônicas pendentes"); }
             await Task.Delay(TimeSpan.FromMinutes(10), stoppingToken);
         }
     }

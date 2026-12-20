@@ -122,6 +122,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<NumeracaoProposta> NumeracoesProposta => Set<NumeracaoProposta>();
     public DbSet<EnvioProposta> EnviosProposta => Set<EnvioProposta>();
     public DbSet<AberturaProposta> AberturasProposta => Set<AberturaProposta>();
+    public DbSet<ConfiguracaoAssinatura> ConfiguracoesAssinatura => Set<ConfiguracaoAssinatura>();
+    public DbSet<EnvelopeAssinatura> EnvelopesAssinatura => Set<EnvelopeAssinatura>();
+    public DbSet<SignatarioAssinatura> SignatariosAssinatura => Set<SignatarioAssinatura>();
     public DbSet<StatusNegocio> StatusNegocios => Set<StatusNegocio>();
     public DbSet<StatusCliente> StatusClientes => Set<StatusCliente>();
     public DbSet<TipoAtividade> TiposAtividade => Set<TipoAtividade>();

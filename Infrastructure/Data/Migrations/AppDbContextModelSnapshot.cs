@@ -1036,6 +1036,64 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.ToTable("ColaboradorNegocio");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.ConfiguracaoAssinatura", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ChaveSecretaCifrada")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Cofre")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Producao")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Provedor")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("SegredoWebhookCifrado")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("TokenCifrado")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId")
+                        .IsUnique();
+
+                    b.ToTable("ConfiguracaoAssinatura");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.ConfiguracaoCampo", b =>
                 {
                     b.Property<long>("Id")
@@ -1369,6 +1427,88 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Empresa");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.EnvelopeAssinatura", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ConcluidoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DocumentoHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("EnvelopeIdExterno")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("MotivoRecusa")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("PdfAssinadoChave")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("PdfAssinadoNome")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long>("PropostaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Provedor")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UltimaConsultaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("UsuarioId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("UsuarioNome")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropostaId");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("Provedor", "EnvelopeIdExterno");
+
+                    b.HasIndex("EmpresaId", "PropostaId", "CriadoEm");
+
+                    b.ToTable("EnvelopeAssinatura");
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.EnvioFormularioExterno", b =>
@@ -5433,6 +5573,64 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.ToTable("SecaoProposta");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.SignatarioAssinatura", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime?>("AssinadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("EnvelopeAssinaturaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("IdExterno")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Papel")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EnvelopeAssinaturaId");
+
+                    b.ToTable("SignatarioAssinatura");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.SolicitacaoAprovacao", b =>
                 {
                     b.Property<long>("Id")
@@ -6402,6 +6600,17 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Navigation("DepartamentoPai");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.EnvelopeAssinatura", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.Proposta", "Proposta")
+                        .WithMany()
+                        .HasForeignKey("PropostaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Proposta");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.EnvioFormularioExterno", b =>
                 {
                     b.HasOne("AST.Comercial.Domain.Entidades.FormularioExterno", "FormularioExterno")
@@ -7126,6 +7335,17 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Navigation("Proposta");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.SignatarioAssinatura", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.EnvelopeAssinatura", "Envelope")
+                        .WithMany("Signatarios")
+                        .HasForeignKey("EnvelopeAssinaturaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Envelope");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.SolicitacaoAprovacao", b =>
                 {
                     b.HasOne("AST.Comercial.Domain.Entidades.Usuario", "AprovadoPor")
@@ -7322,6 +7542,11 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Navigation("OutrasPropriedades");
 
                     b.Navigation("Usuarios");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.EnvelopeAssinatura", b =>
+                {
+                    b.Navigation("Signatarios");
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.Equipe", b =>

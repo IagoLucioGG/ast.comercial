@@ -10,6 +10,8 @@ import PropostaDocumentoTab from '@/components/propostas/PropostaDocumentoTab.vu
 import PropostaRevisoesTab from '@/components/propostas/PropostaRevisoesTab.vue'
 import PropostaEnviosTab from '@/components/propostas/PropostaEnviosTab.vue'
 import EnviarPropostaModal from '@/components/propostas/EnviarPropostaModal.vue'
+import PropostaAssinaturaTab from '@/components/propostas/PropostaAssinaturaTab.vue'
+import EnviarAssinaturaModal from '@/components/propostas/EnviarAssinaturaModal.vue'
 import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import GerarPedidoBotao from '@/components/pedidos/GerarPedidoBotao.vue'
 import PropostaAprovacaoBloco from '@/components/aprovacoes/PropostaAprovacaoBloco.vue'
@@ -17,6 +19,7 @@ import DecisaoModal from '@/components/aprovacoes/DecisaoModal.vue'
 import { apiAprov, type Solicitacao } from '@/components/aprovacoes/aprovacaoApi'
 import { ApiError, odataAction, odataRequest, montarQuery } from '@/services/api'
 import { useToast } from '@/composables/useToast'
+import { obterAssinatura, statusAssinatura, type AssinaturaProposta } from '@/composables/useAssinaturaApi'
 import { useAuthStore } from '@/stores/auth'
 import {
   listarTodos, numeroDaProposta, vencimentoProposta, haQuantosDias, statusAprovacaoNome, statusAprovacaoVisual, paraInputData, deInputData,
@@ -51,6 +54,7 @@ const abas = computed<AbaConfig[]>(() => [
   { chave: 'condicoes', rotulo: 'Resumo / Condições', icone: 'mdi-clipboard-text-outline' },
   { chave: 'documento', rotulo: 'Documento', icone: 'mdi-file-document-outline' },
   { chave: 'envios', rotulo: 'Envios', icone: 'mdi-send-outline' },
+  ...(assinatura.value?.disponivel || assinatura.value?.atual ? [{ chave: 'assinatura', rotulo: 'Assinatura', icone: 'mdi-draw-pen' }] : []),
   { chave: 'revisoes', rotulo: 'Revisões', icone: 'mdi-history' },
 ])
 
@@ -97,6 +101,7 @@ async function carregar() {
     carregarCodigoAtual(p)
     carregarAprovacao()
     carregarResumoEnvios()
+    carregarAssinatura()
   } catch (e) {
     erro.value = e instanceof ApiError && e.status === 404 ? 'Proposta não encontrada.' : (e instanceof Error ? e.message : 'Falha ao carregar a proposta.')
   } finally {
@@ -396,6 +401,20 @@ async function aoEnviar() {
   await recarregarAprovacao()
 }
 
+// ---------- assinatura eletrônica ----------
+const assinatura = ref<AssinaturaProposta | null>(null)
+const modalAssinatura = ref(false)
+async function carregarAssinatura() {
+  try { assinatura.value = await obterAssinatura(id.value) } catch { assinatura.value = null }
+}
+function aoMudarAssinatura(a: AssinaturaProposta) { assinatura.value = a; recarregarAprovacao() }
+const bloqueioAssinatura = computed(() => {
+  if (bloqueioCompartilhar.value) return bloqueioCompartilhar.value
+  if (respostaNome.value !== 'Aguardando') return 'Esta proposta já foi respondida.'
+  if (assinatura.value?.atual?.status === 'Aguardando') return 'Já há um envio para assinatura em andamento.'
+  return ''
+})
+
 // ---------- revisar ----------
 const revisando = ref(false)
 const versaoRevisoes = ref(0)
@@ -488,6 +507,7 @@ watch(id, carregar)
             <UiBadge v-if="statusNome !== null" :tom="status.tom">{{ status.rotulo }}</UiBadge>
             <span v-if="!somenteLeitura" class="envio"><i class="mdi mdi-send-outline" aria-hidden="true"></i> {{ situacaoEnvio }}</span>
             <UiBadge :tom="respostaVisual.tom">{{ respostaVisual.rotulo }}</UiBadge>
+            <UiBadge v-if="assinatura?.atual" :tom="statusAssinatura(assinatura.atual.status).tom" :title="`Assinatura eletrônica (${assinatura.atual.provedor})`"><i class="mdi mdi-draw-pen" aria-hidden="true"></i> Assinatura: {{ statusAssinatura(assinatura.atual.status).rotulo.toLowerCase() }}</UiBadge>
             <span v-if="vencimento" class="vence" :class="vencimento.tom" role="note">{{ vencimento.texto }}</span>
           </div>
         </div>
@@ -513,6 +533,7 @@ watch(id, carregar)
               @click="escolher(compartilhar)"
             ><i class="mdi" :class="bloqueioCompartilhar ? 'mdi-lock-outline' : 'mdi-share-variant'" aria-hidden="true"></i> Compartilhar</button>
             <button v-else type="button" role="menuitem" @click="escolher(copiarLink)"><i class="mdi mdi-link-variant" aria-hidden="true"></i> Copiar link</button>
+            <button v-if="assinatura?.disponivel" type="button" role="menuitem" :disabled="!!bloqueioAssinatura" :title="bloqueioAssinatura" @click="escolher(() => { modalAssinatura = true })"><i class="mdi mdi-draw-pen" aria-hidden="true"></i> Enviar para assinatura</button>
             <button type="button" role="menuitem" :disabled="duplicando" @click="escolher(duplicar)"><i class="mdi mdi-content-copy" aria-hidden="true"></i> Duplicar</button>
             <hr />
             <button type="button" role="menuitem" :disabled="solicitando || emFluxo" @click="escolher(solicitarAprovacao)"><i class="mdi mdi-send-check-outline" aria-hidden="true"></i> Solicitar aprovação</button>
@@ -614,6 +635,10 @@ watch(id, carregar)
         </fieldset>
 
         <PropostaEnviosTab v-else-if="aba === 'envios'" :proposta-id="id" :versao="versaoEnvios" @reenviado="carregarResumoEnvios" />
+        <PropostaAssinaturaTab
+          v-else-if="aba === 'assinatura'" :proposta-id="id" :assinatura="assinatura" :pode-enviar="!bloqueioAssinatura" :bloqueio="bloqueioAssinatura"
+          :somente-leitura="somenteLeitura" @mudou="aoMudarAssinatura" @enviar="modalAssinatura = true"
+        />
         <PropostaRevisoesTab v-else-if="aba === 'revisoes'" :proposta-id="id" :moeda="moeda" :versao="versaoRevisoes" />
 
         <PropostaDocumentoTab
@@ -627,6 +652,11 @@ watch(id, carregar)
     <EnviarPropostaModal
       v-if="proposta" v-model="modalEnviar" :proposta-id="id" :codigo="numeroExibido" :titulo="proposta.Titulo ?? ''"
       :contato-id="proposta.PessoaContatoId ?? null" :cliente-id="proposta.ClienteId ?? null" :responsavel="responsavelNome" @enviado="aoEnviar"
+    />
+    <EnviarAssinaturaModal
+      v-if="proposta && assinatura" v-model="modalAssinatura" :proposta-id="id" :codigo="numeroExibido" :cliente-id="proposta.ClienteId ?? null"
+      :provedor="assinatura.provedor" :contato="assinatura.sugestoes.contato" :responsavel="assinatura.sugestoes.responsavel"
+      @enviado="(a) => { aoMudarAssinatura(a); aba = 'assinatura' }"
     />
     <DecisaoModal
       v-model="modalDecisao" :modo="modoDecisao" :obrigatorio="modoDecisao === 'rejeitar' && emFluxo" :enviando="executando"

@@ -402,6 +402,7 @@ public static partial class MapaPermissaoRotas
                     ? new RegraRota(TipoRegra.Entidade, AcaoPermissao.Ver, CatalogoEntidades.Cliente)
                     : new RegraRota(TipoRegra.NaoMapeada);
             case "importar-modelo-ploomes":
+            case "assinatura-eletronica": // credenciais do provedor de assinatura: só o administrador
                 return new RegraRota(TipoRegra.SomenteAdministrador);
             // Mesclar duplicados (api/mesclagem/{clientes|contatos|negocios}/...): comparar, varrer e mesclar exigem "Mesclar" na entidade.
             case "mesclagem":

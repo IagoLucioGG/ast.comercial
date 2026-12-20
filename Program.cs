@@ -117,6 +117,15 @@ builder.Services.AddHttpClient<AST.Comercial.Application.Clientes.ICnpjConsulta,
     c.BaseAddress = new Uri("https://brasilapi.com.br/");
     c.Timeout = TimeSpan.FromSeconds(8);
 });
+// Assinatura eletrônica de propostas: um HttpClient por provedor (host fixo por ambiente no adaptador, tempo limite de 60 s).
+// Sem log de requisição: a D4Sign leva tokenAPI e cryptKey na query.
+builder.Services.AddHttpClient<AST.Comercial.Infrastructure.Assinatura.ProvedorClicksign>(c => c.Timeout = TimeSpan.FromSeconds(60)).RemoveAllLoggers();
+builder.Services.AddHttpClient<AST.Comercial.Infrastructure.Assinatura.ProvedorD4Sign>(c => c.Timeout = TimeSpan.FromSeconds(60)).RemoveAllLoggers();
+builder.Services.AddScoped<AST.Comercial.Infrastructure.Assinatura.IProvedorAssinatura>(sp => sp.GetRequiredService<AST.Comercial.Infrastructure.Assinatura.ProvedorClicksign>());
+builder.Services.AddScoped<AST.Comercial.Infrastructure.Assinatura.IProvedorAssinatura>(sp => sp.GetRequiredService<AST.Comercial.Infrastructure.Assinatura.ProvedorD4Sign>());
+builder.Services.AddScoped<AST.Comercial.Infrastructure.Assinatura.IProvedoresAssinatura, AST.Comercial.Infrastructure.Assinatura.ProvedoresAssinatura>();
+builder.Services.AddScoped<IConfiguracaoAssinaturaServico, ConfiguracaoAssinaturaServico>();
+builder.Services.AddScoped<IAssinaturaPropostaServico, AssinaturaPropostaServico>();
 builder.Services.AddScoped<IPedidoServico, PedidoServico>();
 builder.Services.AddScoped<IValorCampoRegistroServico, ValorCampoRegistroServico>();
 builder.Services.AddScoped<IListaOpcoesServico, ListaOpcoesServico>();

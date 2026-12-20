@@ -209,19 +209,8 @@ public partial class PropostaServico(
         var proposta = await db.Propostas.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (proposta is null) return null;
         await RevisoesProposta.ExigirUltimaAsync(db, proposta, ct);
-
-        // Bloqueio por aprovação: só compartilha (envia) proposta que não aguarda nem foi rejeitada na aprovação.
-        // Rejeitada por recusa do cliente no link público não conta como bloqueio.
-        if (proposta.StatusAprovacao == StatusAprovacaoProposta.Pendente)
-            throw new RegraNegocioException("Esta proposta está aguardando aprovação e só pode ser compartilhada depois de aprovada.");
-        if (proposta.StatusAprovacao == StatusAprovacaoProposta.Rejeitada && proposta.StatusResposta != StatusRespostaProposta.Recusada)
-            throw new RegraNegocioException("Esta proposta foi rejeitada na aprovação e não pode ser compartilhada. Ajuste-a e solicite uma nova aprovação.");
-
-        // O cliente vê o documento atual: gera de novo enquanto ele não respondeu (depois, fica o que ele respondeu).
-        if (proposta.StatusResposta == StatusRespostaProposta.Aguardando
-            && await Documentos.GeradorDocumento.ModeloParaAsync(db, proposta, null, ct) is { } modeloId
-            && await Documentos.GeradorDocumento.MontarAsync(db, modeloId, proposta.Id, ct) is { } documento)
-            Documentos.GeradorDocumento.Gravar(proposta, documento);
+        ExigirLiberadaParaEnvio(proposta);
+        await AtualizarDocumentoParaEnvioAsync(proposta, ct);
 
         var primeiraVez = !proposta.Compartilhada || proposta.DataCompartilhamento is null;
         if (!proposta.Compartilhada) proposta.AceitaExternamente = true;
@@ -451,7 +440,17 @@ public partial class PropostaServico(
             return new RespostaPublicaResultado(ResultadoRespostaPublica.NaoAceitaResposta, null,
                 "Esta proposta foi substituída por uma revisão mais nova. Peça o link atualizado a quem enviou.");
 
-        var status = aceitar ? "Aceita" : "Recusada";
+        await AplicarRespostaAsync(p, aceitar, nome, email, motivo, ip, assinatura, navegador, null, ct);
+        return new RespostaPublicaResultado(ResultadoRespostaPublica.Ok, aceitar ? "Aceita" : "Recusada");
+    }
+
+    /// <summary>
+    /// Grava o aceite ou a recusa (prova do aceite, aprovação) e dispara o evento. Caminho único do link público e da
+    /// assinatura eletrônica. <paramref name="hashDocumento"/> nulo = hash do documento atual da proposta.
+    /// </summary>
+    private async Task AplicarRespostaAsync(Proposta p, bool aceitar, string? nome, string? email, string? motivo, string? ip,
+        string? assinatura, string? navegador, string? hashDocumento, CancellationToken ct)
+    {
         p.StatusResposta = aceitar ? StatusRespostaProposta.Aceita : StatusRespostaProposta.Recusada;
         p.RespondidaEm = DateTime.UtcNow;
         p.RespondidaIp = Truncar(Limpar(ip), 64);
@@ -460,7 +459,7 @@ public partial class PropostaServico(
         p.MotivoRecusa = aceitar ? null : motivo;
         // Prova do aceite: o documento que o cliente viu (hash), a assinatura e o navegador.
         p.AssinaturaAceite = aceitar ? assinatura : null;
-        p.AceiteDocumentoHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        p.AceiteDocumentoHash = hashDocumento ?? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(MontarDocumento(p) ?? ""))).ToLowerInvariant();
         p.AceiteNavegador = Truncar(Limpar(navegador), 300);
         p.StatusAprovacao = aceitar ? StatusAprovacaoProposta.Aprovada : StatusAprovacaoProposta.Rejeitada;
@@ -474,8 +473,6 @@ public partial class PropostaServico(
             Gatilho = aceitar ? "PropostaAprovada" : "StatusMudou",
             DisparadoPor = db.UsuarioAtual
         }, ct);
-
-        return new RespostaPublicaResultado(ResultadoRespostaPublica.Ok, status);
     }
 
     private static string? Truncar(string? s, int max) => s is null || s.Length <= max ? s : s[..max];

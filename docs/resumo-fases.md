@@ -166,8 +166,31 @@ para" e emite "Etiqueta adicionada"), e o cartão de status do editor de funil u
   obrigatório exigido pelo servidor e enviado logo após criar o registro; "Registrar interação" à mão no
   histórico de cliente, contato e negócio.
 
-Restante: o que depende de pedidos (pausado) e a Fase 3 que sobra (idioma, SSO, white label, assinatura
-eletrônica, sandbox, integrações prontas, tipos de campo raros). Escopo em `docs/paridade-configuracao-ploomes.md`.
+## Lote 4, 20/12/2026 (commit `64f0bf0`): Fase 3
+
+Login pela Microsoft (SSO) ficou fora por decisão do cliente.
+
+- **Assinatura eletrônica (9.3).** Configurações > Integrações > Assinatura eletrônica: Clicksign ou D4Sign,
+  ambiente de teste ou produção, credenciais cifradas. Na proposta, "Enviar para assinatura" com signatários e
+  situação de cada um; webhook com HMAC e consulta a cada 10 min. Todos assinaram: proposta aceita pelo mesmo
+  caminho do link e PDF assinado guardado. Os adaptadores foram testados só com HTTP falso.
+- **Integrações prontas (11.4, 11.3).** RD Station por webhook (lead vira cliente, contato e negócio, com
+  mapeamento e sem duplicar); chaves de API (`X-Api-Key`) e REST hooks assinados para Zapier, Make e n8n; agenda
+  `.ics` pessoal para Google e Outlook e "Adicionar à agenda" na atividade; dedup por usuário de integração.
+- **Conta (6.8, 6.3, 3.12, 6.9).** Aparência (logo, favicon, cores, nome do sistema) no app, nas páginas
+  públicas e nos e-mails; idioma e país da conta para formatos e telefone; acesso do suporte liberado pelo admin,
+  temporário e auditado; cópia oculta e registro dos e-mails enviados.
+- **Campos (2.15, 2.22, 2.24, 3.11).** Tipos Duração, Cor, Data relativa, Consentimento e Assinatura; LGPD
+  (marca de dado pessoal, exportar e anonimizar); título do campo em inglês e espanhol; campos em usuário e equipe.
+- **Funil e kanban (1.16, 1.18, 1.24, 10.3).** Destaque de negócios com novidades; usuário de automação; janela do
+  item ao adicionar produto e proposta em tela cheia; campos do card configuráveis.
+
+Na integração: o snapshot do EF foi regenerado a partir do modelo (sem migração extra), o título traduzido dos
+campos passou a ler o idioma da conta e a auditoria mascarada (LGPD) ganhou a coluna nova `NegocioId` (sem ela, a
+consulta de quem não é administrador dava erro 500).
+
+Ainda falta: o que depende de Pedidos (pausado), tipo acumulador (2.14), gatilho "Campo alterado" (5.1), ação
+WhatsApp e cadência (5.5), interface em outros idiomas (6.3) e ambiente de testes (11.6).
 
 ## Propostas (trilha separada)
 
@@ -196,6 +219,15 @@ capturas) em `docs/revisao-ux-propostas.md`. P1 (tipo, código com prefixo, dest
 - A varredura de duplicados fica em Configurações (só admin); o "Mesclar com…" vale para quem tem a permissão.
   Mesclar dispara "Removido" no registro que sai.
 - Filtro de itens de campo lê até 1.000 candidatos por busca.
+- Assinatura eletrônica: conferir os formatos de webhook e de status com uma conta real da Clicksign e da D4Sign.
+- RD Station: conferir o payload real de conversão (`RdStationPayload.cs`).
+- Produção: `Suporte:ChavePlataforma` (24+ caracteres) para o acesso do suporte; `App:UrlPublica` para a logo nos
+  e-mails e o webhook da D4Sign.
+- A logo enviada não entra nos PDFs (eles usam a URL da logo). Login continua sem marca (não há subdomínio).
+- REST hooks entregam todos os registros da empresa; só quem vê a entidade com escopo "Todos" pode assinar.
+- Auditoria (desde a versão inicial): alterar o cadastro de um campo grava o registro com a entidade do campo
+  (ex.: Cliente) e o id do campo, então o histórico do registro com o mesmo id mostra essa alteração. A correção
+  pede um valor próprio para Campo em `EntidadeAlvo`.
 
 Revisão de UX das demais telas (Resumo, Negócios, Clientes, Contatos, Atividades, Pedidos, Produtos, Aprovações,
 Metas, Relatórios e Configurações), com capturas: `docs/revisao-ux-geral.md`.

@@ -33,18 +33,18 @@ Fonte: `templates-ptbr/app/Submodules/Pipeline/pipelinesWrapper/pipelinePage/pip
 | 1.10 | **Status do negócio por funil** (andamento: atualizado por registro de interação, campo ou botão) | ✅ (status de andamento por funil, com ordem e padrão; o servidor recusa status fora do funil e troca para o padrão ao remanejar; mudança por interação ou campo só via automação) | P2 | M |
 | 1.11 | **Formulário de novo negócio e formulário mini por funil** (`FormId`, `QuickFormId`) | ✅ (formulário do negócio na aba Dados e formulário rápido no "Novo negócio", escolhidos no editor do funil) | P1 | M |
 | 1.12 | Pode gerar propostas, vendas e documentos neste funil (`MayCreateQuotes/Orders/Documents`) | ✅ (só propostas: o servidor recusa proposta ligada a negócio do funil; venda e documento não existem) | P2 | P |
-| 1.13 | Limitar modelos de proposta, venda e documento por funil, com modelo padrão | ❌ | P2 | M |
+| 1.13 | Limitar modelos de proposta, venda e documento por funil, com modelo padrão | ✅ (modelos por equipe e por funil, com padrão por funil e por tipo: proposta e documento; venda depende de Pedidos) | P2 | M |
 | 1.14 | Visualizações disponíveis no funil: tabela e/ou kanban (`EnableTableViewMode`, `EnableFunnelViewMode`) | ✅ (Kanban e/ou Tabela; ao menos uma) | P3 | P |
 | 1.15 | Pode mesclar negócios deste funil | ✅ ("Pode mesclar negócios deste funil"; funis diferentes não se mesclam) | P2 | G |
-| 1.16 | Destacar negócios com última atualização não lida | ❌ | P3 | M |
+| 1.16 | Destacar negócios com última atualização não lida | ✅ (opção no funil; ponto no card e na tabela e filtro "Com novidades" quando outra pessoa ou automação mexeu depois da última abertura) | P3 | M |
 | 1.17 | Automações por etapa (atalho "Configurar automações" na etapa) | ✅ (filtro pela etapa no "Etapa mudou" e atalho "Configurar automações" em cada etapa) | P2 | P |
-| 1.18 | Executar automações do funil com o usuário de automação | ❌ | P3 | P |
+| 1.18 | Executar automações do funil com o usuário de automação | ✅ (opção no funil; alterações das automações saem como "Usuário de automação") | P3 | P |
 | 1.19 | **Checklist que exige campos preenchidos para avançar** (itens ligados a campos) | ✅ (item pode ser ligado a um campo do negócio, do sistema ou personalizado: conclui sozinho quando o campo é preenchido e segura avançar e ganhar) | P1 | M |
 | 1.20 | Nova venda ao ganhar / criar venda automaticamente ao ganhar | ❌ (Pedidos pausado; hoje a venda vai ao ERP) | P3 | M |
 | 1.21 | Nomenclatura do funil: nome da unidade no singular, plural e gênero ("Oportunidade", "Projeto"...) | ✅ (singular, plural e gênero por funil; textos da tela de negócios, detalhe, modais e botão do topo; o menu continua "Negócios") | P3 | M |
 | 1.22 | Ícone e cor do funil | ✅ (ícone e cor no seletor, no editor e no cabeçalho do negócio) | P3 | P |
 | 1.23 | Cor e verbo dos botões de ganhar e perder ("Fechar", "Cancelar"...) | ✅ (texto e cor de Ganhar/Perder por funil; os status Ganho/Perdido não mudam) | P3 | P |
-| 1.24 | Abrir janela do produto ao adicioná-lo; tela cheia para proposta, venda e documento | ❌ | P3 | P |
+| 1.24 | Abrir janela do produto ao adicioná-lo; tela cheia para proposta, venda e documento | ✅ (janela do item ao adicionar produto; proposta em tela cheia) | P3 | P |
 | 1.25 | Prazo da etapa (`DiasParaExpirar`) gerando alerta ou automação "Vencido" | ✅ (`Negocio.EtapaDesde`; "N dias na etapa" e prazo vencido no card e no cabeçalho; gatilho "Vencido" uma vez por entrada na etapa) | P2 | P |
 
 ## 2. Campos personalizados e formulários
@@ -68,16 +68,16 @@ Fonte: `templates-ptbr/app/Modules/FormConfig/FieldConfig/fieldConfig.directive.
 | 2.12 | Tipo **referência a outra entidade** (cliente, contato, usuário, produto) | ✅ (cliente, contato, negócio, produto e usuário; busca no cadastro e mostra o nome; só registros da empresa) | P1 | M |
 | 2.13 | Tipo **anexo/arquivo** | ✅ (tipo real conferido, executáveis bloqueados, download com permissão; produção precisa de `Arquivos:Pasta`) | P2 | M |
 | 2.14 | Tipo **acumulador** (soma/contagem de outra entidade com filtro) | ❌ | P2 | G |
-| 2.15 | Tipos duração, cor, data relativa, consentimento, assinatura | ❌ | P3 | M |
+| 2.15 | Tipos duração, cor, data relativa, consentimento, assinatura | ✅ (Duração, Cor, Data relativa, Consentimento com histórico, Assinatura desenhada) | P3 | M |
 | 2.16 | Limitar itens listados por filtro simples ou por fórmula (em listas e referências) | ✅ (condições simples ou fórmula com `$item` e `$registro`; conferido no servidor ao gravar) | P2 | M |
 | 2.17 | Máscara aplicada no preenchimento | ✅ (`9`/`#` dígito, `A` letra, `*` qualquer; aplicada ao digitar e validada no servidor) | P2 | P |
 | 2.18 | Largura em colunas (1 a 4) e "campo de duas colunas" | ✅ (aplicada em todos os formulários; uma coluna no celular) | P3 | P |
 | 2.19 | Texto informativo do campo (dica) exibido na tela | ✅ (dica abaixo do controle, também na criação e nos personalizados da aba Dados) | P3 | P |
 | 2.20 | Opções pré-cadastradas (listas de opções reutilizáveis entre campos) | ✅ (listas de opções compartilhadas; opção em uso é inativada, não apagada) | P2 | M |
 | 2.21 | Campo de produto ligado a um grupo de produtos; campo usável como filtro de produto | ✅ (referência a Produto limitada a grupos; campo de produto "Usar como filtro de produto") | P2 | P |
-| 2.22 | Marcar como dado de pessoa física (LGPD) | ❌ | P3 | P |
+| 2.22 | Marcar como dado de pessoa física (LGPD) | ✅ (marca "dado pessoal"; exportar e anonimizar cliente PF e contato; auditoria mascarada para não admin) | P3 | P |
 | 2.23 | Exibir booleano como interruptor | ✅ (`UiSwitch` com role="switch") | P3 | P |
-| 2.24 | Título do campo em outros idiomas | ❌ | P3 | M |
+| 2.24 | Título do campo em outros idiomas | ✅ (título do campo em en-US e es, conforme o idioma da conta) | P3 | M |
 
 ## 3. Usuários, equipes, perfis e permissões
 
@@ -96,8 +96,8 @@ Fonte: `templates-ptbr/app/Modules/Administration/Users/Profiles/*` (perfil com 
 | 3.8 | Permissões gerais: criar abas e alterar colunas, configurar marcadores, exportar (Excel/Power BI), importar planilha, ver atividades de todos | ✅ (exportar, importar, ver atividades de todos, configurar marcadores, criar abas e alterar colunas; exportar é CSV no navegador, barrado pelo cabeçalho `X-Exportacao`) | P2 | P |
 | 3.9 | Acesso por módulo (tarefas, e-mails, chat, relatórios...) | ✅ (por perfil: Atividades, Propostas, Pedidos, Produtos, Metas, Relatórios, Aprovações e Ast; menu, rotas e servidor) | P2 | P |
 | 3.10 | Usuário: foto, inativar e reativar, lista de inativos, transferir carteira ao inativar | ✅ (inativar/reativar e lista de inativos já existiam; ao inativar, transfere clientes, negócios e atividades abertos e propostas aguardando; falta foto) | P2 | M |
-| 3.11 | Campos personalizados em usuário e equipe | 🟡 (entidades aceitam; confirmar tela) | P3 | P |
-| 3.12 | Acesso do suporte (solicitação e política) | ❌ | P3 | M |
+| 3.11 | Campos personalizados em usuário e equipe | ✅ (campos personalizados em usuário e equipe, também em fórmulas e documentos) | P3 | P |
+| 3.12 | Acesso do suporte (solicitação e política) | ✅ (liberação temporária pelo admin, somente leitura ou escrita, revogável e auditada; entrada pela chave da plataforma) | P3 | M |
 | 3.13 | Histórico de alterações (logs) | ✅ | | |
 
 ## 4. Regras de negócio e aprovações
@@ -132,13 +132,13 @@ Fonte: `templates/app/Modules/Administration/General/systemSettings.component.ht
 |---|---|---|---|---|
 | 6.1 | Dados da empresa, logo, moedas, vendas integradas ao ERP | ✅ | | |
 | 6.2 | **Fuso horário da conta** (hoje Brasília fixo no código) | ✅ (`Empresa.FusoHorario`; fórmulas, documentos, e-mails, Ast e "Periodicamente" no fuso da conta) | P2 | P |
-| 6.3 | Idioma da conta; máscara padrão de telefone por país | ❌ | P3 | P |
+| 6.3 | Idioma da conta; máscara padrão de telefone por país | 🟡 (idioma/região da conta para números, moeda e datas, e máscara de telefone por país; a interface continua em português) | P3 | P |
 | 6.4 | **Senha forte obrigatória, expiração, aviso e histórico de senhas** | ✅ (tamanho e tipos de caractere, validade com aviso, histórico; senha vencida bloqueia o servidor até trocar) | P1 | M |
 | 6.5 | **Autenticação em dois fatores (MFA)** | ✅ (TOTP com códigos de recuperação, bloqueio por tentativas, "Exigir de todos", admin redefine; sem QR code, só chave e link) | P1 | M |
-| 6.6 | Login por SSO (Microsoft) | ❌ | P3 | G |
+| 6.6 | Login por SSO (Microsoft) | ⛔ (fora do escopo, por decisão do cliente) | P3 | G |
 | 6.7 | Módulos do sistema: ligar e desligar módulos da empresa | ✅ (módulos da empresa em Configurações; valem para todos, inclusive admin; Pedidos segue o ERP) | P2 | M |
-| 6.8 | Personalização visual (cores, white label) | ❌ | P3 | M |
-| 6.9 | Salvar cópia dos e-mails enviados | ❌ (sem módulo de e-mail) | P3 | — |
+| 6.8 | Personalização visual (cores, white label) | ✅ (logo, favicon, cores e nome do sistema no app, nas páginas públicas e nos e-mails; o login continua padrão) | P3 | M |
+| 6.9 | Salvar cópia dos e-mails enviados | ✅ (cópia oculta configurável e registro dos e-mails enviados) | P3 | — |
 
 ## 7. Cadastros e opções
 
@@ -164,7 +164,7 @@ Fonte: `templates/app/Modules/Administration/General/systemSettings.component.ht
 |---|---|---|---|---|
 | 9.1 | Modelos de documento com seções | ✅ | | |
 | 9.2 | Modelos separados por tipo (proposta, venda, documento) e formulário por modelo | ✅ (modelo por tipo, com padrão da empresa e por funil por tipo; formulário de proposta por modelo, obrigatórios no servidor) | P2 | M |
-| 9.3 | Assinatura eletrônica (Clicksign, DocuSign, D4Sign) | ❌ | P3 | G |
+| 9.3 | Assinatura eletrônica (Clicksign, DocuSign, D4Sign) | ✅ (Clicksign e D4Sign, com webhook assinado e consulta periódica; DocuSign não; conferir com conta real) | P3 | G |
 | 9.4 | **Meta do mês marcando R$ 0 realizado** com negócios ganhos (bug) | ✅ (negócio sem moeda conta na moeda padrão) | P1 | P |
 | 9.5 | Metas flexíveis: qualquer campo, agregação, filtro, cor (hoje 5 métricas fixas) | ✅ (meta personalizada: entidade, contagem/soma/média, campo de data, filtros e cor; as 5 métricas fixas continuam) | P2 | M |
 
@@ -174,7 +174,7 @@ Fonte: `templates/app/Modules/Administration/General/systemSettings.component.ht
 |---|---|---|---|---|
 | 10.1 | Abas (visões salvas) com filtro, colunas, ordenação, itens por página | ✅ | | |
 | 10.2 | **Compartilhar visão com usuários/equipes e travar edição de quem não é dono** | ✅ (abas compartilhadas com usuários e equipes, aplicadas no servidor; "só eu posso alterar" trava edição e exclusão para os demais) | P1 | P |
-| 10.3 | Campos exibidos no card do kanban configuráveis | ❌ `[?]` (não achei na Ploomes) | P3 | M |
+| 10.3 | Campos exibidos no card do kanban configuráveis | ✅ (até 6 campos do card por funil; o padrão é o card atual) | P3 | M |
 
 ## 11. Integrações e captação
 
@@ -182,8 +182,8 @@ Fonte: `templates/app/Modules/Administration/General/systemSettings.component.ht
 |---|---|---|---|---|
 | 11.1 | Integrações por API, usuários de integração, importação CSV e da Ploomes | ✅ | | |
 | 11.2 | **Formulários externos** (página pública que cria cliente e negócio, com mapeamento de campos) | ✅ (página pública `/f/{token}`, cria cliente, contato e negócio; limite por IP e por formulário, honeypot, validação no servidor) | P2 | G |
-| 11.3 | Deduplicação por usuário de integração | ❌ | P3 | M |
-| 11.4 | Integrações prontas (Google Agenda, Outlook, RD Station, Zapier) | ❌ | P3 | G |
+| 11.3 | Deduplicação por usuário de integração | ✅ (opção no usuário de integração: usar cliente/contato existente por CNPJ/CPF ou e-mail) | P3 | M |
+| 11.4 | Integrações prontas (Google Agenda, Outlook, RD Station, Zapier) | ✅ (RD Station por webhook, chaves de API e REST hooks com HMAC para Zapier/Make/n8n, agenda .ics para Google e Outlook) | P3 | G |
 | 11.5 | Gestão de dados: varredura de duplicados e mesclagem | ✅ (varredura de clientes e contatos e mesclagem de clientes, contatos e negócios; a chave externa do que sai continua apontando para o que fica) | P2 | G |
 | 11.6 | Ambiente de testes (sandbox) | ❌ | P3 | G |
 

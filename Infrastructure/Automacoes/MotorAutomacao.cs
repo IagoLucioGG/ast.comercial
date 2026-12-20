@@ -707,26 +707,7 @@ public class MotorAutomacao(
         var corpo = config.TryGetProperty("corpo", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
 
         // O destino é validado novamente na conexão (anti-SSRF / DNS rebinding): só IPs públicos
-        var handler = new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false,
-            UseProxy = false,
-            ConnectTimeout = TimeSpan.FromSeconds(10),
-            ConnectCallback = async (ctx, token) =>
-            {
-                var ips = await Dns.GetHostAddressesAsync(ctx.DnsEndPoint.Host, token);
-                if (ips.Length == 0 || ips.Any(CatalogoAutomacao.EhEnderecoPrivado))
-                    throw new HttpRequestException("Destino do webhook aponta para endereço local/privado.");
-                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-                try
-                {
-                    await socket.ConnectAsync(ips, ctx.DnsEndPoint.Port, token);
-                    return new NetworkStream(socket, ownsSocket: true);
-                }
-                catch { socket.Dispose(); throw; }
-            }
-        };
-
+        var handler = Integracoes.HandlerDestinoExterno.Criar();
         using var httpClient = new HttpClient(handler, disposeHandler: true) { Timeout = TimeSpan.FromSeconds(30) };
         using var request = new HttpRequestMessage(new HttpMethod(metodo), url);
 

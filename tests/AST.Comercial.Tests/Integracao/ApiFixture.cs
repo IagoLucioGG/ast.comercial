@@ -34,6 +34,9 @@ public sealed class ApiFixture : IAsyncLifetime
     /// <summary>Provedores de assinatura eletrônica falsos (sem internet).</summary>
     public ProvedoresAssinaturaFalsos Assinatura { get; } = new();
 
+    /// <summary>Destinos dos REST hooks: nenhum envio sai para a internet; as requisições ficam aqui.</summary>
+    public DestinosHookFalsos DestinosHook { get; } = new();
+
     public async Task InitializeAsync()
     {
         var conexao = ObterConexao();
@@ -63,6 +66,9 @@ public sealed class ApiFixture : IAsyncLifetime
                 // Assinatura eletrônica sem internet: os provedores reais saem e entram os falsos (ver ProvedorAssinaturaFalso).
                 foreach (var d in s.Where(d => d.ServiceType == typeof(AST.Comercial.Infrastructure.Assinatura.IProvedoresAssinatura)).ToList()) s.Remove(d);
                 s.AddSingleton<AST.Comercial.Infrastructure.Assinatura.IProvedoresAssinatura>(Assinatura);
+                // REST hooks sem internet: handler falso que registra as requisições.
+                foreach (var d in s.Where(d => d.ServiceType == typeof(AST.Comercial.Infrastructure.Integracoes.IFabricaHttpDestino)).ToList()) s.Remove(d);
+                s.AddSingleton<AST.Comercial.Infrastructure.Integracoes.IFabricaHttpDestino>(DestinosHook);
             });
         });
 
@@ -151,6 +157,10 @@ public sealed class ApiFixture : IAsyncLifetime
         }
         return pendentes.Count;
     }
+
+    /// <summary>Faz o papel do serviço em segundo plano (desligado nos testes): envia as entregas de hooks vencidas.</summary>
+    public Task<int> ProcessarHooksAsync()
+        => NoEscopoAsync(sp => sp.GetRequiredService<AST.Comercial.Infrastructure.Integracoes.EntregadorHooks>().ProcessarPendentesAsync());
 
     private static string ObterConexao()
     {

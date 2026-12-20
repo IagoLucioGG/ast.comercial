@@ -7,6 +7,7 @@ import { apiRequest, odataAction, renovarSessao, definirRestricao, ApiError } fr
 import { useAuthStore } from '@/stores/auth'
 import { useToast } from '@/composables/useToast'
 import { descreverPolitica, formatarChave, type PoliticaSenha } from '@/composables/seguranca'
+import AgendaAssinatura from '@/components/conta/AgendaAssinatura.vue'
 
 const props = defineProps<{ restrito?: boolean }>()
 
@@ -299,6 +300,7 @@ const venceEm = computed(() => sessao.value?.senhaVenceEm ? new Date(sessao.valu
       </section>
     </template>
 
+    <AgendaAssinatura v-if="!restrito" />
     <div v-if="restrito" class="mc-acoes mc-sair">
       <button class="mc-btn" type="button" @click="auth.logout()"><i class="mdi mdi-logout"></i> Sair</button>
     </div>

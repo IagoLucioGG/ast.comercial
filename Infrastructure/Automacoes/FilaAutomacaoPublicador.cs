@@ -11,12 +11,14 @@ namespace AST.Comercial.Infrastructure.Automacoes;
 /// 2. Insere na tabela FilaAutomacao
 /// 3. Envia pg_notify para o processador reagir imediatamente
 /// </summary>
-public class FilaAutomacaoPublicador(AppDbContext db, ContextoExecucaoAutomacao contexto) : IFilaAutomacaoPublicador
+public class FilaAutomacaoPublicador(AppDbContext db, ContextoExecucaoAutomacao contexto, Integracoes.EnfileiradorHooks hooks) : IFilaAutomacaoPublicador
 {
     public async Task PublicarEventoAsync(EventoAutomacao evento, CancellationToken cancellationToken = default)
     {
         var gatilho = Enum.Parse<TipoGatilho>(evento.Gatilho);
         var entidadeAlvo = Enum.Parse<EntidadeAlvo>(evento.EntidadeAlvo);
+        // REST hooks (Zapier, Make, n8n): o mesmo evento das automações vira entrega para quem assinou.
+        await hooks.EnfileirarAsync(evento, cancellationToken);
 
         // Evento gerado por uma ação de automação: marca a origem e corta a cadeia no limite (evita laço).
         var origemId = evento.AutomacaoOrigemId ?? contexto.AutomacaoId;

@@ -69,6 +69,11 @@ public class Usuario : EntidadeBase
     /// Descrição do propósito da integração (ex: "Integração ERP", "Webhook Bimer")
     /// </summary>
     public string? DescricaoIntegracao { get; set; }
+    /// <summary>
+    /// Só para usuário de integração: ao criar cliente ou contato, usa o existente com o mesmo CNPJ/CPF ou e-mail
+    /// em vez de criar outro. Desligado por padrão.
+    /// </summary>
+    public bool DeduplicarCriacao { get; set; }
 
     public long? CargoId { get; set; }
     public Cargo? Cargo { get; set; }

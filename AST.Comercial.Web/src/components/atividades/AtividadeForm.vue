@@ -2,7 +2,7 @@
 import { reactive, ref, watch, computed, onBeforeUnmount } from 'vue'
 import UiSlideOver from '@/components/ui/UiSlideOver.vue'
 import UiModal from '@/components/ui/UiModal.vue'
-import { odataRequest, odataQuery, ApiError } from '@/services/api'
+import { odataRequest, odataQuery, apiBaixarArquivo, ApiError } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { paraInputData, paraInputHora, carregarUsuariosAtivos, usuarioLogadoId, somarDias, inicioDoDia, type Atividade, type UsuarioOpcao } from './atividades'
 import { useTiposAtividade } from '@/composables/useTiposAtividade'
@@ -265,6 +265,15 @@ async function salvar() {
   }
 }
 
+/** Baixa o .ics da atividade: abre no Outlook, no Google Agenda ou em qualquer aplicativo de calendário. */
+async function adicionarAAgenda() {
+  if (!props.atividade) return
+  try {
+    await apiBaixarArquivo(`/api/atividades/${props.atividade.Id}/ics`, `atividade-${props.atividade.Id}.ics`)
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.message : 'Não foi possível gerar o arquivo da agenda.')
+  }
+}
 async function excluir() {
   if (!props.atividade) return
   excluindo.value = true
@@ -363,6 +372,9 @@ function fechar() { emit('update:modelValue', false) }
     <template #rodape>
       <button v-if="editando" type="button" class="btn-txt danger" @click="confirmarExclusao = true">
         <i class="mdi mdi-trash-can-outline"></i> Excluir
+      </button>
+      <button v-if="editando && atividade?.DataVencimento" type="button" class="btn-txt" @click="adicionarAAgenda">
+        <i class="mdi mdi-calendar-plus" aria-hidden="true"></i> Adicionar à agenda
       </button>
       <span class="espaco"></span>
       <button type="button" class="btn-txt" @click="fechar">Cancelar</button>

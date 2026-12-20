@@ -71,6 +71,7 @@ const todasCategorias: AdminCategoria[] = [
     icon: 'mdi-connection',
     items: [
       { icon: 'mdi-puzzle-outline', label: 'Integrações e aplicativos', componente: 'Integracoes', slug: 'integracoes', descricao: 'ERP, webhooks e fluxos de integração' },
+      { icon: 'mdi-lightning-bolt-outline', label: 'Integrações prontas', componente: 'IntegracoesProntas', slug: 'integracoes-prontas', descricao: 'RD Station, chaves de API e hooks para Zapier, Make e n8n' },
       { icon: 'mdi-account-convert-outline', label: 'Usuários de integração', componente: 'UsuariosIntegracao', slug: 'usuarios-integracao', descricao: 'Tokens de acesso para sistemas externos' },
       { icon: 'mdi-database-import-outline', label: 'Importação de dados', componente: 'ImportacaoDados', slug: 'importacao-dados', descricao: 'Importar clientes, contatos, negócios e produtos de planilha' },
       { icon: 'mdi-cloud-download-outline', label: 'Importar da Ploomes', componente: 'ImportadorPloomes', slug: 'importar-ploomes', descricao: 'Trazer os dados da conta Ploomes' },

@@ -6,9 +6,10 @@ import UiModal from '@/components/ui/UiModal.vue'
 import { odataRequest, odataAction, montarQuery } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { msgErro, ehIntegracao, dataBr } from './comum/adminApi'
+import { listarPerfis, type PerfilAcesso } from './permissoes/permissoesApi'
 import './comum/admin-comum.css'
 
-interface UsuarioInteg { Id: number; Nome: string; Email: string; Tipo: number | string; DescricaoIntegracao: string | null; Ativo: boolean; CriadoEm: string }
+interface UsuarioInteg { Id: number; Nome: string; Email: string; Tipo: number | string; DescricaoIntegracao: string | null; Ativo: boolean; CriadoEm: string; DeduplicarCriacao?: boolean; PerfilAcessoId?: number | null }
 
 const toast = useToast()
 const itens = ref<UsuarioInteg[]>([])
@@ -20,7 +21,7 @@ async function carregar() {
   carregando.value = true
   erro.value = ''
   try {
-    const q = montarQuery({ $orderby: 'Nome asc', $top: 100, $select: 'Id,Nome,Email,Tipo,DescricaoIntegracao,Ativo,CriadoEm' })
+    const q = montarQuery({ $orderby: 'Nome asc', $top: 100, $select: 'Id,Nome,Email,Tipo,DescricaoIntegracao,Ativo,CriadoEm,DeduplicarCriacao,PerfilAcessoId' })
     const lista = await odataRequest<UsuarioInteg[]>('GET', `Usuarios@Todos${q}`)
     itens.value = lista.filter((u) => ehIntegracao(u.Tipo))
   } catch (e) {
@@ -30,7 +31,11 @@ async function carregar() {
     carregando.value = false
   }
 }
-onMounted(carregar)
+const perfis = ref<PerfilAcesso[]>([])
+onMounted(() => {
+  void carregar()
+  listarPerfis().then((p) => { perfis.value = p }).catch(() => { /* o seletor de perfil só não aparece */ })
+})
 
 const filtrados = computed(() => {
   const q = busca.value.trim().toLowerCase()
@@ -40,19 +45,19 @@ const filtrados = computed(() => {
 // ---- criar / editar
 const modalAberto = ref(false)
 const editando = ref<UsuarioInteg | null>(null)
-const form = ref({ Nome: '', Email: '', DescricaoIntegracao: '' })
+const form = ref({ Nome: '', Email: '', DescricaoIntegracao: '', PerfilAcessoId: null as number | null, DeduplicarCriacao: false })
 const erros = ref<Record<string, string>>({})
 const salvando = ref(false)
 
 function abrirNovo() {
   editando.value = null
-  form.value = { Nome: '', Email: '', DescricaoIntegracao: '' }
+  form.value = { Nome: '', Email: '', DescricaoIntegracao: '', PerfilAcessoId: null, DeduplicarCriacao: false }
   erros.value = {}
   modalAberto.value = true
 }
 function abrirEdicao(u: UsuarioInteg) {
   editando.value = u
-  form.value = { Nome: u.Nome, Email: u.Email, DescricaoIntegracao: u.DescricaoIntegracao ?? '' }
+  form.value = { Nome: u.Nome, Email: u.Email, DescricaoIntegracao: u.DescricaoIntegracao ?? '', PerfilAcessoId: u.PerfilAcessoId ?? null, DeduplicarCriacao: !!u.DeduplicarCriacao }
   erros.value = {}
   modalAberto.value = true
 }
@@ -84,7 +89,11 @@ async function salvar() {
   if (Object.keys(e).length || salvando.value) return
   salvando.value = true
   try {
-    const corpo = { Nome: form.value.Nome.trim(), Email: form.value.Email.trim(), DescricaoIntegracao: form.value.DescricaoIntegracao.trim() || null }
+    const corpo: Record<string, unknown> = {
+      Nome: form.value.Nome.trim(), Email: form.value.Email.trim(), DescricaoIntegracao: form.value.DescricaoIntegracao.trim() || null,
+      DeduplicarCriacao: form.value.DeduplicarCriacao,
+    }
+    if (form.value.PerfilAcessoId) corpo.PerfilAcessoId = form.value.PerfilAcessoId
     if (editando.value) {
       await odataRequest('PATCH', `Usuarios(${editando.value.Id})`, corpo)
       toast.success('Usuário de integração atualizado.')
@@ -191,6 +200,18 @@ async function alternarAtivo(u: UsuarioInteg) {
           <label for="ig-desc">Descrição</label>
           <textarea id="ig-desc" v-model="form.DescricaoIntegracao" class="adm-textarea" maxlength="300" placeholder="Ex.: integração com o ERP"></textarea>
         </div>
+        <div v-if="perfis.length" class="adm-campo">
+          <label for="ig-perfil">Perfil de acesso das chaves de API</label>
+          <select id="ig-perfil" v-model="form.PerfilAcessoId" class="adm-select">
+            <option :value="null">Sem perfil (chaves de API ficam com o perfil Vendedor)</option>
+            <option v-for="p in perfis" :key="p.id" :value="p.id">{{ p.nome }}</option>
+          </select>
+          <span class="ig-ajuda">Vale para as chaves criadas em Integrações prontas. O token deste usuário segue com acesso total.</span>
+        </div>
+        <label class="ig-check">
+          <input v-model="form.DeduplicarCriacao" type="checkbox" />
+          Ao criar cliente ou contato, usar o existente com o mesmo CNPJ/CPF ou e-mail
+        </label>
       </form>
       <template #rodape>
         <button class="adm-btn" type="button" @click="modalAberto = false">Cancelar</button>
@@ -220,4 +241,6 @@ async function alternarAtivo(u: UsuarioInteg) {
 <style scoped>
 .txt { font-size: 14px; color: var(--text-secondary); line-height: 1.5; }
 code { background: var(--bg-secondary); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+.ig-ajuda { font-size: 12px; color: var(--text-muted); }
+.ig-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
 </style>

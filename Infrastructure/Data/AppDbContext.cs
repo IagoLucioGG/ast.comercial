@@ -77,6 +77,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     /// <summary>Requisição de um usuário de integração (chave de API): obrigatoriedade de campos não se aplica.</summary>
     public bool IntegracaoAtual { get; set; }
 
+    /// <summary>Chave de API (Integrações prontas) usada na requisição, se foi ela que autenticou.</summary>
+    public long? ChaveApiIdAtual { get; set; }
+
     /// <summary>Quem acessa, para a permissão por campo. Nulo = sem usuário (serviço de fundo, link público).</summary>
     public QuemAcessa? QuemAcessaAtual => PerfilAtual is null ? null
         : new QuemAcessa(UsuarioIdAtual, EquipesAtual, PerfilAcessoIdAtual, PerfilAtual == PerfilUsuario.Administrador, IntegracaoAtual);
@@ -172,6 +175,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<FormularioExterno> FormulariosExternos => Set<FormularioExterno>();
     public DbSet<CampoFormularioExterno> CamposFormularioExterno => Set<CampoFormularioExterno>();
     public DbSet<EnvioFormularioExterno> EnviosFormularioExterno => Set<EnvioFormularioExterno>();
+    public DbSet<ConexaoRdStation> ConexoesRdStation => Set<ConexaoRdStation>();
+    public DbSet<EventoLeadRdStation> EventosLeadRdStation => Set<EventoLeadRdStation>();
+    public DbSet<ChaveApi> ChavesApi => Set<ChaveApi>();
+    public DbSet<AssinaturaHook> AssinaturasHook => Set<AssinaturaHook>();
+    public DbSet<EntregaHook> EntregasHook => Set<EntregaHook>();
+    public DbSet<TokenAgenda> TokensAgenda => Set<TokenAgenda>();
     public DbSet<SecaoFormulario> SecoesFormulario => Set<SecaoFormulario>();
     public DbSet<CampoFormulario> CamposFormulario => Set<CampoFormulario>();
     public DbSet<ModeloDocumento> ModelosDocumento => Set<ModeloDocumento>();

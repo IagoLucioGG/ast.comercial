@@ -17,4 +17,6 @@ public class NovoUsuarioRequest
     public long? DepartamentoId { get; set; }
     public string? FotoUrl { get; set; }
     public string? DescricaoIntegracao { get; set; }
+    /// <summary>Só para usuário de integração: usar cliente/contato existente (mesmo CNPJ/CPF ou e-mail) ao criar.</summary>
+    public bool DeduplicarCriacao { get; set; }
 }

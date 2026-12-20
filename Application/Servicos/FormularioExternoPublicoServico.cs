@@ -244,74 +244,25 @@ public partial class FormularioExternoPublicoServico(
 
     // ------------------------------------------------------------------ passos
 
-    private async Task<long?> EscolherResponsavelAsync(FormularioExterno f, CancellationToken ct)
-    {
-        if (f.UsuariosRodizio.Count == 0)
-            return f.ResponsavelId is { } fixo && await db.Usuarios.AnyAsync(u => u.Id == fixo && u.Tipo == TipoUsuario.Normal, ct) ? fixo : null;
+    private Task<long?> EscolherResponsavelAsync(FormularioExterno f, CancellationToken ct)
+        => ApoioEntradaPublica.EscolherResponsavelAsync(db, f.ResponsavelId, f.UsuariosRodizio, 7_000_000_000_000L + f.Id,
+            c => db.FormulariosExternos.AsNoTracking().Where(x => x.Id == f.Id).Select(x => x.ContadorRodizio).FirstAsync(c),
+            c => db.FormulariosExternos.Where(x => x.Id == f.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.ContadorRodizio, x => x.ContadorRodizio + 1), c),
+            ct);
 
-        // O bloqueio vale até o fim da transação: dois envios simultâneos não pegam o mesmo usuário.
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({7_000_000_000_000L + f.Id})", ct);
-        var contador = await db.FormulariosExternos.AsNoTracking().Where(x => x.Id == f.Id).Select(x => x.ContadorRodizio).FirstAsync(ct);
-        var ativos = await db.Usuarios.AsNoTracking().Where(u => f.UsuariosRodizio.Contains(u.Id) && u.Tipo == TipoUsuario.Normal).Select(u => u.Id).ToListAsync(ct);
-        var ordem = f.UsuariosRodizio.Where(ativos.Contains).ToList();
-        if (ordem.Count == 0) return null;
-        await db.FormulariosExternos.Where(x => x.Id == f.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.ContadorRodizio, x => x.ContadorRodizio + 1), ct);
-        return ordem[contador % ordem.Count];
-    }
-
-    private async Task<Cliente?> LocalizarClienteAsync(Dictionary<string, object?> cliente, Dictionary<string, object?> contato, CancellationToken ct)
-    {
-        if (cliente.GetValueOrDefault("Documento") is string documento)
-        {
-            var variantes = DocumentoFiscal.Variantes(documento);
-            var porDocumento = await db.Clientes.AsNoTracking().Where(c => c.Documento != null && variantes.Contains(c.Documento)).OrderBy(c => c.Id).FirstOrDefaultAsync(ct);
-            if (porDocumento is not null) return porDocumento;
-        }
-        if (cliente.GetValueOrDefault("Email") is string email)
-        {
-            var minusculo = email.ToLowerInvariant();
-            var porEmail = await db.Clientes.AsNoTracking().Where(c => c.Email != null && c.Email.ToLower() == minusculo).OrderBy(c => c.Id).FirstOrDefaultAsync(ct);
-            if (porEmail is not null) return porEmail;
-        }
-        if (contato.GetValueOrDefault("Email") is string emailContato)
-        {
-            var minusculo = emailContato.ToLowerInvariant();
-            var clienteId = await db.PessoasContato.AsNoTracking().Where(p => p.Email != null && p.Email.ToLower() == minusculo)
-                .OrderBy(p => p.Id).Select(p => (long?)p.ClienteId).FirstOrDefaultAsync(ct);
-            if (clienteId is { } id) return await db.Clientes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct);
-        }
-        return null;
-    }
+    private Task<Cliente?> LocalizarClienteAsync(Dictionary<string, object?> cliente, Dictionary<string, object?> contato, CancellationToken ct)
+        => ApoioEntradaPublica.LocalizarClienteAsync(db, cliente, contato, ct);
 
     /// <summary>Origem "Formulário externo: {nome}" nos cadastros de origem (criada na primeira vez).</summary>
-    private async Task<long> ObterOrigemAsync(string nome, CancellationToken ct)
-    {
-        if (nome.Length > 150) nome = nome[..150];
-        var id = await db.OrigensContato.AsNoTracking().Where(o => o.Nome == nome).Select(o => (long?)o.Id).FirstOrDefaultAsync(ct);
-        if (id is not null) return id.Value;
-        var ordem = (await db.OrigensContato.AsNoTracking().MaxAsync(o => (int?)o.Ordem, ct) ?? 0) + 1;
-        var origem = new OrigemContato { EmpresaId = db.EmpresaIdAtual, Nome = nome, Ordem = ordem };
-        db.OrigensContato.Add(origem);
-        await db.SaveChangesAsync(ct);
-        return origem.Id;
-    }
-
+    private Task<long> ObterOrigemAsync(string nome, CancellationToken ct)
+        => ApoioEntradaPublica.ObterOrigemAsync(db, nome, ct);
     private async Task GravarValoresAsync(EntidadeAlvo entidade, long registroId, Dictionary<long, JsonElement> valores, CancellationToken ct)
     {
         if (valores.Count > 0) await valoresCampo.SalvarAsync(entidade, registroId, valores, ct);
     }
 
     private static Delta<T> NovoDelta<T>(IEnumerable<KeyValuePair<string, object?>> propriedades) where T : class
-    {
-        var delta = new Delta<T>();
-        foreach (var (nome, valor) in propriedades)
-        {
-            if (valor is null) continue;
-            if (!delta.TrySetPropertyValue(nome, valor))
-                throw new InvalidOperationException($"Não foi possível definir {typeof(T).Name}.{nome}.");
-        }
-        return delta;
-    }
+        => ApoioEntradaPublica.NovoDelta<T>(propriedades);
 
     // ------------------------------------------------------------------ valores
 
@@ -327,7 +278,7 @@ public partial class FormularioExternoPublicoServico(
         [TipoCampo.Texto, TipoCampo.TextoLongo, TipoCampo.Email, TipoCampo.Telefone, TipoCampo.Cpf, TipoCampo.Cnpj, TipoCampo.Cep, TipoCampo.Endereco];
 
     /// <summary>Confere o valor de um campo personalizado como a tela interna (tipo, tamanho, máscara, opções) sem gravar nada.</summary>
-    private static JsonElement ValidarPersonalizado(Campo campo, string rotulo, JsonElement valor, out string? erro)
+    internal static JsonElement ValidarPersonalizado(Campo campo, string rotulo, JsonElement valor, out string? erro)
     {
         erro = null;
         if (TiposTexto.Contains(campo.Tipo))
@@ -352,14 +303,14 @@ public partial class FormularioExternoPublicoServico(
         return valor;
     }
 
-    private static string Exibir(object valor) => valor switch
+    internal static string Exibir(object valor) => valor switch
     {
         decimal d => d.ToString("N2", CultureInfo.GetCultureInfo("pt-BR")),
         DateTime dt => dt.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
         _ => valor.ToString() ?? "",
     };
 
-    private static string Exibir(Campo campo, JsonElement v)
+    internal static string Exibir(Campo campo, JsonElement v)
     {
         string Rotulo(JsonElement e) => campo.Opcoes.FirstOrDefault(o => e.ValueKind == JsonValueKind.Number ? e.TryGetInt64(out var id) && o.Id == id : o.Id.ToString() == e.ToString())?.Rotulo ?? e.ToString();
         return v.ValueKind switch

@@ -37,6 +37,32 @@ public class MapaPermissaoRotasTests
         Assert.Equal(CatalogoEntidades.Negocio, regra.Entidade);
     }
 
+    [Theory]
+    [InlineData("GET", "/api/hooks")]
+    [InlineData("POST", "/api/hooks")]
+    [InlineData("DELETE", "/api/hooks/5")]
+    [InlineData("GET", "/api/hooks/amostra/Negocio/Criado")]
+    [InlineData("POST", "/api/minha-agenda")]
+    [InlineData("DELETE", "/api/minha-agenda")]
+    [InlineData("GET", "/api/publico/agenda/token.ics")]
+    [InlineData("POST", "/api/publico/rd-station/token")]
+    public void Hooks_agenda_e_entradas_publicas_nao_passam_pela_matriz(string metodo, string caminho)
+        => Assert.Equal(TipoRegra.Livre, Resolver(metodo, caminho).Tipo);
+
+    [Theory]
+    [InlineData("GET", "/api/integracoes-prontas/chaves-api")]
+    [InlineData("POST", "/api/integracoes-prontas/rd-station")]
+    [InlineData("DELETE", "/api/integracoes-prontas/hooks/3")]
+    public void Administracao_das_integracoes_prontas_so_para_administrador(string metodo, string caminho)
+        => Assert.Equal(TipoRegra.NaoMapeada, Resolver(metodo, caminho).Tipo);
+
+    [Fact]
+    public void Ics_da_atividade_exige_ver_atividade()
+    {
+        var regra = Resolver("GET", "/api/atividades/7/ics");
+        Assert.Equal((TipoRegra.Entidade, AcaoPermissao.Ver, CatalogoEntidades.Atividade), (regra.Tipo, regra.Acao, regra.Entidade));
+    }
+
     [Fact]
     public void Outro_post_de_acao_no_registro_conta_como_edicao()
     {

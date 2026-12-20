@@ -101,6 +101,16 @@ builder.Services.AddScoped<IFluxoAprovacaoServico, FluxoAprovacaoServico>();
 builder.Services.AddScoped<IIntegracaoServico, IntegracaoServico>();
 builder.Services.AddScoped<IIntegracaoEventoPublicador, AST.Comercial.Infrastructure.Integracoes.IntegracaoEventoPublicador>();
 builder.Services.AddScoped<AST.Comercial.Infrastructure.Integracoes.ExecutorFluxoSaida>();
+// Integrações prontas: RD Station (entrada de leads), chaves de API, REST hooks e agenda .ics.
+builder.Services.AddScoped<IRdStationServico, RdStationServico>();
+builder.Services.AddScoped<IRdStationPublicoServico, RdStationPublicoServico>();
+builder.Services.AddScoped<IChavesApiServico, ChavesApiServico>();
+builder.Services.AddScoped<IHooksServico, HooksServico>();
+builder.Services.AddScoped<IAgendaServico, AgendaServico>();
+builder.Services.AddSingleton<AST.Comercial.Infrastructure.Integracoes.IFabricaHttpDestino, AST.Comercial.Infrastructure.Integracoes.FabricaHttpDestinoSegura>();
+builder.Services.AddScoped<AST.Comercial.Infrastructure.Integracoes.ProtetorSegredoHook>();
+builder.Services.AddScoped<AST.Comercial.Infrastructure.Integracoes.EnfileiradorHooks>();
+builder.Services.AddScoped<AST.Comercial.Infrastructure.Integracoes.EntregadorHooks>();
 builder.Services.AddScoped<IEtiquetaServico, EtiquetaServico>();
 builder.Services.AddScoped<IMetaServico, MetaServico>();
 builder.Services.AddScoped<IIndicadoresNegocioServico, IndicadoresNegocioServico>();
@@ -149,6 +159,7 @@ builder.Services.AddHostedService<AST.Comercial.Infrastructure.Automacoes.Proces
 builder.Services.AddHostedService<AST.Comercial.Infrastructure.Automacoes.AgendadorAutomacaoService>();
 builder.Services.AddHostedService<AST.Comercial.Infrastructure.Automacoes.VencimentoPropostasService>();
 builder.Services.AddHostedService<AST.Comercial.Infrastructure.Integracoes.PollingIntegracaoService>();
+builder.Services.AddHostedService<AST.Comercial.Infrastructure.Integracoes.EntregaHooksService>();
 
 // OData EDM Model
 var modelBuilder = new ODataConventionModelBuilder();

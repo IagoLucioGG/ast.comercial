@@ -1,5 +1,5 @@
 // Campos personalizados (não nativos): definições, leitura e gravação dos valores de um registro.
-import { apiRequest, odataTodos, montarQuery } from '@/services/api'
+import { apiEnviarArquivo, apiRequest, odataTodos, montarQuery } from '@/services/api'
 
 /** Inativa: opção retirada (não pode ser escolhida de novo; quem já tinha continua vendo). */
 export interface OpcaoCampoDef { Id: number; Rotulo: string; Ordem: number; Inativa?: boolean }
@@ -42,7 +42,11 @@ export function ehMultiplo(c: CampoDef | undefined): boolean {
 }
 
 /** Arquivo de um campo Anexo, como o servidor devolve. */
-export interface ArquivoValor { id: number; nome: string; tamanho: number; tipo: string }
+export interface ArquivoValor {
+  id: number; nome: string; tamanho: number; tipo: string
+  /** Cadastro novo: arquivo escolhido que só é enviado depois de criar o registro (id negativo, não existe no servidor). */
+  pendente?: File
+}
 
 export function ehArquivos(v: unknown): v is ArquivoValor[] {
   return Array.isArray(v) && v.length > 0 && v.every((x) => !!x && typeof x === 'object' && typeof (x as ArquivoValor).nome === 'string')
@@ -52,6 +56,27 @@ export function ehArquivos(v: unknown): v is ArquivoValor[] {
 export function rotaArquivos(entidade: string, registroId: number, campoId: number, arquivoId?: number): string {
   const base = `/api/valores-campo/${entidade}/${registroId}/${campoId}/arquivos`
   return arquivoId ? `${base}/${arquivoId}` : base
+}
+
+/**
+ * Cadastro novo: envia os arquivos escolhidos de um campo Anexo, logo depois de o registro ser criado.
+ * Devolve o valor como o servidor ficou (só o que subiu) e, se algum envio falhar, a mensagem para a tela
+ * (os que não subiram são descartados e o envio para no primeiro erro).
+ */
+export async function enviarArquivosPendentes(entidade: string, registroId: number, def: CampoDef, valor: unknown, rotulo?: string):
+  Promise<{ valor: ArquivoValor[]; erro: string | null }> {
+  const itens = ehArquivos(valor) ? valor : []
+  const resultado: ArquivoValor[] = itens.filter((a) => !a.pendente)
+  for (const a of itens) {
+    if (!a.pendente) continue
+    try {
+      resultado.push(await apiEnviarArquivo<ArquivoValor>(rotaArquivos(entidade, registroId, def.Id), a.pendente))
+    } catch (e) {
+      const motivo = e instanceof Error && e.message ? e.message : 'erro ao enviar'
+      return { valor: resultado, erro: `o arquivo "${a.nome}" do campo "${rotulo || def.Nome}" não foi enviado (${motivo})` }
+    }
+  }
+  return { valor: resultado, erro: null }
 }
 
 export function formatarTamanho(bytes: number): string {

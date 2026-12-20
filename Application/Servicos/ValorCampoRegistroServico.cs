@@ -89,6 +89,9 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
                 if (!PermissoesCampo.PodeVer(campo, quem) || ocultosPorSecao.Contains(campoId))
                     throw new AcessoNegadoException($"Você não tem acesso ao campo \"{campo.Nome}\".");
                 var atuais = vc is { Ativo: true } ? vc.OpcoesValorIds : [];
+                // Obrigatório (fixo, "obrigatório para" ou regra de campo): o registro precisa ter ao menos um arquivo.
+                if (atuais.Count == 0 && estados.TryGetValue(campo.Chave, out var estadoAnexo) && estadoAnexo.Obrigatorio)
+                    throw new RegraNegocioException($"Preencha o campo \"{campo.Nome}\".");
                 var pedidos = valor.ValueKind == JsonValueKind.Array
                     ? valor.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out var x) ? x : -1L).ToHashSet() : [];
                 if (!atuais.ToHashSet().SetEquals(pedidos))
@@ -148,7 +151,7 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
             .Select(e => e.CampoId).ToList();
         if (faltandoIds.Count > 0)
         {
-            var nome = await db.Campos.AsNoTracking().Where(c => faltandoIds.Contains(c.Id) && !c.Nativo && c.Formula == null && c.Tipo != TipoCampo.Anexo)
+            var nome = await db.Campos.AsNoTracking().Where(c => faltandoIds.Contains(c.Id) && !c.Nativo && c.Formula == null)
                 .OrderBy(c => c.Ordem).ThenBy(c => c.Id).Select(c => c.Nome).FirstOrDefaultAsync(ct);
             if (nome is not null) throw new RegraNegocioException($"Preencha o campo \"{nome}\".");
         }

@@ -8,7 +8,7 @@
 import { computed, ref, watch } from 'vue'
 import { apiRequest, montarQuery, odataRequest } from '@/services/api'
 import CampoDoFormulario from './CampoDoFormulario.vue'
-import { carregarDefinicoes, lerValores, mesmoValor, salvarValores, type CampoDef, type ValorSimples } from '@/composables/useValoresCampo'
+import { carregarDefinicoes, enviarArquivosPendentes, lerValores, mesmoValor, salvarValores, type CampoDef, type ValorSimples } from '@/composables/useValoresCampo'
 import { extrairLista, lerCampo } from '@/composables/useFunilFormato'
 
 const props = withDefaults(defineProps<{
@@ -57,9 +57,8 @@ const tentou = ref(false)
 let seq = 0
 
 const vazio = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)
-// Anexo no cadastro novo só pode ser enviado depois de salvo: não trava a criação.
-const faltando = computed(() => new Set(campos.value.filter((c) => c.obrigatorio && !c.bloqueado && vazio(valores.value[c.chave])
-  && !(c.def.Tipo === 'Anexo' && !props.registroId)).map((c) => c.chave)))
+// Anexo no cadastro novo conta como preenchido quando há arquivo escolhido (ele sobe logo depois de criar o registro).
+const faltando = computed(() => new Set(campos.value.filter((c) => c.obrigatorio && !c.bloqueado && vazio(valores.value[c.chave])).map((c) => c.chave)))
 
 async function idDoFormulario(): Promise<number | null> {
   if (props.formularioId) return props.formularioId
@@ -182,8 +181,24 @@ async function salvar(registroId: number): Promise<void> {
     if (props.registroId) { if (!mesmoValor(v, iniciais.value[c.chave] as ValorSimples)) corpo[String(c.campoId)] = vazio(v) ? null : v }
     else if (!vazio(v)) corpo[String(c.campoId)] = v
   }
-  if (Object.keys(corpo).length) await salvarValores(props.entidade, registroId, corpo)
+  // Cadastro novo: os arquivos escolhidos sobem primeiro, para o servidor achar o anexo obrigatório ao gravar os valores.
+  const falhas: string[] = []
+  if (!props.registroId) {
+    for (const c of campos.value) {
+      if (!c.campoId || c.bloqueado || c.def.Tipo !== 'Anexo') continue
+      const r = await enviarArquivosPendentes(props.entidade, registroId, c.def, valores.value[c.chave], c.rotulo)
+      valores.value[c.chave] = r.valor
+      if (r.erro) falhas.push(r.erro)
+      // Reenvia a lista que subiu: o servidor confere aí o anexo obrigatório (inclusive com campo vazio).
+      corpo[String(c.campoId)] = r.valor.map((a) => a.id) as unknown as ValorSimples
+    }
+  }
+  if (Object.keys(corpo).length) {
+    // Com falha no envio, o que importa para a pessoa é o arquivo; o erro dos valores (ex.: anexo obrigatório) viria em duplicidade.
+    try { await salvarValores(props.entidade, registroId, corpo) } catch (e) { if (!falhas.length) throw e }
+  }
   iniciais.value = { ...valores.value }
+  if (falhas.length) throw new Error(`${falhas.join('; ')}. Abra o registro para anexar.`)
 }
 
 const temCampos = computed(() => campos.value.length > 0)

@@ -38,6 +38,7 @@
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" />
     <PackageReference Include="PuppeteerSharp" Version="26.3.0" />
+    <PackageReference Include="QRCoder" Version="1.10.0" />
   </ItemGroup>
 
 </Project>

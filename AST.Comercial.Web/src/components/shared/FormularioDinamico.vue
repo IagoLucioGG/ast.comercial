@@ -2,7 +2,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { ApiError, apiRequest, odataGet, odataRequest, odataDelete } from '@/services/api'
 import CampoDoFormulario from './CampoDoFormulario.vue'
-import { carregarDefinicoes, lerValores, salvarValores, type CampoDef, type ValorSimples } from '@/composables/useValoresCampo'
+import { carregarDefinicoes, enviarArquivosPendentes, lerValores, salvarValores, type CampoDef, type ValorSimples } from '@/composables/useValoresCampo'
 
 interface SecaoForm { Id: number; Nome: string; Ordem: number; Colunas: number; Colapsavel: boolean; IniciaColapsada: boolean }
 interface CampoForm {
@@ -107,13 +107,12 @@ async function salvar() {
   erro.value = ''
   const faltando = campos.value.find((c) => {
     const e = efetivo(c)
-    // Anexo no cadastro novo só pode ser enviado depois de criado.
-    if (defDe(c)?.Tipo === 'Anexo' && !registroId.value) return false
     return c.Visivel && !estadoDe(c)?.oculto && e.Obrigatorio && !e.SomenteLeitura && (!c.CampoId || defs.value[c.CampoId]) && vazio(valores.value[chave(c)])
   })
   if (faltando) { erro.value = `Preencha o campo \"${faltando.Rotulo || defDe(faltando)?.Nome || faltando.NomeCampoFixo}\".`; return }
   salvando.value = true
   try {
+    const eraEdicao = !!registroId.value
     const payload: Record<string, any> = {}
     const personalizados: Record<string, ValorSimples> = {}
     for (const c of campos.value) {
@@ -143,10 +142,26 @@ async function salvar() {
       else throw e
     }
 
+    // Cadastro novo: os arquivos escolhidos sobem logo depois de criar, antes dos valores (o servidor confere o anexo obrigatório ao gravar).
+    const falhasEnvio: string[] = []
+    if (!eraEdicao) {
+      for (const c of campos.value) {
+        const def = c.CampoId ? defs.value[c.CampoId] : undefined
+        if (!def || def.Tipo !== 'Anexo' || estadoDe(c)?.oculto) continue
+        const r = await enviarArquivosPendentes(props.entidade, registroId.value!, def, valores.value[chave(c)], c.Rotulo || def.Nome)
+        valores.value[chave(c)] = r.valor
+        if (r.erro) falhasEnvio.push(r.erro)
+        // Reenvia a lista que subiu: o servidor confere aí o anexo obrigatório (inclusive com campo vazio).
+        personalizados[String(c.CampoId)] = r.valor.map((a) => a.id) as unknown as ValorSimples
+      }
+    }
     if (Object.keys(personalizados).length) {
       try { await salvarValores(props.entidade, registroId.value!, personalizados) }
-      catch (e: any) { erro.value = `O cadastro foi salvo, mas há campos personalizados com problema: ${e.message ?? 'erro ao salvar'}`; return }
+      catch (e: any) {
+        if (!falhasEnvio.length) { erro.value = `O cadastro foi salvo, mas há campos personalizados com problema: ${e.message ?? 'erro ao salvar'}`; return }
+      }
     }
+    if (falhasEnvio.length) { erro.value = `O cadastro foi salvo, mas ${falhasEnvio.join('; ')}. Abra o registro para anexar.`; return }
     emit('salvo'); emit('fechar')
   } catch (e: any) { erro.value = e.message ?? 'Erro ao salvar' } finally { salvando.value = false }
 }

@@ -32,7 +32,8 @@ public class MfaController(AppDbContext db, MfaServico mfa) : ControllerBase
         => ExecutarAsync(async usuario =>
         {
             var c = await mfa.IniciarAsync(usuario, ct);
-            return Ok(new { chave = c.Chave, uriOtpAuth = c.UriOtpAuth });
+            // O QR é gerado na hora, só para o próprio usuário, e não é guardado.
+            return Ok(new { chave = c.Chave, uriOtpAuth = c.UriOtpAuth, qrCode = QrCodeSvg(c.UriOtpAuth) });
         }, ct);
 
     /// <summary>Confirma com um código do aplicativo, ativa o MFA e devolve os códigos de recuperação (só agora).</summary>
@@ -62,6 +63,15 @@ public class MfaController(AppDbContext db, MfaServico mfa) : ControllerBase
             var codigos = await mfa.NovosCodigosAsync(usuario, request.Senha, ct);
             return Ok(new { codigosRecuperacao = codigos });
         }, ct);
+
+    /// <summary>SVG do QR code do link otpauth:// como data URI (pronto para um &lt;img src&gt;).</summary>
+    private static string QrCodeSvg(string conteudo)
+    {
+        using var gerador = new QRCoder.QRCodeGenerator();
+        using var dados = gerador.CreateQrCode(conteudo, QRCoder.QRCodeGenerator.ECCLevel.M);
+        var svg = new QRCoder.SvgQRCode(dados).GetGraphic(4);
+        return "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(svg));
+    }
 
     private async Task<Usuario?> UsuarioAtualAsync(CancellationToken ct)
     {

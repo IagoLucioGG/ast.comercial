@@ -15,7 +15,8 @@ public interface IAutenticacaoServico
     Task<RespostaLoginDto?> LoginMfaAsync(string desafio, string codigo, string? origem = null, CancellationToken cancellationToken = default);
 
     Task<RespostaLoginDto?> RefreshAsync(string refreshToken, CancellationToken cancellationToken = default);
-    Task RevogarTokenAsync(long usuarioId, CancellationToken cancellationToken = default);
+    /// <summary>Revoga só a sessão atual do usuário (pelo refresh token e/ou JWT informado).</summary>
+    Task RevogarTokenAsync(long usuarioId, string? refreshToken, string? jwt, CancellationToken cancellationToken = default);
 
     /// <summary>Situação de segurança do usuário logado (restrição de sessão, aviso de senha, MFA).</summary>
     Task<SessaoSegurancaDto?> SessaoAsync(long usuarioId, CancellationToken cancellationToken = default);

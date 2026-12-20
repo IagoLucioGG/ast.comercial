@@ -79,10 +79,13 @@ public class AutenticacaoServico(AppDbContext db, IConfiguration config, MfaServ
         return resposta;
     }
 
-    public async Task RevogarTokenAsync(long usuarioId, CancellationToken cancellationToken = default)
+    public async Task RevogarTokenAsync(long usuarioId, string? refreshToken, string? jwt, CancellationToken cancellationToken = default)
     {
+        // Só a sessão atual (pelo refresh token enviado ou pelo JWT da requisição); as outras sessões do usuário seguem valendo.
+        if (string.IsNullOrEmpty(refreshToken) && string.IsNullOrEmpty(jwt)) return;
         await db.TokensAcesso
-            .Where(t => t.UsuarioId == usuarioId && !t.Revogado)
+            .Where(t => t.UsuarioId == usuarioId && !t.Revogado
+                && ((refreshToken != null && t.RefreshToken == refreshToken) || (jwt != null && t.Token == jwt)))
             .ExecuteUpdateAsync(t => t
                 .SetProperty(x => x.Revogado, true)
                 .SetProperty(x => x.RevogadoEm, DateTime.UtcNow), cancellationToken);
@@ -158,6 +161,7 @@ public class AutenticacaoServico(AppDbContext db, IConfiguration config, MfaServ
         var claims = new List<Claim>
         {
             new("sub", usuario.Id.ToString()),
+            new("jti", Guid.NewGuid().ToString("N")), // cada sessão tem o seu JWT (o logout identifica a sessão por ele)
             new("empresa_id", usuario.EmpresaId.ToString()),
             new("nome", usuario.Nome),
             new("email", usuario.Email),

@@ -123,6 +123,7 @@ builder.Services.AddScoped<IListaOpcoesServico, ListaOpcoesServico>();
 // Arquivos dos campos Anexo: em disco (Arquivos:Pasta). Para trocar por S3/Blob, registre outra IArmazenamentoArquivos.
 builder.Services.AddSingleton<AST.Comercial.Infrastructure.Arquivos.IArmazenamentoArquivos, AST.Comercial.Infrastructure.Arquivos.ArmazenamentoArquivosEmDisco>();
 builder.Services.AddScoped<IAnexoCampoServico, AnexoCampoServico>();
+builder.Services.AddScoped<InteracaoRegistroServico>();
 builder.Services.AddScoped<ICarteiraUsuarioServico, CarteiraUsuarioServico>();
 builder.Services.AddScoped<IFusoHorarioServico, AST.Comercial.Infrastructure.Fusos.FusoHorarioServico>();
 builder.Services.AddScoped<IModulosEmpresaServico, AST.Comercial.Infrastructure.Autorizacao.ModulosEmpresaServico>();

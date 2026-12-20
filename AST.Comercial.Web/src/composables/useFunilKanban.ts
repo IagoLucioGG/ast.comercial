@@ -3,6 +3,8 @@ import { ApiError, montarQuery, odataRequest } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { compararMoedas, lerCampo, literalOData } from '@/composables/useFunilFormato'
 import { useFunisStore, type EtapaItem } from '@/stores/funis'
+import { cardPadrao } from '@/composables/camposCard'
+import { filtroPorIds } from '@/composables/useNegociosNaoLidos'
 
 export const TAMANHO_PAGINA = 12
 
@@ -22,6 +24,8 @@ export interface CardNegocio {
   clienteNome: string
   previsaoFechamento: string | null
   fechadoEm: string | null
+  /** Só vem quando o card configurado mostra "Criado em". */
+  criadoEm: string | null
 }
 
 export interface TotalMoeda {
@@ -43,6 +47,18 @@ export interface EstadoColuna {
 }
 
 const CAMPOS = 'Id,Titulo,Valor,MoedaId,EtapaId,StatusId,ResponsavelId,ClienteId,PrevisaoFechamento,FechadoEm'
+const EXPANDIR = 'Cliente($select=Nome),Responsavel($select=Id,Nome)'
+/** Só o que o card configurado mostra: cliente, responsável, previsão e data de criação saem da consulta se não forem usados. */
+function camposDaConsulta(chaves: string[]): { select: string; expand: string | undefined } {
+  if (cardPadrao(chaves)) return { select: CAMPOS, expand: EXPANDIR }
+  const select = ['Id', 'Titulo', 'Valor', 'MoedaId', 'EtapaId', 'StatusId', 'FechadoEm']
+  const expand: string[] = []
+  if (chaves.includes('responsavel')) { select.push('ResponsavelId'); expand.push('Responsavel($select=Id,Nome)') }
+  if (chaves.includes('cliente')) { select.push('ClienteId'); expand.push('Cliente($select=Nome)') }
+  if (chaves.includes('previsao')) select.push('PrevisaoFechamento')
+  if (chaves.includes('criadoEm')) select.push('CriadoEm')
+  return { select: select.join(','), expand: expand.length ? expand.join(',') : undefined }
+}
 
 function novaColuna(): EstadoColuna {
   return { cards: [], qtd: 0, carregando: true, carregandoMais: false, fim: false, erro: null, totaisServidor: null }
@@ -64,6 +80,7 @@ function paraCard(row: unknown): CardNegocio {
     clienteNome: String(lerCampo(cliente, 'Nome') ?? ''),
     previsaoFechamento: lerCampo<string | null>(row, 'PrevisaoFechamento') ?? null,
     fechadoEm: lerCampo<string | null>(row, 'FechadoEm') ?? null,
+    criadoEm: lerCampo<string | null>(row, 'CriadoEm') ?? null,
   }
 }
 
@@ -90,6 +107,8 @@ export function useFunilKanban(
   busca: Ref<string>,
   status: Ref<FiltroStatus>,
   responsaveis: Ref<number[] | null>,
+  /** camposCard: campos do card do funil (vazio = padrão). apenasIds: filtro "Com novidades" (nulo = sem filtro). */
+  opcoes: { camposCard?: Ref<string[]>; apenasIds?: Ref<number[] | null> } = {},
 ) {
   const toast = useToast()
   const store = useFunisStore()
@@ -98,9 +117,11 @@ export function useFunilKanban(
   const totaisParciais = ref(false)
   const erroGeral = ref<string | null>(null)
   let geracao = 0
+  const consulta = () => camposDaConsulta(opcoes.camposCard?.value ?? [])
 
   function filtroComum(): string {
     let f = `Ativo eq true and FunilId eq ${funilId.value}`
+    if (opcoes.apenasIds?.value) f += ` and ${filtroPorIds(opcoes.apenasIds.value)}`
     const resp = filtroResponsaveis(responsaveis.value)
     if (resp) f += ` and ${resp}`
     const termo = busca.value.trim().toLowerCase()
@@ -138,7 +159,7 @@ export function useFunilKanban(
     try {
       const [r, t] = await Promise.all([
         odataRequest<{ value?: unknown[]; '@odata.count'?: number }>('GET', `Negocios${montarQuery({
-          $filter: filtroGanhosMes(), $select: CAMPOS, $expand: 'Cliente($select=Nome),Responsavel($select=Id,Nome)',
+          $filter: filtroGanhosMes(), $select: consulta().select, $expand: consulta().expand,
           $orderby: 'FechadoEm desc,Id desc', $top: TAMANHO_PAGINA, $skip: skip || undefined, $count: true,
         })}`),
         reset
@@ -189,8 +210,8 @@ export function useFunilKanban(
     const skip = reset ? 0 : col.cards.length
     const q = montarQuery({
       $filter: `${filtroBase()} and EtapaId eq ${etapaId}`,
-      $select: CAMPOS,
-      $expand: 'Cliente($select=Nome),Responsavel($select=Id,Nome)',
+      $select: consulta().select,
+      $expand: consulta().expand,
       $orderby: status.value === 'abertos' ? 'CriadoEm desc,Id desc' : 'FechadoEm desc,Id desc',
       $top: TAMANHO_PAGINA,
       $skip: skip || undefined,
@@ -352,7 +373,10 @@ export function useFunilKanban(
   }
 
   watch(
-    [funilId, () => etapas.value.map((e) => e.id).join(','), busca, status, () => (responsaveis.value ?? ['*']).join(',')],
+    [
+      funilId, () => etapas.value.map((e) => e.id).join(','), busca, status, () => (responsaveis.value ?? ['*']).join(','),
+      () => (opcoes.camposCard?.value ?? []).join(','), () => (opcoes.apenasIds?.value ?? ['*']).join(','),
+    ],
     () => { carregarTudo() },
     { immediate: true },
   )

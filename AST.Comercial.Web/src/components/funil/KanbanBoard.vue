@@ -10,7 +10,15 @@ import { useAcoesNegocio } from '@/composables/useAcoesNegocio'
 import { textosFunil } from '@/composables/textosFunil'
 import { useIndicadoresNegocio } from '@/composables/useIndicadoresNegocio'
 
-const props = defineProps<{ funilId: number | null; busca: string; status: FiltroStatus; responsaveis: number[] | null }>()
+import { useCamposCardValores } from '@/composables/useCamposCardValores'
+
+const props = defineProps<{
+  funilId: number | null; busca: string; status: FiltroStatus; responsaveis: number[] | null
+  /** Negócios com atualização não lida (ponto no card). */
+  naoLidos?: number[]
+  /** Filtro "Com novidades": só estes negócios (nulo = todos). */
+  apenasIds?: number[] | null
+}>()
 const emit = defineEmits<{ novo: [etapaId: number | null]; abrir: [id: number] }>()
 
 const router = useRouter()
@@ -19,7 +27,13 @@ const acoes = useAcoesNegocio()
 const indicadores = useIndicadoresNegocio()
 
 const etapas = computed(() => store.funilPorId(props.funilId)?.etapas ?? [])
-const kanban = useFunilKanban(toRef(props, 'funilId'), etapas, toRef(props, 'busca'), toRef(props, 'status'), toRef(props, 'responsaveis'))
+const camposCard = computed(() => store.funilPorId(props.funilId)?.camposCard ?? [])
+const camposValores = useCamposCardValores(camposCard)
+const kanban = useFunilKanban(toRef(props, 'funilId'), etapas, toRef(props, 'busca'), toRef(props, 'status'), toRef(props, 'responsaveis'), {
+  camposCard, apenasIds: computed(() => props.apenasIds ?? null),
+})
+/** Campos do card do funil e os valores dos personalizados (card padrão: lista vazia). */
+const camposDoCard = computed(() => ({ chaves: camposCard.value, nomes: camposValores.nomes.value, valores: camposValores.valores.value }))
 const comGanhos = computed(() => props.status === 'abertos')
 const qtdColunas = computed(() => etapas.value.length + (comGanhos.value ? 1 : 0))
 
@@ -38,7 +52,8 @@ const idsVisiveis = computed(() => [
   ...Object.values(kanban.colunas).flatMap((c) => c.cards.map((x) => x.id)),
   ...kanban.ganhos.cards.map((x) => x.id),
 ])
-watch(() => idsVisiveis.value.join(','), () => indicadores.carregar(idsVisiveis.value), { immediate: true })
+watch(() => idsVisiveis.value.join(','), () => { indicadores.carregar(idsVisiveis.value); camposValores.carregar(idsVisiveis.value) }, { immediate: true })
+watch(() => camposCard.value.join(','), async () => { await camposValores.reiniciar(); camposValores.carregar(idsVisiveis.value) }, { immediate: true })
 
 async function mover(id: number, etapaId: number) {
   if (await kanban.mover(id, etapaId)) indicadores.recarregar([id])
@@ -115,7 +130,7 @@ defineExpose({
       :estado="kanban.colunas[e.id] ?? estadoVazio"
       :totais="kanban.totaisDaColuna(e.id)" :parcial="kanban.totaisParciais.value"
       :arrastando-id="kanban.arrastando.value?.id ?? null" :buscando="!!busca.trim()" :vazio-texto="vazioTexto"
-      :indicadores="indicadores.porId.value" :textos="textos"
+      :indicadores="indicadores.porId.value" :textos="textos" :nao-lidos="naoLidos" :campos-do-card="camposDoCard"
       @mais="kanban.carregarMais(e.id)" @novo="emit('novo', $event)" @soltar="soltar"
       @abrir="abrir" @mover="mover" @ganhar="ganhar" @perder="perder" @reabrir="reabrir"
       @iniciar-arraste="iniciarArraste" @fim-arraste="fimArraste" @recarregar="kanban.recarregarColunas(e.id)"
@@ -123,7 +138,7 @@ defineExpose({
     <KanbanColuna
       v-if="comGanhos" :etapa="null" titulo="Ganhos no mês" ganhos :etapas="etapas" :estado="kanban.ganhos"
       :totais="kanban.totaisDosGanhos()" :parcial="false" :arrastando-id="null" :buscando="!!busca.trim()"
-      :vazio-texto="`${textos.nenhum} ${textos.flexionar('ganho')} neste mês.`" :indicadores="indicadores.porId.value" :textos="textos"
+      :vazio-texto="`${textos.nenhum} ${textos.flexionar('ganho')} neste mês.`" :indicadores="indicadores.porId.value" :textos="textos" :nao-lidos="naoLidos" :campos-do-card="camposDoCard"
       @mais="kanban.carregarMaisGanhos()" @abrir="abrir" @reabrir="reabrir" @recarregar="kanban.carregarTudo()"
     />
   </div>

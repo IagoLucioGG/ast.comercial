@@ -8,6 +8,7 @@ import ChecklistEtapaEditor from '@/components/admin/funis/ChecklistEtapaEditor.
 import ListaMarcavel, { type ItemMarcavel } from '@/components/shared/ListaMarcavel.vue'
 import FunilStatusNegocio from '@/components/admin/funis/FunilStatusNegocio.vue'
 import { ICONES_FUNIL, textosFunil } from '@/composables/textosFunil'
+import { CAMPOS_CARD_PADRAO, CAMPOS_CARD_SISTEMA, MAX_CAMPOS_CARD, PREFIXO_CAMPO_CARD, idDoCampoCard, mesmosCamposCard } from '@/composables/camposCard'
 
 export interface FunilReg {
   id: number; nome: string; descricao: string; proibirRetorno: boolean; exigirTodas: boolean
@@ -23,6 +24,9 @@ export interface FunilReg {
   /** Aparência e textos (vazio = padrão): nome da unidade, ícone e cor do funil, texto e cor dos botões de ganhar e perder. */
   nomeSingular: string; nomePlural: string; unidadeFeminina: boolean; icone: string; cor: string
   textoGanhar: string; textoPerder: string; corGanhar: string; corPerder: string
+  /** Kanban e negócios: destaque de não lidos, automações com o usuário de automação, janela do produto, propostas em tela cheia e campos do card. */
+  destacarNaoLidos: boolean; automacoesComUsuarioAutomacao: boolean; abrirJanelaProdutoAoAdicionar: boolean; abrirPropostasEmTelaCheia: boolean
+  camposCard: string[]
 }
 
 /** todosFunis: os demais funis, para a escolha dos destinos do remanejamento. */
@@ -64,6 +68,42 @@ const textoGanhar = ref('')
 const textoPerder = ref('')
 const corGanhar = ref('')
 const corPerder = ref('')
+const destacarNaoLidos = ref(false)
+const automacoesComUsuarioAutomacao = ref(false)
+const abrirJanelaProdutoAoAdicionar = ref(false)
+const abrirPropostasEmTelaCheia = ref(false)
+const camposCard = ref<string[]>([])
+/** Campos personalizados de negócio que o card pode mostrar. */
+const camposNegocio = ref<{ id: number; nome: string }[]>([])
+const rotuloCampoCard = (chave: string) => {
+  const sistema = CAMPOS_CARD_SISTEMA.find((c) => c.chave === chave)
+  if (sistema) return sistema.rotulo
+  const id = idDoCampoCard(chave)
+  return camposNegocio.value.find((c) => c.id === id)?.nome ?? 'Campo removido'
+}
+/** Campos que ainda podem ser adicionados ao card. */
+const camposCardDisponiveis = computed(() => [
+  ...CAMPOS_CARD_SISTEMA.map((c) => ({ chave: c.chave, rotulo: c.rotulo })),
+  ...camposNegocio.value.map((c) => ({ chave: `${PREFIXO_CAMPO_CARD}${c.id}`, rotulo: c.nome })),
+].filter((c) => !camposCard.value.includes(c.chave)))
+const cardNoPadrao = computed(() => camposCard.value.length === 0)
+const adicionarCampoCard = (chave: string) => { if (chave && camposCard.value.length < MAX_CAMPOS_CARD) camposCard.value = [...camposCard.value, chave] }
+const removerCampoCard = (i: number) => { camposCard.value = camposCard.value.filter((_, j) => j !== i) }
+function moverCampoCard(i: number, delta: -1 | 1) {
+  const j = i + delta
+  if (j < 0 || j >= camposCard.value.length) return
+  const nova = [...camposCard.value]
+  ;[nova[i], nova[j]] = [nova[j]!, nova[i]!]
+  camposCard.value = nova
+}
+/** Parte do card padrão para editar a partir dele (o padrão é o que vale com a lista vazia). */
+const personalizarCard = () => { camposCard.value = [...CAMPOS_CARD_PADRAO] }
+async function carregarCamposNegocio() {
+  try {
+    const q = montarQuery({ $filter: "EntidadeAlvo eq 'Negocio' and Ativo eq true and Nativo eq false", $select: 'Id,Nome', $orderby: 'Nome asc', $top: 100 })
+    camposNegocio.value = lista<Registro>(await odataRequest<unknown>('GET', `Campos${q}`)).map((x) => ({ id: Number(campo(x, 'Id')), nome: String(campo(x, 'Nome') ?? '') }))
+  } catch { camposNegocio.value = [] }
+}
 /** Como ficam os textos e botões com o que está digitado (sem salvar). */
 const previa = computed(() => textosFunil({
   nomeSingular: nomeSingular.value, nomePlural: nomePlural.value, unidadeFeminina: unidadeFeminina.value, icone: icone.value, cor: cor.value,
@@ -122,7 +162,10 @@ const sujo = computed(() =>
   || nomeSingular.value.trim() !== props.funil.nomeSingular || nomePlural.value.trim() !== props.funil.nomePlural
   || unidadeFeminina.value !== props.funil.unidadeFeminina || icone.value !== props.funil.icone || cor.value.toUpperCase() !== props.funil.cor.toUpperCase()
   || textoGanhar.value.trim() !== props.funil.textoGanhar || textoPerder.value.trim() !== props.funil.textoPerder
-  || corGanhar.value.toUpperCase() !== props.funil.corGanhar.toUpperCase() || corPerder.value.toUpperCase() !== props.funil.corPerder.toUpperCase())
+  || corGanhar.value.toUpperCase() !== props.funil.corGanhar.toUpperCase() || corPerder.value.toUpperCase() !== props.funil.corPerder.toUpperCase()
+  || destacarNaoLidos.value !== props.funil.destacarNaoLidos || automacoesComUsuarioAutomacao.value !== props.funil.automacoesComUsuarioAutomacao
+  || abrirJanelaProdutoAoAdicionar.value !== props.funil.abrirJanelaProdutoAoAdicionar || abrirPropostasEmTelaCheia.value !== props.funil.abrirPropostasEmTelaCheia
+  || !mesmosCamposCard(camposCard.value, props.funil.camposCard))
 
 function preencher() {
   nome.value = props.funil.nome
@@ -156,6 +199,11 @@ function preencher() {
   textoPerder.value = props.funil.textoPerder
   corGanhar.value = props.funil.corGanhar
   corPerder.value = props.funil.corPerder
+  destacarNaoLidos.value = props.funil.destacarNaoLidos
+  automacoesComUsuarioAutomacao.value = props.funil.automacoesComUsuarioAutomacao
+  abrirJanelaProdutoAoAdicionar.value = props.funil.abrirJanelaProdutoAoAdicionar
+  abrirPropostasEmTelaCheia.value = props.funil.abrirPropostasEmTelaCheia
+  camposCard.value = [...props.funil.camposCard]
 }
 
 async function carregarEtapas() {
@@ -196,6 +244,9 @@ async function salvarFunil() {
       Icone: icone.value || null, Cor: cor.value || null,
       TextoGanhar: textoGanhar.value.trim() || null, TextoPerder: textoPerder.value.trim() || null,
       CorGanhar: corGanhar.value || null, CorPerder: corPerder.value || null,
+      DestacarNaoLidos: destacarNaoLidos.value, AutomacoesComUsuarioAutomacao: automacoesComUsuarioAutomacao.value,
+      AbrirJanelaProdutoAoAdicionar: abrirJanelaProdutoAoAdicionar.value, AbrirPropostasEmTelaCheia: abrirPropostasEmTelaCheia.value,
+      CamposCard: camposCard.value,
     })
     toast.success('Funil salvo.')
     emit('alterado')
@@ -300,8 +351,10 @@ watch(() => [props.funil.nome, props.funil.descricao, props.funil.proibirRetorno
   props.funil.exigirContato, props.funil.exigirItens, props.funil.exigirDadosCliente, props.funil.exigirMotivoPerda,
   props.funil.ganharUltima, props.funil.remanejamento, props.funil.usuarios.join(), props.funil.equipes.join(), props.funil.perfis.join(),
   props.funil.funisDestino.join(), props.funil.formularioId, props.funil.formularioRapidoId,
-  props.funil.podeGanhar, props.funil.podePerder, props.funil.podeGerarPropostas, props.funil.podeMesclarNegocios, props.funil.permiteKanban, props.funil.permiteTabela], preencher)
-onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso(); void carregarFormularios() })
+  props.funil.podeGanhar, props.funil.podePerder, props.funil.podeGerarPropostas, props.funil.podeMesclarNegocios, props.funil.permiteKanban, props.funil.permiteTabela,
+  props.funil.destacarNaoLidos, props.funil.automacoesComUsuarioAutomacao, props.funil.abrirJanelaProdutoAoAdicionar, props.funil.abrirPropostasEmTelaCheia,
+  props.funil.camposCard.join()], preencher)
+onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso(); void carregarFormularios(); void carregarCamposNegocio() })
 </script>
 
 <template>
@@ -487,6 +540,51 @@ onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso(); vo
           <small>Campos a mais pedidos ao criar um negócio neste funil. Os formulários ficam em Configurações › Campos e formulários.</small>
         </label>
       </fieldset>
+      <fieldset class="fe-regras">
+        <legend>Kanban, produtos e propostas</legend>
+        <label class="fe-check">
+          <input v-model="destacarNaoLidos" type="checkbox" />
+          <span><strong>Destacar negócios com atualização não lida</strong><small>O responsável e os colaboradores veem um ponto no card e na tabela quando outra pessoa, uma automação ou uma integração altera o negócio, registra interação, atividade ou proposta depois da última vez que eles o abriram.</small></span>
+        </label>
+        <label class="fe-check">
+          <input v-model="automacoesComUsuarioAutomacao" type="checkbox" />
+          <span><strong>Executar automações com o usuário de automação</strong><small>As alterações das automações nos negócios deste funil ficam no histórico como "Usuário de automação". Desmarcado, ficam como "Automação" ou "Automação (quem disparou)".</small></span>
+        </label>
+        <label class="fe-check">
+          <input v-model="abrirJanelaProdutoAoAdicionar" type="checkbox" />
+          <span><strong>Abrir a janela do produto ao adicionar</strong><small>Depois de escolher o produto, abre o item para informar quantidade, desconto, preço, partes do kit e campos.</small></span>
+        </label>
+        <label class="fe-check">
+          <input v-model="abrirPropostasEmTelaCheia" type="checkbox" />
+          <span><strong>Abrir propostas em tela cheia</strong><small>O editor e o detalhe da proposta ocupam a tela, sem o menu, com botão para sair.</small></span>
+        </label>
+        <div class="fe-card-campos" role="group" aria-label="Campos do card do kanban">
+          <span class="fe-card-tit">Campos do card do kanban</span>
+          <p class="fe-ajuda">{{ cardNoPadrao
+            ? 'Card padrão: cliente, responsável, saúde, valor, dias na etapa e etiquetas.'
+            : `Até ${MAX_CAMPOS_CARD} campos, na ordem abaixo. O título sempre aparece.` }}</p>
+          <ol v-if="!cardNoPadrao" class="fe-card-lista">
+            <li v-for="(c, i) in camposCard" :key="c">
+              <span class="fe-num" aria-hidden="true">{{ i + 1 }}</span>
+              <span class="fe-card-nome">{{ rotuloCampoCard(c) }}</span>
+              <button type="button" class="fe-ic" :disabled="i === 0" :aria-label="`Subir ${rotuloCampoCard(c)}`" title="Subir" @click="moverCampoCard(i, -1)"><i class="mdi mdi-arrow-up" aria-hidden="true"></i></button>
+              <button type="button" class="fe-ic" :disabled="i === camposCard.length - 1" :aria-label="`Descer ${rotuloCampoCard(c)}`" title="Descer" @click="moverCampoCard(i, 1)"><i class="mdi mdi-arrow-down" aria-hidden="true"></i></button>
+              <button type="button" class="fe-ic fe-del" :aria-label="`Remover ${rotuloCampoCard(c)} do card`" title="Remover" @click="removerCampoCard(i)"><i class="mdi mdi-close" aria-hidden="true"></i></button>
+            </li>
+          </ol>
+          <div class="fe-card-acoes">
+            <button v-if="cardNoPadrao" type="button" class="fe-btn" @click="personalizarCard"><i class="mdi mdi-tune-variant" aria-hidden="true"></i> Personalizar card</button>
+            <template v-else>
+              <select class="fe-in" aria-label="Adicionar campo ao card" :disabled="camposCard.length >= MAX_CAMPOS_CARD || !camposCardDisponiveis.length"
+                @change="(e) => { adicionarCampoCard((e.target as HTMLSelectElement).value); (e.target as HTMLSelectElement).value = '' }">
+                <option value="">{{ camposCard.length >= MAX_CAMPOS_CARD ? `Máximo de ${MAX_CAMPOS_CARD} campos` : 'Adicionar campo...' }}</option>
+                <option v-for="c in camposCardDisponiveis" :key="c.chave" :value="c.chave">{{ c.rotulo }}</option>
+              </select>
+              <button type="button" class="fe-link" @click="camposCard = []">Voltar ao card padrão</button>
+            </template>
+          </div>
+        </div>
+      </fieldset>
       <div class="fe-rodape">
         <button type="button" class="fe-btn fe-primario" :disabled="!sujo || salvandoFunil" @click="salvarFunil">
           <i class="mdi" :class="salvandoFunil ? 'mdi-loading mdi-spin' : 'mdi-content-save-outline'" aria-hidden="true"></i> Salvar
@@ -538,6 +636,12 @@ onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso(); vo
 .fe-form select { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-primary); color: var(--text-primary); font-size: 13px; max-width: 420px; }
 .fe-form small { color: var(--text-muted); font-size: 11px; }
 .fe-ajuda { margin: 2px 0 8px; font-size: 12px; color: var(--text-secondary); }
+.fe-card-campos { display: flex; flex-direction: column; gap: 4px; }
+.fe-card-tit { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.fe-card-lista { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 4px; max-width: 460px; }
+.fe-card-lista li { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-secondary); }
+.fe-card-nome { flex: 1; min-width: 0; font-size: 13px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fe-card-acoes { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .fe { display: flex; flex-direction: column; gap: 16px; }
 .fe-card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
 .fe-card h3 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--text-muted); margin: 0 0 12px; }

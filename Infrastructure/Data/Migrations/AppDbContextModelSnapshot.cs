@@ -2406,11 +2406,30 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<bool>("AbrirJanelaProdutoAoAdicionar")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("AbrirPropostasEmTelaCheia")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("Ativo")
                         .HasColumnType("boolean");
 
                     b.Property<DateTime?>("AtualizadoEm")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("AutomacoesComUsuarioAutomacao")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.PrimitiveCollection<List<string>>("CamposCard")
+                        .IsRequired()
+                        .HasColumnType("text[]");
 
                     b.Property<string>("ChaveExterna")
                         .HasColumnType("text");
@@ -2433,6 +2452,11 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<string>("Descricao")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("DestacarNaoLidos")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<long>("EmpresaId")
                         .HasColumnType("bigint");
@@ -3284,6 +3308,27 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.HasIndex("PropostaId", "Ordem");
 
                     b.ToTable("ItemProposta");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.LeituraNegocio", b =>
+                {
+                    b.Property<long>("UsuarioId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("NegocioId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("AbertoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("UltimoRegistroId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("UsuarioId", "NegocioId");
+
+                    b.HasIndex("NegocioId");
+
+                    b.ToTable("LeituraNegocio");
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.ListaOpcoes", b =>
@@ -5142,6 +5187,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<long?>("NegocioId")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("RegistroId")
                         .HasColumnType("bigint");
 
@@ -5175,6 +5223,8 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.HasIndex("EmpresaId", "DataHora");
 
                     b.HasIndex("EntidadeAlvo", "RegistroId");
+
+                    b.HasIndex("NegocioId", "Id");
 
                     b.ToTable("RegistroAlteracao");
                 });
@@ -5831,6 +5881,11 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.Property<DateTime?>("UltimoAcesso")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("UsuarioAutomacao")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.HasKey("Id");
 
@@ -6687,6 +6742,21 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Navigation("Proposta");
 
                     b.Navigation("Secao");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.LeituraNegocio", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.Negocio", null)
+                        .WithMany()
+                        .HasForeignKey("NegocioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AST.Comercial.Domain.Entidades.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.ListaPreco", b =>

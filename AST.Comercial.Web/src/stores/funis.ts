@@ -36,6 +36,15 @@ export interface FunilItem {
   textoPerder: string | null
   corGanhar: string | null
   corPerder: string | null
+  /** Destaca os negócios com atualização de outra pessoa depois da última abertura do usuário. */
+  destacarNaoLidos: boolean
+  automacoesComUsuarioAutomacao: boolean
+  /** Depois de escolher o produto, abre o detalhe do item. */
+  abrirJanelaProdutoAoAdicionar: boolean
+  /** Editor e detalhe da proposta em tela cheia. */
+  abrirPropostasEmTelaCheia: boolean
+  /** Campos do card do kanban, em ordem (vazio = card padrão). Ver composables/camposCard.ts. */
+  camposCard: string[]
 }
 
 export interface UsuarioItem {
@@ -118,6 +127,11 @@ export const useFunisStore = defineStore('funis', () => {
           textoPerder: lerCampo<string | null>(f, 'TextoPerder') ?? null,
           corGanhar: lerCampo<string | null>(f, 'CorGanhar') ?? null,
           corPerder: lerCampo<string | null>(f, 'CorPerder') ?? null,
+          destacarNaoLidos: lerCampo(f, 'DestacarNaoLidos') === true,
+          automacoesComUsuarioAutomacao: lerCampo(f, 'AutomacoesComUsuarioAutomacao') === true,
+          abrirJanelaProdutoAoAdicionar: lerCampo(f, 'AbrirJanelaProdutoAoAdicionar') === true,
+          abrirPropostasEmTelaCheia: lerCampo(f, 'AbrirPropostasEmTelaCheia') === true,
+          camposCard: lerCampo<string[] | null>(f, 'CamposCard') ?? [],
         }
       })
       .sort((a, b) => a.ordem - b.ordem || a.id - b.id)

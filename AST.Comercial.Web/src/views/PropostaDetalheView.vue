@@ -18,6 +18,7 @@ import { apiAprov, type Solicitacao } from '@/components/aprovacoes/aprovacaoApi
 import { ApiError, odataAction, odataRequest, montarQuery } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { useAuthStore } from '@/stores/auth'
+import { useFunisStore } from '@/stores/funis'
 import {
   listarTodos, numeroDaProposta, vencimentoProposta, haQuantosDias, statusAprovacaoNome, statusAprovacaoVisual, paraInputData, deInputData,
   type Proposta, type ItemProposta, type ParcelaProposta, type Moeda,
@@ -29,6 +30,21 @@ const router = useRouter()
 const toast = useToast()
 
 const id = computed(() => Number(route.params.id))
+// Funil do negócio com "Abrir propostas em tela cheia": a proposta ocupa a tela, sem o menu, com botão de sair.
+const funis = useFunisStore()
+const telaCheia = ref(false)
+async function verificarTelaCheia(p: Proposta) {
+  telaCheia.value = false
+  if (!p.NegocioId) return
+  try {
+    const [n] = await Promise.all([
+      odataRequest<{ FunilId?: number }>('GET', `Negocios(${p.NegocioId})${montarQuery({ $select: 'Id,FunilId' })}`),
+      funis.carregar(),
+    ])
+    telaCheia.value = funis.funilPorId(Number(n.FunilId))?.abrirPropostasEmTelaCheia === true
+  } catch { telaCheia.value = false }
+}
+function sairDaTelaCheia() { router.push(proposta.value?.NegocioId ? `/negocios/${proposta.value.NegocioId}` : '/propostas') }
 const proposta = ref<Proposta | null>(null)
 const itens = ref<ItemProposta[]>([])
 const parcelas = ref<ParcelaProposta[]>([])
@@ -84,6 +100,7 @@ async function carregar() {
   try {
     const p = await odataRequest<Proposta>('GET', `Propostas(${id.value})`)
     proposta.value = p
+    await verificarTelaCheia(p)
     preencherForm(p)
     desconto.value = Number(p.Desconto ?? 0)
     frete.value = Number(p.CustoFrete ?? 0)
@@ -461,8 +478,9 @@ watch(id, carregar)
 </script>
 
 <template>
-  <div class="detalhe">
-    <button type="button" class="voltar" @click="router.push('/propostas')"><i aria-hidden="true" class="mdi mdi-arrow-left"></i> Propostas</button>
+  <div class="detalhe" :class="{ 'tela-cheia': telaCheia }">
+    <button v-if="telaCheia" type="button" class="sair-tela-cheia" @click="sairDaTelaCheia"><i aria-hidden="true" class="mdi mdi-close"></i> Sair</button>
+    <button v-else type="button" class="voltar" @click="router.push('/propostas')"><i aria-hidden="true" class="mdi mdi-arrow-left"></i> Propostas</button>
 
     <p v-if="carregando" class="estado">Carregando proposta...</p>
     <div v-else-if="erro" class="estado erro" role="alert">
@@ -639,6 +657,9 @@ watch(id, carregar)
 .detalhe { display: flex; flex-direction: column; gap: 14px; padding: 4px; color: var(--text-primary); }
 .voltar { align-self: flex-start; background: none; border: 0; color: var(--text-secondary); font-size: 13px; cursor: pointer; padding: 0; }
 .voltar:hover { color: var(--accent); }
+.detalhe.tela-cheia { position: fixed; inset: 0; z-index: 1500; overflow: auto; padding: 16px 24px; background: var(--bg-primary); }
+.sair-tela-cheia { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font-size: 13px; cursor: pointer; }
+.sair-tela-cheia:hover { border-color: var(--accent); color: var(--accent); }
 .estado { color: var(--text-secondary); font-size: 14px; }
 .estado.erro { color: var(--danger); }
 .cabecalho { display: flex; align-items: flex-start; gap: 18px; flex-wrap: wrap; padding: 16px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 10px; }

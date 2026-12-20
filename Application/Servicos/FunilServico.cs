@@ -30,6 +30,7 @@ public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador, 
         ValidarNomeFunil(funil);
         await ValidarAcessoERemanejamentoAsync(funil, ct);
         await ValidarStatusNegocioAsync(funil, ct);
+        await ValidarCamposCardAsync(funil, ct);
         if (!alterados.Contains(nameof(Funil.Ordem)))
             funil.Ordem = ((await db.Funis.MaxAsync(f => (int?)f.Ordem, ct)) ?? -1) + 1;
 
@@ -60,6 +61,7 @@ public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador, 
         ValidarNomeFunil(funil);
         await ValidarAcessoERemanejamentoAsync(funil, ct);
         await ValidarStatusNegocioAsync(funil, ct);
+        await ValidarCamposCardAsync(funil, ct);
         await db.SaveChangesAsync(ct);
         permissoes.InvalidarEmpresa(db.EmpresaIdAtual);
 
@@ -241,6 +243,26 @@ public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador, 
             throw new RegraNegocioException("O status padrão do funil precisa estar entre os status escolhidos.");
     }
 
+    /// <summary>
+    /// Campos do card do kanban: sem repetidos nem em branco, até <see cref="CamposCardFunil.Maximo"/>, cada um do sistema
+    /// ou "campo:{id}" de um campo personalizado (não nativo) de negócio. Lista vazia = card padrão.
+    /// </summary>
+    private async Task ValidarCamposCardAsync(Funil funil, CancellationToken ct)
+    {
+        var chaves = (funil.CamposCard ?? []).Select(c => (c ?? "").Trim()).Where(c => c.Length > 0).Distinct().ToList();
+        funil.CamposCard = chaves;
+        if (chaves.Count > CamposCardFunil.Maximo)
+            throw new RegraNegocioException($"O card do kanban aceita até {CamposCardFunil.Maximo} campos.");
+        var ids = new List<long>();
+        foreach (var chave in chaves)
+        {
+            if (CamposCardFunil.DoSistema.Contains(chave)) continue;
+            if (CamposCardFunil.IdDoCampo(chave) is { } id) { ids.Add(id); continue; }
+            throw new RegraNegocioException($"Campo do card desconhecido: \"{chave}\".");
+        }
+        if (ids.Count > 0 && await db.Campos.CountAsync(c => ids.Contains(c.Id) && c.EntidadeAlvo == EntidadeAlvo.Negocio && !c.Nativo, ct) != ids.Count)
+            throw new RegraNegocioException("Algum campo escolhido para o card não existe ou não é um campo personalizado de negócio.");
+    }
     private static void ValidarNomeFunil(Funil funil)
     {
         if (!funil.PermiteKanban && !funil.PermiteTabela)

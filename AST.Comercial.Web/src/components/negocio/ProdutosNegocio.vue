@@ -6,6 +6,7 @@ import { useToast } from '@/composables/useToast'
 import BuscaProduto, { type ProdutoBusca } from '@/components/negocio/BuscaProduto.vue'
 import DetalheEstado from '@/components/detalhe/DetalheEstado.vue'
 import EscolhaPartesKit from '@/components/produtos/EscolhaPartesKit.vue'
+import JanelaItemNegocio from '@/components/negocio/JanelaItemNegocio.vue'
 import { carregarKit, exigeEscolha, partesDoNegocio, partesPorItem, rotuloParte, type Kit, type ParteItem } from '@/composables/useKitProduto'
 
 const props = defineProps<{
@@ -15,6 +16,8 @@ const props = defineProps<{
   codigo?: string
   valorNegocio?: number | null
   fechado?: boolean
+  /** Opção do funil "Abrir a janela do produto ao adicionar": depois de escolher o produto, abre o item. */
+  abrirJanelaAoAdicionar?: boolean
 }>()
 const emit = defineEmits<{ valorAtualizado: [] }>()
 
@@ -38,6 +41,26 @@ const adicionando = ref(false)
 const aplicando = ref(false)
 // Kits: partes escolhidas de cada item e a escolha em andamento (novo kit ou troca de partes de um item)
 const partes = ref<Map<number, ParteItem[]>>(new Map())
+// Janela do item recém-adicionado (opção do funil)
+const janela = reactive<{ aberta: boolean; itemId: number | null; salvando: boolean }>({ aberta: false, itemId: null, salvando: false })
+const itemDaJanela = computed(() => linhas.value.find((l) => l.id === janela.itemId) ?? null)
+/** Recarrega a lista e, com a opção do funil ligada, abre a janela do item que acabou de entrar. */
+async function recarregarAbrindoNovo() {
+  const antes = new Set(linhas.value.map((l) => l.id))
+  await carregar(true)
+  if (!props.abrirJanelaAoAdicionar) return
+  const novo = linhas.value.find((l) => !antes.has(l.id))
+  if (novo) Object.assign(janela, { aberta: true, itemId: novo.id })
+}
+async function confirmarJanela(v: { descricao: string; quantidade: number; preco: number; desconto: number }) {
+  const l = itemDaJanela.value
+  if (!l) { janela.aberta = false; return }
+  janela.salvando = true
+  Object.assign(l, { descricao: v.descricao, quantidade: v.quantidade, preco: v.preco, desconto: v.desconto })
+  await salvar(l)
+  janela.salvando = false
+  janela.aberta = false
+}
 const escolha = reactive<{ aberta: boolean; nome: string; kit: Kit | null; atuais: number[]; produtoId: number; itemId: number | null; salvando: boolean }>({
   aberta: false, nome: '', kit: null, atuais: [], produtoId: 0, itemId: null, salvando: false,
 })
@@ -86,7 +109,7 @@ async function adicionar(p: ProdutoBusca) {
   try {
     // O servidor preenche descrição e preço (lista de preço padrão ou preço do produto)
     await odataRequest('POST', 'ItensNegocio', { NegocioId: props.negocioId, ProdutoId: p.id, Quantidade: 1 })
-    await carregar(true)
+    await recarregarAbrindoNovo()
   } catch (e) {
     toast.error(mensagemErro(e, 'Não foi possível adicionar o produto'))
   } finally {
@@ -103,7 +126,7 @@ async function adicionarKit(p: ProdutoBusca) {
       Object.assign(escolha, { aberta: true, nome: p.nome, kit, atuais: [], produtoId: p.id, itemId: null })
     } else {
       await odataRequest('POST', 'ItensNegocio@Kit', { NegocioId: props.negocioId, ProdutoId: p.id, Quantidade: 1, Partes: [] })
-      await carregar(true)
+      await recarregarAbrindoNovo()
     }
   } catch (e) {
     toast.error(mensagemErro(e, 'Não foi possível adicionar o kit'))
@@ -129,7 +152,8 @@ async function confirmarPartes(ids: number[]) {
     if (escolha.itemId == null) await odataRequest('POST', 'ItensNegocio@Kit', { NegocioId: props.negocioId, ProdutoId: escolha.produtoId, Quantidade: 1, Partes: ids })
     else await odataRequest('PUT', `ItensNegocio@Kit(${escolha.itemId})`, { Partes: ids })
     escolha.aberta = false
-    await carregar(true)
+    if (escolha.itemId == null) await recarregarAbrindoNovo()
+    else await carregar(true)
   } catch (e) {
     toast.error(mensagemErro(e, 'Não foi possível salvar as partes do kit'))
   } finally {
@@ -288,6 +312,11 @@ onMounted(() => carregar())
         </div>
       </div>
     </DetalheEstado>
+    <JanelaItemNegocio
+      v-if="itemDaJanela" v-model="janela.aberta" :descricao="itemDaJanela.descricao" :quantidade="itemDaJanela.quantidade" :preco="itemDaJanela.preco"
+      :desconto="itemDaJanela.desconto" :partes="partes.get(itemDaJanela.id)" :simbolo="simbolo" :codigo="codigo" :salvando="janela.salvando"
+      @confirmar="confirmarJanela" @trocar-partes="trocarPartes(itemDaJanela)"
+    />
     <EscolhaPartesKit v-model="escolha.aberta" :produto-nome="escolha.nome" :kit="escolha.kit" :atuais="escolha.atuais" :salvando="escolha.salvando" :simbolo="simbolo" @confirmar="confirmarPartes" />
   </div>
 </template>

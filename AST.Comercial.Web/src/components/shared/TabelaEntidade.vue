@@ -62,6 +62,8 @@ const props = withDefaults(defineProps<{
   versaoColunas?: number
   /** Parâmetros extras da consulta (chave=valor, já codificados), ex.: filtros por campos de produto. A lista recarrega quando muda. */
   consultaExtra?: string[]
+  /** Ids de registros em destaque (ex.: negócios com atualização não lida): ponto ao lado do título. */
+  destaqueIds?: number[]
 }>(), {
   ordenacaoPadrao: 'Nome asc',
   placeholderBusca: 'Buscar...',
@@ -416,6 +418,7 @@ onMounted(() => {
           <li v-if="carregando && !itens.length" class="te-cartao-msg">Carregando...</li>
           <li v-for="item in itens" :key="item.Id">
             <button type="button" class="te-cartao" @click="abrirEditar(item.Id)">
+              <span v-if="destaqueIds?.includes(item.Id)" class="te-novo" title="Atualização não lida" role="img" aria-label="Atualização não lida"></span>
               <strong v-if="colunaTitulo">{{ colunaTitulo.tipo === 'avatar' ? (item[colunaTitulo.campo] ?? '-') : formatarValor(item, colunaTitulo) }}</strong>
               <span v-for="col in colunasCartao" :key="col.campo" class="te-cartao-linha">
                 <small>{{ col.label }}</small>
@@ -437,9 +440,10 @@ onMounted(() => {
             </thead>
             <tbody>
               <tr v-if="carregando && !itens.length"><td :colspan="colunasAtivas.length" class="msg">Carregando...</td></tr>
-              <tr v-for="item in itens" :key="item.Id" class="row-click" @click="abrirEditar(item.Id)">
+              <tr v-for="item in itens" :key="item.Id" class="row-click" :class="{ 'row-novo': destaqueIds?.includes(item.Id) }" @click="abrirEditar(item.Id)">
                 <td v-for="col in colunasAtivas" :key="col.campo">
                   <div v-if="col.tipo === 'avatar'" class="cell-avatar">
+                    <span v-if="destaqueIds?.includes(item.Id)" class="te-novo" title="Atualização não lida" role="img" aria-label="Atualização não lida"></span>
                     <div class="avatar-mini">{{ inicialDe(item[col.campo]) }}</div>
                     <span>{{ item[col.campo] ?? '-' }}</span>
                   </div>
@@ -496,6 +500,8 @@ th .mdi{font-size:12px;color:var(--accent);margin-left:4px}
 td{padding:11px 16px;border-bottom:1px solid var(--border);color:var(--text-secondary)}
 tr:hover td{background:var(--bg-elevated)}
 .msg{text-align:center;padding:60px 20px;color:var(--text-muted);font-size:14px}
+.te-novo{flex-shrink:0;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.row-novo td{font-weight:600}
 .cell-avatar{display:flex;align-items:center;gap:10px;color:var(--text-primary);font-weight:500}
 .avatar-mini{width:30px;height:30px;border-radius:50%;background:var(--accent);color:#000;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0}
 .badge{background:var(--bg-elevated);border:1px solid var(--border);padding:3px 10px;border-radius:4px;font-size:11px;color:var(--text-secondary)}

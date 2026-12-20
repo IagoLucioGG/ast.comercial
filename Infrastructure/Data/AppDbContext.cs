@@ -109,6 +109,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Cliente> Clientes => Set<Cliente>();
     public DbSet<ColaboradorNegocio> ColaboradoresNegocio => Set<ColaboradorNegocio>();
     public DbSet<ColaboradorCliente> ColaboradoresCliente => Set<ColaboradorCliente>();
+    public DbSet<LeituraNegocio> LeiturasNegocio => Set<LeituraNegocio>();
     public DbSet<PessoaContato> PessoasContato => Set<PessoaContato>();
     public DbSet<Negocio> Negocios => Set<Negocio>();
     public DbSet<Funil> Funis => Set<Funil>();
@@ -269,6 +270,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 var filtroAtivo = System.Linq.Expressions.Expression.Equal(ativoProp, System.Linq.Expressions.Expression.Constant(true));
                 var filtroCompleto = System.Linq.Expressions.Expression.AndAlso(filtroEmpresa, filtroAtivo);
 
+                // O usuário de automação da empresa é técnico: fora de listas, buscas e escolhas (leituras diretas usam IgnoreQueryFilters).
+                if (entityType.ClrType == typeof(Usuario))
+                    filtroCompleto = System.Linq.Expressions.Expression.AndAlso(filtroCompleto,
+                        System.Linq.Expressions.Expression.Not(System.Linq.Expressions.Expression.Property(parameter, nameof(Usuario.UsuarioAutomacao))));
                 // Visibilidade por dono (escopo Próprios/Equipe) para as entidades que têm ResponsavelId.
                 // Negócios, clientes e contatos (pelo cliente) também alcançam quem é colaborador.
                 if (entityType.ClrType == typeof(Negocio))
@@ -673,6 +678,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 EntidadeAlvo = entidadeAlvo,
                 RegistroId = registroId,
                 Titulo = raiz is not null ? ObterTitulo(raiz) : null,
+                NegocioId = NegocioDoRegistro(entidades),
                 DadosAntes = dadosAntes,
                 DadosDepois = dadosDepois
             };
@@ -692,6 +698,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             r.EmpresaId ??= EmpresaIdAtual > 0 ? EmpresaIdAtual : null;
             r.UsuarioId ??= UsuarioIdAtual;
             r.UsuarioNome ??= UsuarioNomeAtual;
+            // Interações e registros de automação de negócio também contam para o "não lido".
+            if (r.NegocioId is null && r.EntidadeAlvo == Domain.Entidades.EntidadeAlvo.Negocio && r.RegistroId > 0
+                && r.Acao is "Interacao" or "AutomacaoExecutada")
+                r.NegocioId = r.RegistroId;
         }
 
         NormalizarDatasParaUtc();
@@ -706,6 +716,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             foreach (var (registro, raiz, entidades) in criadosSemId)
             {
                 registro.RegistroId = raiz.Id;
+                if (raiz is Negocio) registro.NegocioId = raiz.Id;
                 registro.DadosDepois = SerializarSnapshotCompleto(raiz, entidades);
             }
             await base.SaveChangesAsync(cancellationToken);
@@ -828,6 +839,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         _ => (null, 0)
     };
 
+    /// <summary>Negócio a que as alterações agrupadas pertencem (o negócio, sua proposta, atividade ou valor de campo), se houver.</summary>
+    private static long? NegocioDoRegistro(List<object> entidades)
+    {
+        foreach (var e in entidades)
+        {
+            long? id = e switch
+            {
+                Negocio n => n.Id,
+                Proposta p => p.NegocioId,
+                Atividade a => a.NegocioId,
+                ValorCampo v when v.EntidadeAlvo == Domain.Entidades.EntidadeAlvo.Negocio => v.RegistroId,
+                _ => null,
+            };
+            if (id is > 0) return id;
+        }
+        return null;
+    }
     private static string? ObterTitulo(EntidadeBase entidade) => entidade switch
     {
         Cliente c => c.Nome,

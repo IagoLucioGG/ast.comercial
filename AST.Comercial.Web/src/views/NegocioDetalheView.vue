@@ -26,6 +26,7 @@ import RemanejarNegocioModal from '@/components/negocio/RemanejarNegocioModal.vu
 import BotaoMesclar from '@/components/mesclagem/BotaoMesclar.vue'
 import AtividadeForm from '@/components/atividades/AtividadeForm.vue'
 import { useIndicadoresNegocio } from '@/composables/useIndicadoresNegocio'
+import { useNegociosNaoLidos } from '@/composables/useNegociosNaoLidos'
 
 const route = useRoute()
 const toast = useToast()
@@ -131,7 +132,7 @@ const camposPadrao = computed<CampoDef[]>(() => [
 /** Formulário da aba Dados definido no funil do negócio (nulo = formulário padrão de Negócio). */
 const formularioDoFunil = ref<number | null>(null)
 /** O funil pode desligar ganhar, perder e gerar propostas (o servidor também recusa). */
-const opcoesFunil = ref({ podeGanhar: true, podePerder: true, podeGerarPropostas: true, podeMesclarNegocios: true })
+const opcoesFunil = ref({ podeGanhar: true, podePerder: true, podeGerarPropostas: true, podeMesclarNegocios: true, abrirJanelaProduto: false })
 /** Nome da unidade, ícone, cor e botões do funil do negócio. */
 const aparenciaFunil = ref<AparenciaFunil | null>(null)
 const textos = computed(() => textosFunil(aparenciaFunil.value))
@@ -143,7 +144,7 @@ async function carregarAuxiliares() {
   apiRequest<StatusFunil[]>('GET', `/api/funis/${funilId}/status-negocio`)
     .then((l) => { statusFunil.value = l.filter((s) => s.tipoBase === 'Aberto') })
     .catch(() => { statusFunil.value = [] })
-  odataRequest<Registro>('GET', `Funis(${funilId})?$select=Id,FormularioId,PodeGanhar,PodePerder,PodeGerarPropostas,PodeMesclarNegocios,NomeSingular,NomePlural,UnidadeFeminina,Icone,Cor,TextoGanhar,TextoPerder,CorGanhar,CorPerder`)
+  odataRequest<Registro>('GET', `Funis(${funilId})?$select=Id,FormularioId,PodeGanhar,PodePerder,PodeGerarPropostas,PodeMesclarNegocios,AbrirJanelaProdutoAoAdicionar,NomeSingular,NomePlural,UnidadeFeminina,Icone,Cor,TextoGanhar,TextoPerder,CorGanhar,CorPerder`)
     .then((f) => {
       formularioDoFunil.value = campo<number | null>(f, 'FormularioId') ?? null
       aparenciaFunil.value = {
@@ -154,7 +155,7 @@ async function carregarAuxiliares() {
       }
       opcoesFunil.value = {
         podeGanhar: campo(f, 'PodeGanhar') !== false, podePerder: campo(f, 'PodePerder') !== false, podeGerarPropostas: campo(f, 'PodeGerarPropostas') !== false,
-        podeMesclarNegocios: campo(f, 'PodeMesclarNegocios') !== false,
+        podeMesclarNegocios: campo(f, 'PodeMesclarNegocios') !== false, abrirJanelaProduto: campo(f, 'AbrirJanelaProdutoAoAdicionar') === true,
       }
     })
     .catch(() => { formularioDoFunil.value = null })
@@ -176,6 +177,7 @@ async function carregarAuxiliares() {
 
 // ---- próximo passo: próxima atividade, dias sem movimentação e atalhos ----
 const indicadores = useIndicadoresNegocio()
+const naoLidos = useNegociosNaoLidos()
 const indicador = computed(() => indicadores.porId.value[id.value] ?? null)
 const proxima = computed(() => indicador.value?.proximaAtividade ?? null)
 const proximaAtrasada = computed(() => !!proxima.value?.dataVencimento && new Date(proxima.value.dataVencimento) < new Date())
@@ -208,7 +210,10 @@ async function iniciar() {
   etapas.value = []
   auxPronto.value = false
   await carregar(id.value)
-  if (negocio.value) await Promise.all([carregarAuxiliares(), indicadores.recarregar([id.value])])
+  if (negocio.value) {
+    naoLidos.marcarLido(id.value) // abriu o negócio: tira o destaque de "atualização não lida"
+    await Promise.all([carregarAuxiliares(), indicadores.recarregar([id.value])])
+  }
   auxPronto.value = true
 }
 
@@ -414,7 +419,7 @@ onMounted(iniciar)
           <PropostasEntidade v-else-if="abaAtiva === 'propostas'" filtro-campo="NegocioId" :pai-id="id" :nova-query="{ negocioId: id, ...(clienteId ? { clienteId } : {}) }" :sem-nova="!opcoesFunil.podeGerarPropostas" />
           <ProdutosNegocio
             v-else-if="abaAtiva === 'produtos'" :negocio-id="id" :simbolo="moeda?.simbolo" :codigo="moeda?.codigo"
-            :valor-negocio="campo(negocio, 'Valor')" :fechado="fechado" @valor-atualizado="recarregar"
+            :valor-negocio="campo(negocio, 'Valor')" :fechado="fechado" :abrir-janela-ao-adicionar="opcoesFunil.abrirJanelaProduto" @valor-atualizado="recarregar"
           />
           <ChecklistNegocio v-else-if="abaAtiva === 'checklist'" :negocio-id="id" :etapa-id="etapaAtualId" :fechado="fechado" />
           <TimelineEntidade v-else :key="chaveTimeline" entidade="Negocio" endpoint="Negocios" :registro-id="id" :nomes="nomesTimeline" />

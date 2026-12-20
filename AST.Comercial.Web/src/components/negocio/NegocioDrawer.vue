@@ -10,6 +10,7 @@ import { corEtiqueta, type EtiquetaResumo, type IndicadorNegocio } from '@/compo
 import { useAst } from '@/composables/useAst'
 import { usePermissoes } from '@/composables/usePermissoes'
 import { useToast } from '@/composables/useToast'
+import { useNegociosNaoLidos } from '@/composables/useNegociosNaoLidos'
 import ColaboradoresRegistro from '@/components/detalhe/ColaboradoresRegistro.vue'
 
 const props = defineProps<{ negocioId: number | null; indicador?: IndicadorNegocio | null }>()
@@ -20,6 +21,7 @@ const store = useFunisStore()
 const ast = useAst()
 const toast = useToast()
 const { pode } = usePermissoes()
+const naoLidos = useNegociosNaoLidos()
 
 interface Atividade { id: number; titulo: string; tipo: string; dataVencimento: string | null; concluida: boolean; criadoEm: string }
 const negocio = ref<Record<string, unknown> | null>(null)
@@ -96,7 +98,10 @@ async function carregar(id: number) {
   }
 }
 
-watch(() => props.negocioId, (id) => { editandoEtq.value = false; if (id !== null) carregar(id) }, { immediate: true })
+watch(() => props.negocioId, (id) => {
+  editandoEtq.value = false
+  if (id !== null) { carregar(id); naoLidos.marcarLido(id) } // abriu o negócio: tira o destaque de não lido
+}, { immediate: true })
 
 async function editarEtiquetas() {
   selecionadas.value = (props.indicador?.etiquetas ?? []).map((e) => e.id)

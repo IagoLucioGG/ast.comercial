@@ -15,7 +15,7 @@ public static class ContextoFormula
     private static readonly HashSet<string> PropriedadesIgnoradas =
     [
         "Id", "EmpresaId", "CriadoEm", "AtualizadoEm", "Ativo", "OutrasPropriedades",
-        "SenhaHash", "TokenIntegracao"
+        "SenhaHash", "TokenIntegracao", "SenhaAlteradaEm", "MfaSegredoCifrado", "MfaUltimoPasso", "MfaTentativasFalhas", "MfaBloqueadoAte"
     ];
 
     private static readonly HashSet<Type> TiposIgnorados =

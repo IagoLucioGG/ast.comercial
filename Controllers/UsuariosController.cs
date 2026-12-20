@@ -82,6 +82,19 @@ public class UsuariosController(IUsuarioServico servico) : ODataController
         catch (InvalidOperationException ex) { return BadRequest(new { erro = ex.Message }); }
     }
 
+    /// <summary>Administrador: remove o MFA do usuário (perdeu o celular). Encerra as sessões abertas dele.</summary>
+    [HttpPost("odata/Usuarios({key})/RedefinirMfa")]
+    public async Task<ActionResult> RedefinirMfa(long key, CancellationToken ct)
+    {
+        try
+        {
+            await servico.RedefinirMfaAsync(key, ct);
+            return NoContent();
+        }
+        catch (KeyNotFoundException) { return NotFound(); }
+        catch (InvalidOperationException ex) { return BadRequest(new { erro = ex.Message }); }
+    }
+
     [HttpGet("odata/Usuarios@Perfis")]
     public ActionResult ObterPerfis()
     {

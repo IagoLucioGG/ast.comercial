@@ -25,6 +25,27 @@ public class Empresa : EntidadeBase
     /// <summary>Nome do ERP, só para exibição (opcional).</summary>
     public string? NomeErp { get; set; }
 
+    // ---- Política de senha e MFA (padrão = comportamento anterior: só o tamanho mínimo de 8) ----
+
+    /// <summary>Tamanho mínimo da senha.</summary>
+    public int SenhaTamanhoMinimo { get; set; } = 8;
+    public bool SenhaExigeMaiuscula { get; set; }
+    public bool SenhaExigeMinuscula { get; set; }
+    public bool SenhaExigeNumero { get; set; }
+    public bool SenhaExigeSimbolo { get; set; }
+
+    /// <summary>Dias de validade da senha (0 = não expira).</summary>
+    public int SenhaExpiracaoDias { get; set; }
+
+    /// <summary>Avisa o usuário quando faltam até N dias para a senha vencer.</summary>
+    public int SenhaAvisoDias { get; set; } = 7;
+
+    /// <summary>Não permite repetir as últimas N senhas (0 = sem histórico).</summary>
+    public int SenhaHistoricoQtd { get; set; }
+
+    /// <summary>Todos os usuários precisam ter verificação em duas etapas (TOTP).</summary>
+    public bool MfaObrigatorio { get; set; }
+
     public ICollection<Usuario> Usuarios { get; set; } = [];
     public ICollection<ValorCampo> OutrasPropriedades { get; set; } = [];
 }

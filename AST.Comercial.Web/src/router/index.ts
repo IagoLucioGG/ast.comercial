@@ -46,6 +46,8 @@ const router = createRouter({
         { path: 'metas', name: 'metas', component: () => import('../views/MetasView.vue'), meta: { entidade: 'Meta', titulo: 'Metas' } },
         // Caixa de aprovações: aberta a qualquer usuário (o servidor confere se ele é aprovador).
         { path: 'aprovacoes', name: 'aprovacoes', component: () => import('../views/AprovacoesView.vue') },
+        // Senha e verificação em duas etapas do próprio usuário (qualquer perfil).
+        { path: 'minha-conta', name: 'minha-conta', component: () => import('../views/MinhaContaView.vue'), meta: { titulo: 'Minha conta' } },
         { path: 'admin', name: 'admin', component: () => import('../views/AdminView.vue'), meta: { somenteAdmin: true, titulo: 'Administração' },
           children: [
             { path: ':painel', name: 'admin-painel', component: () => import('../views/AdminView.vue') },
@@ -53,6 +55,13 @@ const router = createRouter({
         },
         { path: 'admin/modelo-documento/:id', name: 'editor-modelo', component: () => import('../views/EditorModeloView.vue'), meta: { somenteAdmin: true, titulo: 'Administração' } },
       ],
+    },
+    {
+      // Senha vencida ou MFA exigido: sem o layout do sistema (o servidor recusa o resto até resolver).
+      path: '/acesso-restrito',
+      name: 'acesso-restrito',
+      component: () => import('../views/MinhaContaView.vue'),
+      props: { restrito: true },
     },
     {
       // Página pública de aceite da proposta (sem login e sem layout)
@@ -75,8 +84,13 @@ router.beforeEach(async (to) => {
     return { name: 'login' }
   }
 
+  // Sessão restrita: só a tela que resolve a pendência. Sem pendência, ela leva para "Minha conta".
+  const restricao = token ? localStorage.getItem('restricao') : null
+  if (restricao && !to.meta.public && to.name !== 'acesso-restrito') return { name: 'acesso-restrito' }
+  if (!restricao && to.name === 'acesso-restrito') return { name: token ? 'minha-conta' : 'login' }
+
   if (to.name === 'login' && token) {
-    return { name: 'home' }
+    return restricao ? { name: 'acesso-restrito' } : { name: 'home' }
   }
 
   // Permissões do perfil: rota sem permissão de Ver volta ao Resumo com aviso.

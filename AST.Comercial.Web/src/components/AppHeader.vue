@@ -123,6 +123,9 @@ onBeforeUnmount(() => {
             <i class="mdi" :class="tema.dark ? 'mdi-weather-sunny' : 'mdi-weather-night'" aria-hidden="true"></i>
             {{ tema.dark ? 'Tema claro' : 'Tema escuro' }}
           </button>
+          <button class="hd-item" type="button" role="menuitem" @click="router.push({ name: 'minha-conta' }); menuAberto = false">
+            <i class="mdi mdi-account-lock-outline" aria-hidden="true"></i> Minha conta
+          </button>
           <button class="hd-item" type="button" role="menuitem" @click="ajudaAberta = true; menuAberto = false">
             <i class="mdi mdi-keyboard-outline" aria-hidden="true"></i> Atalhos de teclado
           </button>

@@ -243,6 +243,9 @@ public static partial class MapaPermissaoRotas
         {
             if (acao == AcaoPermissao.Ver && sub is null && extras.Length == 0 && EhListaDeSelecaoDeUsuarios(query))
                 return RegraRota.Livre;
+            // Redefinir o MFA de alguém é ato do administrador.
+            if (ehPostDeAcao && extras[0].Equals("RedefinirMfa", StringComparison.OrdinalIgnoreCase))
+                return new RegraRota(TipoRegra.SomenteAdministrador);
             if (ehPostDeAcao && extras[0].Equals("AlterarSenha", StringComparison.OrdinalIgnoreCase) &&
                 usuarioId is not null && ChaveDe(primeiro) == usuarioId)
                 return RegraRota.Livre;
@@ -311,6 +314,7 @@ public static partial class MapaPermissaoRotas
         var recurso = seg[1].ToLowerInvariant();
         switch (recurso)
         {
+            case "mfa":          // MFA do próprio usuário (o controller só mexe no usuário logado)
             case "autenticacao": // login/refresh são anônimos; logout só precisa estar autenticado
             case "publico":      // anônimo
             case "permissoes":   // o controller decide (matriz e PUT = Administrador; catálogo e "minhas" = qualquer usuário)

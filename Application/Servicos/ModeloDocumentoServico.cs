@@ -46,6 +46,9 @@ public class ModeloDocumentoServico(AppDbContext db) : IModeloDocumentoServico
     /// </summary>
     private async Task AplicarRegrasAsync(ModeloDocumento m, CancellationToken ct)
     {
+        if (!Enum.IsDefined(m.Tipo)) throw new RegraNegocioException("Tipo inválido: use Proposta ou Documento.");
+        if (m.FormularioId is { } formularioId && !await db.Formularios.AnyAsync(f => f.Id == formularioId && f.EntidadeAlvo == EntidadeAlvo.Proposta, ct))
+            throw new RegraNegocioException("O formulário do modelo precisa ser um formulário de proposta.");
         m.EquipesPermitidas = [.. m.EquipesPermitidas.Distinct()];
         m.FunisPermitidos = [.. m.FunisPermitidos.Distinct()];
         m.FunisPadrao = [.. m.FunisPadrao.Distinct()];
@@ -61,7 +64,7 @@ public class ModeloDocumentoServico(AppDbContext db) : IModeloDocumentoServico
         if (m.FunisPermitidos.Count > 0 && m.FunisPadrao.Except(m.FunisPermitidos).Any())
             throw new RegraNegocioException("O modelo só pode ser padrão em funis em que ele pode ser usado.");
 
-        var outros = await db.ModelosDocumento.Where(x => x.Id != m.Id && x.EntidadeAlvo == m.EntidadeAlvo
+        var outros = await db.ModelosDocumento.Where(x => x.Id != m.Id && x.EntidadeAlvo == m.EntidadeAlvo && x.Tipo == m.Tipo
             && (x.Padrao || x.FunisPadrao.Count > 0)).ToListAsync(ct);
         foreach (var o in outros)
         {
@@ -115,7 +118,7 @@ public class ModeloDocumentoServico(AppDbContext db) : IModeloDocumentoServico
         var nome = $"Cópia de {o.Nome}";
         var copia = new ModeloDocumento
         {
-            EmpresaId = db.EmpresaIdAtual, Nome = nome.Length > 300 ? nome[..300] : nome, Descricao = o.Descricao, EntidadeAlvo = o.EntidadeAlvo,
+            EmpresaId = db.EmpresaIdAtual, Nome = nome.Length > 300 ? nome[..300] : nome, Descricao = o.Descricao, EntidadeAlvo = o.EntidadeAlvo, Tipo = o.Tipo, FormularioId = o.FormularioId,
             Ordem = o.Ordem, CabecalhoHtml = o.CabecalhoHtml, RodapeHtml = o.RodapeHtml, MargemSuperior = o.MargemSuperior,
             MargemInferior = o.MargemInferior, MargemLateral = o.MargemLateral, QuebraEntreSecoes = o.QuebraEntreSecoes,
             AlturaCabecalho = o.AlturaCabecalho, AlturaRodape = o.AlturaRodape, NumerarPaginas = o.NumerarPaginas,

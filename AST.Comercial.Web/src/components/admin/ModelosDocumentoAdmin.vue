@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiModal from '@/components/ui/UiModal.vue'
+import UiTabs from '@/components/ui/UiTabs.vue'
 import { apiRequest, montarQuery, odataDelete, odataPost, odataRequest, odataTodos } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import './comum/admin-comum.css'
@@ -11,14 +12,25 @@ import './comum/admin-comum.css'
  * Lista dos modelos de documento: onde cada um vale (padrão, equipes, funis) e as ações. A edição é na tela do editor.
  */
 interface Modelo {
-  Id: number; Nome: string; Descricao: string | null; EntidadeAlvo: string; Padrao: boolean; Ordem: number
+  Id: number; Nome: string; Descricao: string | null; EntidadeAlvo: string; Tipo?: string; FormularioId?: number | null; Padrao: boolean; Ordem: number
   EquipesPermitidas?: number[]; FunisPermitidos?: number[]; FunisPadrao?: number[]
 }
 interface Opcao { Id: number; Nome: string }
 
 const router = useRouter()
 const toast = useToast()
-const modelos = ref<Modelo[]>([])
+const todos = ref<Modelo[]>([])
+type TipoModelo = 'Proposta' | 'Documento'
+/** Aba aberta: cada modelo é de um tipo, e o padrão (da empresa e dos funis) vale dentro do tipo. */
+const aba = ref<TipoModelo>('Proposta')
+const tipoDe = (m: Modelo): TipoModelo => (m.Tipo === 'Documento' ? 'Documento' : 'Proposta')
+const modelos = computed(() => todos.value.filter((m) => tipoDe(m) === aba.value))
+const abas = computed(() => [
+  { chave: 'Proposta', rotulo: 'Propostas', contador: todos.value.filter((m) => tipoDe(m) === 'Proposta').length },
+  { chave: 'Documento', rotulo: 'Documentos', contador: todos.value.filter((m) => tipoDe(m) === 'Documento').length },
+])
+const formularios = ref<Opcao[]>([])
+const nomeFormulario = computed(() => new Map(formularios.value.map((f) => [f.Id, f.Nome])))
 const equipes = ref<Opcao[]>([])
 const funis = ref<Opcao[]>([])
 const carregando = ref(true)
@@ -33,15 +45,17 @@ async function carregar() {
   carregando.value = true
   erro.value = ''
   try {
-    const [ms, es, fs] = await Promise.allSettled([
+    const [ms, es, fs, fo] = await Promise.allSettled([
       odataTodos<Modelo>(`ModelosDocumento${montarQuery({ $orderby: 'Ordem,Nome,Id' })}`),
       odataTodos<Opcao>(`Equipes${montarQuery({ $select: 'Id,Nome', $orderby: 'Nome,Id' })}`),
       odataTodos<Opcao>(`Funis${montarQuery({ $select: 'Id,Nome', $orderby: 'Ordem,Nome,Id' })}`),
+      odataTodos<Opcao>(`Formularios${montarQuery({ $filter: "EntidadeAlvo eq 'Proposta'", $select: 'Id,Nome', $orderby: 'Nome,Id' })}`),
     ])
     if (ms.status === 'rejected') throw ms.reason
-    modelos.value = ms.value
+    todos.value = ms.value
     equipes.value = es.status === 'fulfilled' ? es.value : []
     funis.value = fs.status === 'fulfilled' ? fs.value : []
+    formularios.value = fo.status === 'fulfilled' ? fo.value : []
   } catch (e) {
     erro.value = e instanceof Error ? e.message : 'Não foi possível carregar os modelos.'
   } finally {
@@ -60,7 +74,7 @@ async function criar() {
   if (!nome) return
   ocupado.value = true
   try {
-    const m = await odataPost<Modelo>('ModelosDocumento', { Nome: nome, Descricao: novoForm.value.Descricao.trim() || null, EntidadeAlvo: 'Proposta' })
+    const m = await odataPost<Modelo>('ModelosDocumento', { Nome: nome, Descricao: novoForm.value.Descricao.trim() || null, EntidadeAlvo: 'Proposta', Tipo: aba.value })
     novoAberto.value = false
     editar(m)
   } catch (e) {
@@ -132,12 +146,15 @@ onMounted(carregar)
       <span class="adm-total">{{ modelos.length === 1 ? '1 modelo' : `${modelos.length} modelos` }}</span>
     </div>
 
+    <UiTabs v-model="aba" :abas="abas" />
     <p v-if="carregando" class="adm-vazio" role="status">Carregando...</p>
     <div v-else-if="erro" class="adm-erro" role="alert">
       <p>{{ erro }}</p>
       <button type="button" class="adm-btn" @click="carregar">Tentar novamente</button>
     </div>
-    <p v-else-if="!modelos.length" class="adm-vazio">Nenhum modelo. Crie o primeiro para gerar o documento (e o PDF) das propostas.</p>
+    <p v-else-if="!modelos.length" class="adm-vazio">
+      {{ aba === 'Documento' ? 'Nenhum modelo de documento. Crie o primeiro para gerar contratos e termos.' : 'Nenhum modelo de proposta. Crie o primeiro para gerar o documento (e o PDF) das propostas.' }}
+    </p>
 
     <div v-else class="adm-tabela-wrap">
       <table class="adm-tabela" aria-label="Modelos de documento">
@@ -154,6 +171,7 @@ onMounted(carregar)
               <div class="md-chips">
                 <UiBadge v-if="m.Padrao" tom="destaque">Padrão da empresa</UiBadge>
                 <UiBadge v-if="m.FunisPadrao?.length" tom="info" :title="nomes(m.FunisPadrao, nomeFunil)">Padrão em {{ nomes(m.FunisPadrao, nomeFunil) }}</UiBadge>
+                <UiBadge v-if="m.FormularioId" tom="info">Formulário: {{ nomeFormulario.get(m.FormularioId) ?? `#${m.FormularioId}` }}</UiBadge>
                 <UiBadge :title="m.EquipesPermitidas?.length ? nomes(m.EquipesPermitidas, nomeEquipe) : undefined">
                   Equipes: {{ m.EquipesPermitidas?.length ? nomes(m.EquipesPermitidas, nomeEquipe) : 'todas' }}
                 </UiBadge>
@@ -176,7 +194,7 @@ onMounted(carregar)
       <form class="adm-form" @submit.prevent="criar">
         <div class="adm-campo">
           <label for="md-nome">Nome <span class="adm-obrig">*</span></label>
-          <input id="md-nome" v-model="novoForm.Nome" class="adm-input" placeholder="Ex.: Proposta comercial" maxlength="200" />
+          <input id="md-nome" v-model="novoForm.Nome" class="adm-input" :placeholder="aba === 'Documento' ? 'Ex.: Contrato de serviço' : 'Ex.: Proposta comercial'" maxlength="200" />
         </div>
         <div class="adm-campo">
           <label for="md-desc">Descrição</label>

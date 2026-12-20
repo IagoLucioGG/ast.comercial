@@ -52,6 +52,8 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
         await ExigirRegistroAsync(db, entidade, registroId, ct);
         if (entidade == EntidadeAlvo.Proposta) await Propostas.RevisoesProposta.ExigirUltimaAsync(db, registroId, ct);
         if (valores.Count == 0) return;
+        // Proposta com modelo que tem formulário: os obrigatórios desse formulário também valem aqui.
+        var exigidosForm = entidade == EntidadeAlvo.Proposta ? await Propostas.FormularioDoModelo.ObrigatoriosPersonalizadosAsync(db, registroId, ct) : [];
 
         var ids = valores.Keys.ToList();
         var campos = await db.Campos.Include(c => c.Opcoes).Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
@@ -103,7 +105,7 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
                 throw new AcessoNegadoException($"Você não pode editar o campo \"{campo.Nome}\".");
             if (estadoAntes is { Bloqueado: true } && !MesmoValor(vc, campo, valor))
                 throw new RegraNegocioException($"O campo \"{campo.Nome}\" está bloqueado para edição neste registro.");
-            var obrigatorio = estado?.Obrigatorio ?? false;
+            var obrigatorio = (estado?.Obrigatorio ?? false) || exigidosForm.ContainsKey(campoId);
             if (ConversorValorCampo.EhVazio(valor))
             {
                 if (obrigatorio) throw new RegraNegocioException($"Preencha o campo \"{campo.Nome}\".");
@@ -146,6 +148,7 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
         var faltandoIds = estados.Values
             .Where(e => e.Obrigatorio && !valores.ContainsKey(e.CampoId) && !(existentes.TryGetValue(e.CampoId, out var atual) && atual.Ativo))
             .Select(e => e.CampoId).ToList();
+        faltandoIds.AddRange(exigidosForm.Keys.Where(k => !valores.ContainsKey(k) && !(existentes.TryGetValue(k, out var gravado) && gravado.Ativo)));
         if (faltandoIds.Count > 0)
         {
             var nome = await db.Campos.AsNoTracking().Where(c => faltandoIds.Contains(c.Id) && !c.Nativo && c.Formula == null && c.Tipo != TipoCampo.Anexo)

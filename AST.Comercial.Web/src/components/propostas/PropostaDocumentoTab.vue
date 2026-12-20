@@ -10,7 +10,7 @@ import { aoCarregarIframe } from '@/composables/alturaIframe'
  * e o documento salvo. Revisão antiga ou proposta já respondida só mostram o salvo.
  */
 const props = defineProps<{ propostaId: number; modeloInicial?: number | null; versao: number; somenteLeitura?: boolean; respondida?: boolean }>()
-const emit = defineEmits<{ gerado: [] }>()
+const emit = defineEmits<{ gerado: [modeloId: number | null] }>()
 
 interface Documento { html: string | null; avisos: string[]; modeloId: number | null; geradoEm: string | null; desatualizado: boolean }
 
@@ -69,7 +69,7 @@ async function gerar() {
     salvo.value = await pedir('GerarDocumento', modeloId.value ? { modeloId: modeloId.value } : {})
     vista.value = 'salvo'
     toast.success('Documento gerado e salvo na proposta.')
-    emit('gerado')
+    emit('gerado', salvo.value?.modeloId ?? null)
   } catch (e) {
     toast.error(e instanceof Error ? e.message : 'Não foi possível gerar o documento.')
   } finally {

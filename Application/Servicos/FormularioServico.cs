@@ -34,6 +34,8 @@ public class FormularioServico(AppDbContext db) : IFormularioServico
             if (await EmUsoEmFunilAsync(id, ct) is { } funil)
                 throw new RegraNegocioException($"Este formulário está em uso no funil \"{funil}\" e precisa continuar sendo de negócio.");
         }
+        if (entidade.EntidadeAlvo != alvoAntes && await EmUsoEmModeloAsync(id, ct) is { } modeloUsa)
+            throw new RegraNegocioException($"Este formulário está em uso no modelo \"{modeloUsa}\" e precisa continuar sendo de proposta.");
         await NormalizarAsync(entidade, id, ct);
         await db.SaveChangesAsync(ct);
         return entidade;
@@ -52,6 +54,9 @@ public class FormularioServico(AppDbContext db) : IFormularioServico
             outro.Padrao = false;
     }
 
+    /// <summary>Modelo de documento que usa o formulário (formulário por modelo), se houver.</summary>
+    private Task<string?> EmUsoEmModeloAsync(long formularioId, CancellationToken ct)
+        => db.ModelosDocumento.Where(m => m.FormularioId == formularioId).Select(m => m.Nome).FirstOrDefaultAsync(ct);
     private Task<string?> EmUsoEmFunilAsync(long formularioId, CancellationToken ct)
         => db.Funis.Where(f => f.FormularioId == formularioId || f.FormularioRapidoId == formularioId).Select(f => f.Nome).FirstOrDefaultAsync(ct);
 
@@ -61,6 +66,8 @@ public class FormularioServico(AppDbContext db) : IFormularioServico
         if (entidade is null) return false;
         if (await EmUsoEmFunilAsync(id, ct) is { } funil)
             throw new RegraNegocioException($"Este formulário está em uso no funil \"{funil}\". Troque o formulário do funil antes de excluir.");
+        if (await EmUsoEmModeloAsync(id, ct) is { } modelo)
+            throw new RegraNegocioException($"Este formulário está em uso no modelo \"{modelo}\". Troque o formulário do modelo antes de excluir.");
         entidade.Ativo = false;
         await db.SaveChangesAsync(ct);
         return true;

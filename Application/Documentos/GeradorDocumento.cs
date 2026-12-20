@@ -22,12 +22,12 @@ public static class GeradorDocumento
         if (escolhido is { } id)
         {
             // Trocar para o modelo que a proposta já usa não depende da disponibilidade atual.
-            if (id != p.ModeloDocumentoId) await DisponibilidadeModelos.ExigirAsync(db, id, funil, ct);
+            if (id != p.ModeloDocumentoId) await DisponibilidadeModelos.ExigirAsync(db, id, funil, p.Tipo, ct);
             else if (!await db.ModelosDocumento.AnyAsync(m => m.Id == id, ct)) throw new RegraNegocioException("O modelo de documento escolhido não existe.");
             return id;
         }
         if (p.ModeloDocumentoId is { } daProposta && await db.ModelosDocumento.AnyAsync(m => m.Id == daProposta, ct)) return daProposta;
-        return await DisponibilidadeModelos.PadraoAsync(db, funil, ct);
+        return await DisponibilidadeModelos.PadraoAsync(db, funil, p.Tipo, ct);
     }
 
     public static async Task<DocumentoMontado?> MontarAsync(AppDbContext db, long modeloId, long propostaId, CancellationToken ct)

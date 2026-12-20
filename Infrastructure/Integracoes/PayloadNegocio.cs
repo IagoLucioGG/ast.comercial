@@ -86,9 +86,15 @@ public static class PayloadNegocio
         => tipo switch
         {
             TipoCampo.Lista => v.OpcaoValorNome,
-            TipoCampo.MultiLista => ConversorValorCampo.LerRotulos(v),
+            TipoCampo.MultiLista or TipoCampo.Anexo => ConversorValorCampo.LerRotulos(v),
             _ => ConversorValorCampo.Ler(v, tipo),
         };
+
+    /// <summary>Com o campo à mão: campos de vários valores saem como lista.</summary>
+    public static object? ValorDoCampo(ValorCampo v, Campo campo)
+        => campo.PermiteMultiplosValores && ConversorValorCampo.TipoAceitaMultiplos(campo.Tipo) && campo.Tipo != TipoCampo.Anexo
+            ? ConversorValorCampo.Ler(v, campo)
+            : ValorDoCampo(v, campo.Tipo);
 
     public static string? SomenteDigitos(string? texto)
         => string.IsNullOrWhiteSpace(texto) ? null : new string(texto.Where(char.IsDigit).ToArray());

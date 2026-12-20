@@ -28,6 +28,13 @@ public static class PermissoesCampo
     public static bool PodeEditar(Campo c, QuemAcessa? q)
         => PodeVer(c, q) && (q is null || q.Administrador || Inclui(c.EditavelPorUsuarios, c.EditavelPorEquipes, c.EditavelPorPerfis, q));
 
+    public static bool SecaoTemRestricao(SecaoFormulario s)
+        => s.VisivelParaUsuarios.Count + s.VisivelParaEquipes.Count + s.VisivelParaPerfis.Count > 0;
+
+    /// <summary>Seção do formulário: "visível para" vazio = todos; administrador sempre vê.</summary>
+    public static bool PodeVerSecao(SecaoFormulario s, QuemAcessa? q)
+        => q is null || q.Administrador || Inclui(s.VisivelParaUsuarios, s.VisivelParaEquipes, s.VisivelParaPerfis, q);
+
     /// <summary>Se o campo for obrigatório (fixo ou por fórmula), a exigência vale para este usuário?</summary>
     public static bool ExigidoPara(Campo c, QuemAcessa? q)
         => q is not null && !q.Integracao && Inclui(c.ObrigatorioParaUsuarios, c.ObrigatorioParaEquipes, c.ObrigatorioParaPerfis, q);

@@ -66,12 +66,23 @@ public class FormularioServico(AppDbContext db) : IFormularioServico
         return true;
     }
 
-    public IQueryable<SecaoFormulario> ObterSecoes() => db.SecoesFormulario.AsNoTracking();
+    /// <summary>Seções que o usuário vê (as com "visível para" que não o incluem ficam de fora; administrador vê todas).</summary>
+    public IQueryable<SecaoFormulario> ObterSecoes()
+    {
+        var ocultas = SecoesOcultasDoUsuario();
+        return ocultas.Length == 0 ? db.SecoesFormulario.AsNoTracking() : db.SecoesFormulario.AsNoTracking().Where(s => !ocultas.Contains(s.Id));
+    }
+
+    // Poucas seções têm restrição: a consulta é pequena e roda uma vez por requisição (o serviço é escopado).
+    private long[]? ocultasCache;
+    private long[] SecoesOcultasDoUsuario()
+        => ocultasCache ??= Application.Campos.VisibilidadeSecoes.SecoesOcultasAsync(db, db.QuemAcessaAtual, CancellationToken.None).GetAwaiter().GetResult().ToArray();
 
     public async Task<SecaoFormulario> CriarSecaoAsync(Delta<SecaoFormulario> delta, CancellationToken ct = default)
     {
         var entidade = new SecaoFormulario { EmpresaId = db.EmpresaIdAtual };
         delta.Patch(entidade);
+        await NormalizarSecaoAsync(entidade, ct);
         db.SecoesFormulario.Add(entidade);
         await db.SaveChangesAsync(ct);
         return entidade;
@@ -82,8 +93,27 @@ public class FormularioServico(AppDbContext db) : IFormularioServico
         var entidade = await db.SecoesFormulario.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (entidade is null) return null;
         delta.Patch(entidade);
+        await NormalizarSecaoAsync(entidade, ct);
         await db.SaveChangesAsync(ct);
         return entidade;
+    }
+
+    /// <summary>"Visível para" da seção: sem repetidos, até 500 por lista, ids existentes na empresa (vazio = todos).</summary>
+    private async Task NormalizarSecaoAsync(SecaoFormulario s, CancellationToken ct)
+    {
+        foreach (var l in new[] { s.VisivelParaUsuarios, s.VisivelParaEquipes, s.VisivelParaPerfis })
+        {
+            var unicos = l.Distinct().ToList();
+            l.Clear(); l.AddRange(unicos);
+            if (l.Count > 500) throw new RegraNegocioException("Cada lista de \"visível para\" da seção aceita no máximo 500 itens.");
+        }
+        var usuarios = s.VisivelParaUsuarios; var equipes = s.VisivelParaEquipes; var perfis = s.VisivelParaPerfis;
+        if (usuarios.Count > 0 && await db.Usuarios.CountAsync(u => usuarios.Contains(u.Id), ct) != usuarios.Count)
+            throw new RegraNegocioException("Algum usuário informado em \"visível para\" da seção não existe ou está inativo.");
+        if (equipes.Count > 0 && await db.Equipes.CountAsync(e => equipes.Contains(e.Id), ct) != equipes.Count)
+            throw new RegraNegocioException("Alguma equipe informada em \"visível para\" da seção não existe.");
+        if (perfis.Count > 0 && await db.PerfisAcesso.CountAsync(p => perfis.Contains(p.Id), ct) != perfis.Count)
+            throw new RegraNegocioException("Algum perfil informado em \"visível para\" da seção não existe.");
     }
 
     public async Task<bool> RemoverSecaoAsync(long id, CancellationToken ct = default)
@@ -95,7 +125,13 @@ public class FormularioServico(AppDbContext db) : IFormularioServico
         return true;
     }
 
-    public IQueryable<CampoFormulario> ObterCampos() => db.CamposFormulario.AsNoTracking();
+    /// <summary>Campos do formulário, sem os que estão em seções que o usuário não vê.</summary>
+    public IQueryable<CampoFormulario> ObterCampos()
+    {
+        var ocultas = SecoesOcultasDoUsuario();
+        return ocultas.Length == 0 ? db.CamposFormulario.AsNoTracking()
+            : db.CamposFormulario.AsNoTracking().Where(c => c.SecaoFormularioId == null || !ocultas.Contains(c.SecaoFormularioId.Value));
+    }
 
     public async Task<CampoFormulario> CriarCampoAsync(Delta<CampoFormulario> delta, CancellationToken ct = default)
     {

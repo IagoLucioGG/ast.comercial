@@ -25,6 +25,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
         NormalizarTipo(entidade);
         NormalizarOpcoesDeEntrada(entidade);
         await NormalizarPermissoesAsync(entidade, ct);
+        await NormalizarAnexoListaEFiltroAsync(entidade, ct);
 
         // Chave legível (Negocio_Comissao): é o nome do campo nas fórmulas ($campos.Comissao) e não muda ao renomear.
         var chaves = (await db.Campos.IgnoreQueryFilters().Where(c => c.EmpresaId == db.EmpresaIdAtual).Select(c => c.Chave).ToListAsync(ct))
@@ -33,6 +34,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
 
         db.Campos.Add(entidade);
         await db.SaveChangesAsync(ct);
+        if (entidade.ListaOpcoesId is not null) await OpcoesCampoSincronia.SincronizarCampoAsync(db, entidade, ct);
         if (!string.IsNullOrWhiteSpace(entidade.Formula)) await RecalcularTodosAsync(entidade.EntidadeAlvo, ct);
         return entidade;
     }
@@ -44,6 +46,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
         var (chave, entidadeAlvo, nativo, formulaAntes, tipoAntes) = (entidade.Chave, entidade.EntidadeAlvo, entidade.Nativo, entidade.Formula, entidade.Tipo);
         var referenciaAntes = entidade.EntidadeReferencia;
         var valorUnicoAntes = entidade.ValorUnico;
+        var (listaAntes, multiplosAntes) = (entidade.ListaOpcoesId, entidade.PermiteMultiplosValores);
         delta.Patch(entidade);
         // A chave identifica o campo nas fórmulas e nos valores gravados: não muda por PATCH.
         (entidade.Chave, entidade.EntidadeAlvo, entidade.Nativo) = (chave, entidadeAlvo, nativo);
@@ -60,6 +63,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
         NormalizarTipo(entidade);
         NormalizarOpcoesDeEntrada(entidade);
         await NormalizarPermissoesAsync(entidade, ct);
+        await NormalizarAnexoListaEFiltroAsync(entidade, ct);
         // Ligar "Valor único" (ou mudar o tipo com ele ligado) num campo que já tem valores repetidos: recusa e diz quantos.
         if (entidade.ValorUnico && (!valorUnicoAntes || entidade.Tipo != tipoAntes))
         {
@@ -70,7 +74,16 @@ public class CampoServico(AppDbContext db) : ICampoServico
         if (entidade.EntidadeReferencia != referenciaAntes && entidade.Tipo == tipoAntes
             && await db.ValoresCampo.AnyAsync(v => v.CampoId == id && v.Ativo, ct))
             throw new RegraNegocioException("Este campo já tem valores preenchidos e não pode apontar para outro cadastro. Crie um campo novo.");
+        // Ligar ou desligar "vários valores" num campo com valores: converte o que já está gravado.
+        if (entidade.Tipo == tipoAntes && entidade.PermiteMultiplosValores != multiplosAntes && entidade.Tipo != TipoCampo.MultiLista
+            && ConversorValorCampo.TipoAceitaMultiplos(entidade.Tipo) && entidade.Tipo != TipoCampo.Anexo)
+            await ConverterMultiplicidadeAsync(entidade, ct);
         await db.SaveChangesAsync(ct);
+        if (entidade.ListaOpcoesId != listaAntes)
+        {
+            if (entidade.ListaOpcoesId is null) await OpcoesCampoSincronia.DesligarListaAsync(db, entidade, ct);
+            else await OpcoesCampoSincronia.SincronizarCampoAsync(db, entidade, ct);
+        }
         if (entidade.Formula != formulaAntes || (entidade.Formula is not null && entidade.Tipo != tipoAntes))
             await RecalcularTodosAsync(entidade.EntidadeAlvo, ct);
         return entidade;
@@ -148,6 +161,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
         if (!UnicidadeCampo.TipoAceita(c.Tipo))
             throw new RegraNegocioException("\"Valor único\" vale para texto, número, e-mail, CPF, CNPJ, CEP e telefone.");
         if (c.Formula is not null) throw new RegraNegocioException("Campo calculado não pode ter \"Valor único\".");
+        if (c.PermiteMultiplosValores) throw new RegraNegocioException("\"Valor único\" não vale para campo com vários valores.");
     }
 
     /// <summary>Referência exige o cadastro apontado; nos outros tipos ele fica vazio. Lista múltipla é o tipo MultiLista.</summary>
@@ -160,8 +174,65 @@ public class CampoServico(AppDbContext db) : ICampoServico
                 throw new RegraNegocioException("Escolha o cadastro do campo de referência: cliente, contato, negócio, produto ou usuário.");
         }
         else c.EntidadeReferencia = null;
-        // Flag legado: espelha o tipo (lista de várias opções = MultiLista).
-        c.PermiteMultiplosValores = c.Tipo == TipoCampo.MultiLista;
+        // Vários valores: MultiLista sempre; texto, e-mail, telefone, número e anexo se o campo pedir. Campo do sistema
+        // e campo calculado não têm lista de valores.
+        c.PermiteMultiplosValores = c.Tipo == TipoCampo.MultiLista
+            || (c.PermiteMultiplosValores && ConversorValorCampo.TipoAceitaMultiplos(c.Tipo) && !c.Nativo && c.Formula is null);
+    }
+
+    /// <summary>
+    /// Anexo (tamanho e extensões), lista de opções compartilhada e filtro de itens: confere e limpa o que não se aplica ao tipo.
+    /// </summary>
+    private async Task NormalizarAnexoListaEFiltroAsync(Campo c, CancellationToken ct)
+    {
+        if (c.Tipo == TipoCampo.Anexo)
+        {
+            if (c.ArquivoTamanhoMaximoMb is { } mb && (mb < 1 || mb > ValidadorArquivo.TamanhoLimiteMb))
+                throw new RegraNegocioException($"O tamanho máximo do arquivo vai de 1 a {ValidadorArquivo.TamanhoLimiteMb} MB.");
+            c.ArquivoTiposPermitidos = ValidadorArquivo.NormalizarExtensoes(c.ArquivoTiposPermitidos);
+        }
+        else
+        {
+            c.ArquivoTamanhoMaximoMb = null;
+            c.ArquivoTiposPermitidos = [];
+        }
+
+        if (c.Tipo is TipoCampo.Lista or TipoCampo.MultiLista && c.ListaOpcoesId is { } listaId)
+        {
+            if (!await db.ListasOpcoes.AnyAsync(l => l.Id == listaId, ct))
+                throw new RegraNegocioException("A lista de opções escolhida não existe.");
+        }
+        else c.ListaOpcoesId = null;
+
+        c.FormulaFiltroItens = string.IsNullOrWhiteSpace(c.FormulaFiltroItens) ? null : c.FormulaFiltroItens.Trim();
+        if (!FiltroItensCampo.TipoAceita(c.Tipo)) { c.FiltroItens = null; c.FormulaFiltroItens = null; return; }
+        if (c.FormulaFiltroItens is { Length: > 4000 }) throw new RegraNegocioException("A fórmula do filtro de itens pode ter até 4.000 caracteres.");
+        if (Infrastructure.Formulas.AvaliadorFormula.ValidarSintaxe(c.FormulaFiltroItens) is { } erro)
+            throw new RegraNegocioException($"Fórmula do filtro de itens: {erro}");
+        c.FiltroItens = await FiltroItensCampo.NormalizarAsync(db, c, ct);
+    }
+
+    /// <summary>Passa os valores já gravados de campo único para lista de valores (ou o contrário, ficando com o primeiro).</summary>
+    private async Task ConverterMultiplicidadeAsync(Campo c, CancellationToken ct)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        foreach (var v in await db.ValoresCampo.Where(v => v.CampoId == c.Id && v.Ativo).ToListAsync(ct))
+        {
+            if (c.PermiteMultiplosValores)
+            {
+                var atual = c.Tipo == TipoCampo.Numero ? v.ValorInteiro?.ToString(inv) : v.ValorTexto;
+                if (atual is null) continue;
+                v.ValorTextoGrande = c.Tipo == TipoCampo.Numero ? System.Text.Json.JsonSerializer.Serialize(new[] { int.Parse(atual, inv) }) : System.Text.Json.JsonSerializer.Serialize(new[] { atual });
+                v.ValorTexto = atual;
+            }
+            else
+            {
+                var primeiro = ConversorValorCampo.LerMultiplos(v).FirstOrDefault();
+                v.ValorTextoGrande = null;
+                if (c.Tipo == TipoCampo.Numero) { v.ValorInteiro = primeiro is null ? null : int.Parse(primeiro, inv); v.ValorTexto = null; }
+                else v.ValorTexto = primeiro;
+            }
+        }
     }
 
     /// <summary>Recalcula os campos com fórmula de todos os registros da entidade (ao criar ou mudar uma fórmula).</summary>
@@ -202,8 +273,11 @@ public class CampoServico(AppDbContext db) : ICampoServico
         entidade.Rotulo = (entidade.Rotulo ?? "").Trim();
         if (entidade.Rotulo.Length == 0) throw new RegraNegocioException("Informe o nome da opção.");
         if (string.IsNullOrWhiteSpace(entidade.Valor)) entidade.Valor = entidade.Rotulo;
-        if (!await db.Campos.AnyAsync(c => c.Id == entidade.CampoId && (c.Tipo == TipoCampo.Lista || c.Tipo == TipoCampo.MultiLista), ct))
-            throw new RegraNegocioException("Opções só existem em campos do tipo lista.");
+        var dono = await db.Campos.AsNoTracking().FirstOrDefaultAsync(c => c.Id == entidade.CampoId && (c.Tipo == TipoCampo.Lista || c.Tipo == TipoCampo.MultiLista), ct)
+            ?? throw new RegraNegocioException("Opções só existem em campos do tipo lista.");
+        ExigirOpcoesProprias(dono);
+        entidade.Inativa = false;
+        entidade.ItemListaOpcoesId = null;
         db.OpcoesCampo.Add(entidade);
         await db.SaveChangesAsync(ct);
         return entidade;
@@ -213,26 +287,16 @@ public class CampoServico(AppDbContext db) : ICampoServico
     {
         var entidade = await db.OpcoesCampo.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (entidade is null) return null;
-        var (rotuloAntes, campoId) = (entidade.Rotulo, entidade.CampoId);
+        var (rotuloAntes, campoId, itemLista) = (entidade.Rotulo, entidade.CampoId, entidade.ItemListaOpcoesId);
+        ExigirOpcoesProprias(await db.Campos.AsNoTracking().FirstAsync(c => c.Id == campoId, ct));
         delta.Patch(entidade);
-        entidade.CampoId = campoId;
+        (entidade.CampoId, entidade.ItemListaOpcoesId) = (campoId, itemLista);
         entidade.Rotulo = (entidade.Rotulo ?? "").Trim();
         if (entidade.Rotulo.Length == 0) throw new RegraNegocioException("Informe o nome da opção.");
         await db.SaveChangesAsync(ct);
         // Os valores guardam o nome da opção (usado em fórmulas e exportações): acompanha a renomeação.
         if (entidade.Rotulo != rotuloAntes)
-        {
-            await db.ValoresCampo.Where(v => v.OpcaoValorId == id).ExecuteUpdateAsync(s => s.SetProperty(v => v.OpcaoValorNome, entidade.Rotulo), ct);
-            // MultiLista: refaz a lista de nomes dos valores que têm a opção.
-            var multi = await db.ValoresCampo.Where(v => v.CampoId == campoId && v.OpcoesValorIds.Contains(id)).ToListAsync(ct);
-            if (multi.Count > 0)
-            {
-                var rotulos = await db.OpcoesCampo.Where(o => o.CampoId == campoId).ToDictionaryAsync(o => o.Id, o => o.Rotulo, ct);
-                foreach (var v in multi)
-                    v.ValorTextoGrande = Campos.ConversorValorCampo.RotulosJson(v.OpcoesValorIds.Where(rotulos.ContainsKey).Select(o => rotulos[o]));
-                await db.SaveChangesAsync(ct);
-            }
-        }
+            await OpcoesCampoSincronia.RenomearNosValoresAsync(db, campoId, id, entidade.Rotulo, ct);
         return entidade;
     }
 
@@ -240,9 +304,19 @@ public class CampoServico(AppDbContext db) : ICampoServico
     {
         var entidade = await db.OpcoesCampo.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (entidade is null) return false;
-        entidade.Ativo = false;
+        ExigirOpcoesProprias(await db.Campos.AsNoTracking().FirstAsync(c => c.Id == entidade.CampoId, ct));
+        // Opção em uso é só inativada: os valores antigos continuam mostrando o nome dela.
+        if (await OpcoesCampoSincronia.EmUsoAsync(db, entidade.CampoId, id, ct)) entidade.Inativa = true;
+        else entidade.Ativo = false;
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    /// <summary>Campo ligado a uma lista de opções não tem opções próprias: elas vêm da lista.</summary>
+    private static void ExigirOpcoesProprias(Campo c)
+    {
+        if (c.ListaOpcoesId is not null)
+            throw new RegraNegocioException("As opções deste campo vêm de uma lista de opções. Altere a lista em Configurações > Campos > Listas de opções.");
     }
 
     public async Task<List<RegraCampoDto>> ListarRegrasAsync(long? campoId, EntidadeAlvo? entidade, CancellationToken ct = default)

@@ -43,7 +43,9 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
                 .Where(r => r.EmpresaId == empresaId && r.Ativo && idsCampos.Contains(r.CampoId) && idsCampos.Contains(r.CampoOrigemId))
                 .OrderBy(r => r.Id).ToListAsync(ct))
             .GroupBy(r => r.CampoId).ToDictionary(g => g.Key, g => g.ToList());
-        var relevantes = campos.Where(c => TemCondicao(c) || regrasPorCampo.ContainsKey(c.Id) || c.Obrigatorio || PermissoesCampo.TemRestricao(c)).ToList();
+        // Campo que só aparece em seção do formulário que o usuário não vê fica oculto para ele.
+        var ocultosPorSecao = await Application.Campos.VisibilidadeSecoes.CamposOcultosAsync(db, alvo, quem, ct);
+        var relevantes = campos.Where(c => TemCondicao(c) || regrasPorCampo.ContainsKey(c.Id) || c.Obrigatorio || PermissoesCampo.TemRestricao(c) || ocultosPorSecao.Contains(c.Id)).ToList();
         if (relevantes.Count == 0) return resultado;
 
         // Fórmulas e regras precisam do registro gravado (registro novo, sem id, só tem as regras fixas e as permissões).
@@ -80,7 +82,8 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
             var acoes = Acoes(c, out var temMostrar);
             // "Mostrar" esconde o campo enquanto a condição não for atendida; "Esconder" esconde quando for.
             var oculto = Formula(c.FormulaVisibilidade) || acoes.Contains(AcaoRegra.Esconder)
-                         || (temMostrar && !acoes.Contains(AcaoRegra.Mostrar)) || !PermissoesCampo.PodeVer(c, quem);
+                         || (temMostrar && !acoes.Contains(AcaoRegra.Mostrar)) || !PermissoesCampo.PodeVer(c, quem)
+                         || ocultosPorSecao.Contains(c.Id);
             // "Tornar editável" levanta o somente leitura fixo e o de fórmula; "tornar somente leitura" bloqueia e vale por último.
             var travaFixa = (c.SomenteLeitura || Formula(c.FormulaSomenteLeitura)) && !acoes.Contains(AcaoRegra.TornarEditavel);
             var bloqueado = travaFixa || acoes.Contains(AcaoRegra.TornarSomenteLeitura) || !PermissoesCampo.PodeEditar(c, quem);
@@ -118,7 +121,7 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
         _ => false,
     };
 
-    private static bool Comparar(object? atual, OperadorRegra op, object? esperado)
+    internal static bool Comparar(object? atual, OperadorRegra op, object? esperado)
     {
         switch (op)
         {
@@ -168,7 +171,7 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
            || !string.IsNullOrWhiteSpace(c.FormulaSomenteLeitura);
 
     /// <summary>Coloca os valores em edição no $registro e no $campos, no tipo que a fórmula espera.</summary>
-    private static void Sobrepor(Dictionary<string, object?> variaveis, List<Campo> personalizados, ValoresEmEdicao edicao)
+    internal static void Sobrepor(Dictionary<string, object?> variaveis, List<Campo> personalizados, ValoresEmEdicao edicao)
     {
         if (edicao.Nativos is { Count: > 0 } && variaveis["$registro"] is Dictionary<string, object?> registro)
         {
@@ -192,6 +195,16 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
                     var ids = bruto is JsonElement { ValueKind: JsonValueKind.Array } arr
                         ? arr.EnumerateArray().Select(e => Convert.ToString(Simples(e), Invariante)).ToHashSet() : [];
                     campos[c.ObterApelido()] = c.Opcoes.Where(o => ids.Contains(o.Id.ToString(Invariante))).OrderBy(o => o.Ordem).Select(o => o.Rotulo).ToArray();
+                    continue;
+                }
+                if (c.Tipo == TipoCampo.Anexo) continue; // arquivos só mudam pelo upload
+                if (c.PermiteMultiplosValores && Application.Campos.ConversorValorCampo.TipoAceitaMultiplos(c.Tipo))
+                {
+                    var itens = bruto is JsonElement { ValueKind: JsonValueKind.Array } lista
+                        ? lista.EnumerateArray().Select(e => Simples(e)).Where(x => x is not null and not "").ToList() : [];
+                    campos[c.ObterApelido()] = c.Tipo == TipoCampo.Numero
+                        ? itens.Select(Numero).Where(n => n is not null).Select(n => (int)n!.Value).ToArray()
+                        : itens.Select(x => Convert.ToString(x, Invariante) ?? "").ToArray();
                     continue;
                 }
                 var v = Simples(bruto);
@@ -221,7 +234,7 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
         };
     }
 
-    private static object? Simples(object? v) => v switch
+    internal static object? Simples(object? v) => v switch
     {
         JsonElement j => j.ValueKind switch
         {
@@ -252,7 +265,7 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
         _ => null,
     };
 
-    private static bool Verdadeiro(string? formula, IReadOnlyDictionary<string, object?> variaveis, TimeZoneInfo fuso)
+    internal static bool Verdadeiro(string? formula, IReadOnlyDictionary<string, object?> variaveis, TimeZoneInfo fuso)
     {
         if (string.IsNullOrWhiteSpace(formula)) return false;
         var r = AvaliadorFormula.Avaliar(formula, variaveis, fuso);

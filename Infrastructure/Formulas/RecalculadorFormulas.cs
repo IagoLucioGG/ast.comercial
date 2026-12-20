@@ -25,7 +25,7 @@ public sealed class RecalculadorFormulas(AppDbContext db)
 
     /// <summary>Tipos de campo que uma fórmula consegue preencher.</summary>
     public static bool TipoAceitaFormula(TipoCampo tipo)
-        => tipo is not (TipoCampo.Lista or TipoCampo.MultiLista or TipoCampo.Imagem or TipoCampo.Referencia);
+        => tipo is not (TipoCampo.Lista or TipoCampo.MultiLista or TipoCampo.Imagem or TipoCampo.Referencia or TipoCampo.Anexo);
 
     private const int Lote = 200;
 
@@ -73,7 +73,7 @@ public sealed class RecalculadorFormulas(AppDbContext db)
                             doRegistro.Add(vc);
                         }
                     }
-                    campos[campo.ObterApelido()] = MontadorContextoFormula.ValorParaFormula(campo.Tipo, vc);
+                    campos[campo.ObterApelido()] = MontadorContextoFormula.ValorParaFormula(campo, vc);
                 }
             }
             await db.SaveChangesAsync(ct);

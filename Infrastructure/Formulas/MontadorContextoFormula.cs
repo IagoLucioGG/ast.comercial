@@ -55,8 +55,26 @@ public sealed class MontadorContextoFormula(AppDbContext db)
         var porCampo = valores.Where(v => v.Ativo).GroupBy(v => v.CampoId).ToDictionary(g => g.Key, g => g.First());
         var resultado = new Dictionary<string, object?>();
         foreach (var c in campos)
-            resultado[c.ObterApelido()] = porCampo.TryGetValue(c.Id, out var v) ? ValorParaFormula(c.Tipo, v) : null;
+            resultado[c.ObterApelido()] = porCampo.TryGetValue(c.Id, out var v) ? ValorParaFormula(c, v) : null;
         return resultado;
+    }
+
+    /// <summary>
+    /// Valor do campo para a fórmula. Campo com vários valores (texto, e-mail, telefone, número) vira lista
+    /// (<c>$campos.Emails.includes('a@b.com')</c>); Anexo vira a lista de nomes dos arquivos.
+    /// </summary>
+    public static object? ValorParaFormula(Campo campo, ValorCampo? v)
+    {
+        if (v is null || !v.Ativo) return null;
+        if (campo.Tipo == TipoCampo.Anexo) return Application.Campos.ConversorValorCampo.LerRotulos(v);
+        if (campo.PermiteMultiplosValores && Application.Campos.ConversorValorCampo.TipoAceitaMultiplos(campo.Tipo))
+        {
+            var lista = Application.Campos.ConversorValorCampo.LerMultiplos(v);
+            return campo.Tipo == TipoCampo.Numero
+                ? lista.Select(s => int.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray()
+                : lista.ToArray();
+        }
+        return ValorParaFormula(campo.Tipo, v);
     }
 
     public static object? ValorParaFormula(TipoCampo tipo, ValorCampo? v) => v is null || !v.Ativo ? null : tipo switch

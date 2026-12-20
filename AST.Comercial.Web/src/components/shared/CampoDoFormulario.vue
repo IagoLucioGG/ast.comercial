@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
-import { ehReferencia, type CampoDef } from '@/composables/useValoresCampo'
+import { computed, ref, useId, watch } from 'vue'
+import { buscarOpcoesCampo, ehMultiplo, ehReferencia, temFiltroItens, type CampoDef, type OpcaoCampoDef } from '@/composables/useValoresCampo'
 import CampoReferencia from './CampoReferencia.vue'
+import CampoAnexo from './CampoAnexo.vue'
+import CampoMultiplosValores from './CampoMultiplosValores.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import { aplicarMascara, exemploMascara } from '@/composables/mascaraCampo'
 
@@ -17,7 +19,11 @@ export interface CampoDoFormularioDados {
   SomenteLeitura: boolean
 }
 
-const props = defineProps<{ campo: CampoDoFormularioDados; def?: CampoDef; modelValue: unknown }>()
+const props = defineProps<{
+  campo: CampoDoFormularioDados; def?: CampoDef; modelValue: unknown
+  /** Registro em edição (anexos e filtro de itens). Sem id = registro novo. */
+  entidade?: string; registroId?: number | null
+}>()
 const emit = defineEmits<{ 'update:modelValue': [valor: unknown] }>()
 
 const rotulo = computed(() => props.campo.Rotulo || props.def?.Nome || props.campo.NomeCampoFixo || '')
@@ -57,6 +63,29 @@ const interruptor = computed(() => tipo.value === 'Booleano' && !!props.def?.Exi
 
 // MultiLista: lista de ids das opções marcadas.
 const marcadas = computed<number[]>(() => (Array.isArray(props.modelValue) ? (props.modelValue as number[]) : []))
+
+const multiplo = computed(() => ehMultiplo(props.def))
+
+// Opções de Lista/MultiLista: as inativas só aparecem para quem já as tem escolhidas. Com filtro de itens,
+// o servidor diz quais valem para este registro (as já escolhidas continuam à vista).
+const permitidasServidor = ref<Set<number> | null>(null)
+const comFiltro = computed(() => temFiltroItens(props.def) && !!props.entidade)
+watch(() => [props.def?.Id, comFiltro.value, props.registroId], async () => {
+  permitidasServidor.value = null
+  if (!comFiltro.value || !props.def || (tipo.value !== 'Lista' && tipo.value !== 'MultiLista')) return
+  try {
+    const r = await buscarOpcoesCampo(props.entidade!, props.registroId ?? 0, props.def.Id)
+    permitidasServidor.value = new Set(r.map((x) => x.id))
+  } catch { permitidasServidor.value = new Set() }
+}, { immediate: true })
+const escolhidas = computed(() => new Set<number>(tipo.value === 'Lista' ? (props.modelValue == null || props.modelValue === '' ? [] : [Number(props.modelValue)]) : marcadas.value))
+const opcoes = computed<OpcaoCampoDef[]>(() => (props.def?.Opcoes ?? []).filter((o) =>
+  escolhidas.value.has(o.Id) || (!o.Inativa && (!permitidasServidor.value || permitidasServidor.value.has(o.Id)))))
+
+// Referência com filtro de itens: a busca vai ao servidor (que aplica o filtro).
+const buscaReferencia = computed(() => (comFiltro.value && tipo.value === 'Referencia' && props.def
+  ? (q: string) => buscarOpcoesCampo(props.entidade!, props.registroId ?? 0, props.def!.Id, q)
+  : undefined))
 function alternar(id: number, marcado: boolean) {
   const atual = marcadas.value.filter((x) => x !== id)
   atualizar(marcado ? [...atual, id] : atual)
@@ -83,20 +112,27 @@ const descritoPor = computed(() => (dica.value ? idDica : undefined))
       @change="atualizar(($event.target as HTMLSelectElement).value === '' ? null : Number(($event.target as HTMLSelectElement).value))"
     >
       <option value="">Selecione</option>
-      <option v-for="o in def?.Opcoes ?? []" :key="o.Id" :value="o.Id">{{ o.Rotulo }}</option>
+      <option v-for="o in opcoes" :key="o.Id" :value="o.Id">{{ o.Rotulo }}{{ o.Inativa ? ' (inativa)' : '' }}</option>
     </select>
 
     <fieldset v-else-if="tipo === 'MultiLista'" class="cf-multi" :disabled="campo.SomenteLeitura" :aria-describedby="descritoPor">
       <legend :class="{ obrig: obrigatorio }">{{ rotulo }}</legend>
-      <label v-for="o in def?.Opcoes ?? []" :key="o.Id" class="cf-check">
+      <label v-for="o in opcoes" :key="o.Id" class="cf-check">
         <input type="checkbox" :checked="marcadas.includes(o.Id)" @change="alternar(o.Id, ($event.target as HTMLInputElement).checked)" />
-        <span>{{ o.Rotulo }}</span>
+        <span>{{ o.Rotulo }}{{ o.Inativa ? ' (inativa)' : '' }}</span>
       </label>
-      <span v-if="!def?.Opcoes?.length" class="cf-dica">Nenhuma opção cadastrada.</span>
+      <span v-if="!opcoes.length" class="cf-dica">Nenhuma opção cadastrada.</span>
     </fieldset>
 
     <CampoReferencia v-else-if="tipo === 'Referencia'" :id-controle="idControle" :rotulo="rotulo" :entidade="def?.EntidadeReferencia"
-      :model-value="ehReferencia(modelValue) ? modelValue : null" :disabled="campo.SomenteLeitura" @update:model-value="atualizar" />
+      :model-value="ehReferencia(modelValue) ? modelValue : null" :disabled="campo.SomenteLeitura" :buscar="buscaReferencia" @update:model-value="atualizar" />
+
+    <CampoAnexo v-else-if="tipo === 'Anexo' && def" :id-controle="idControle" :rotulo="rotulo" :def="def" :model-value="modelValue"
+      :entidade="entidade" :registro-id="registroId" :disabled="campo.SomenteLeitura" @update:model-value="atualizar" />
+
+    <CampoMultiplosValores v-else-if="multiplo" :id-controle="idControle" :rotulo="rotulo" :tipo-input="tipoInput" :mascara="mascara || undefined"
+      :placeholder="placeholder" :maxlength="maxlength" :disabled="campo.SomenteLeitura" :descrito-por="descritoPor" :model-value="modelValue"
+      @update:model-value="atualizar" />
 
     <span v-else-if="interruptor" class="cf-check">
       <UiSwitch :id="idControle" :model-value="modelValue === true" :disabled="campo.SomenteLeitura" :aria-describedby="descritoPor" @update:model-value="atualizar" />

@@ -9,9 +9,61 @@ import EditorFormula from '@/components/shared/EditorFormula.vue'
 import BlocoFormula from '@/components/admin/BlocoFormula.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import FormulariosAdmin from '@/components/admin/FormulariosAdmin.vue'
+import ListasOpcoesAdmin, { type ListaOpcoes } from '@/components/admin/campos/ListasOpcoesAdmin.vue'
 import { useToast } from '@/composables/useToast'
 
-const abaAtiva = ref<'campos' | 'formularios'>('campos')
+const abaAtiva = ref<'campos' | 'formularios' | 'listas'>('campos')
+
+// ---- listas de opções compartilhadas (Lista e MultiLista podem usar uma em vez de opções próprias)
+const listasOpcoes = ref<ListaOpcoes[]>([])
+async function carregarListasOpcoes() {
+  try { listasOpcoes.value = await apiRequest<ListaOpcoes[]>('GET', '/api/listas-opcoes') } catch { listasOpcoes.value = [] }
+}
+const listaEscolhida = computed(() => listasOpcoes.value.find((l) => l.id === form.value.ListaOpcoesId) ?? null)
+
+// ---- limitar itens listados (Lista, MultiLista, Referência): condições simples + fórmula
+interface CondicaoFiltro { campo: string; operador: string; valor: string }
+const OPERADORES_FILTRO = [
+  { valor: 'Igual', rotulo: 'é igual a' }, { valor: 'Diferente', rotulo: 'é diferente de' },
+  { valor: 'Contem', rotulo: 'contém' }, { valor: 'NaoContem', rotulo: 'não contém' },
+  { valor: 'Maior', rotulo: 'é maior que' }, { valor: 'Menor', rotulo: 'é menor que' },
+  { valor: 'Vazio', rotulo: 'está vazio' }, { valor: 'NaoVazio', rotulo: 'está preenchido' },
+]
+/** Sugestões de propriedade do item (o servidor confere o nome ao salvar). */
+const PROPRIEDADES_ITEM: Record<string, string[]> = {
+  Lista: ['Rotulo'], MultiLista: ['Rotulo'],
+  Cliente: ['Nome', 'Ativo', 'Cidade', 'Estado', 'Documento', 'StatusClienteId', 'ResponsavelId'],
+  PessoaContato: ['Nome', 'Ativo', 'ClienteId', 'Cargo', 'Decisor'],
+  Negocio: ['Titulo', 'Ativo', 'ClienteId', 'FunilId', 'EtapaId', 'StatusId', 'ResponsavelId'],
+  Produto: ['Nome', 'Ativo', 'Codigo', 'FamiliaProdutoId', 'GrupoProdutoId'],
+  Usuario: ['Nome', 'Ativo', 'Perfil'],
+}
+const sugestoesFiltro = computed(() => PROPRIEDADES_ITEM[form.value.TipoCampo === 'Referencia' ? form.value.EntidadeReferencia : form.value.TipoCampo] ?? [])
+const aceitaFiltroItens = computed(() => ['Lista', 'MultiLista', 'Referencia'].includes(form.value.TipoCampo))
+function lerCondicoes(json: string | null | undefined): CondicaoFiltro[] {
+  if (!json) return []
+  try {
+    return (JSON.parse(json) as { campo: string; operador: string; valor?: unknown }[])
+      .map((c) => ({ campo: c.campo, operador: c.operador, valor: c.valor === undefined || c.valor === null ? '' : String(c.valor) }))
+  } catch { return [] }
+}
+/** Valor da condição no tipo certo: verdadeiro/falso e números saem como tal; o resto, texto. */
+function valorCondicao(v: string): unknown {
+  const t = v.trim()
+  if (/^(true|verdadeiro|sim)$/i.test(t)) return true
+  if (/^(false|falso|não|nao)$/i.test(t)) return false
+  if (/^-?\d+([.,]\d+)?$/.test(t)) return Number(t.replace(',', '.'))
+  return t
+}
+function filtroParaEnvio(): string | null {
+  const conds = form.value.FiltroItens.filter((c) => c.campo.trim())
+  if (!conds.length) return null
+  return JSON.stringify(conds.map((c) => ({ campo: c.campo.trim(), operador: c.operador,
+    valor: c.operador === 'Vazio' || c.operador === 'NaoVazio' ? null : valorCondicao(c.valor) })))
+}
+
+// ---- vários valores e anexo
+const aceitaMultiplos = computed(() => ['Texto', 'Email', 'Telefone', 'Numero', 'Anexo'].includes(form.value.TipoCampo))
 
 interface Campo {
   Id: number; Nome: string; Chave: string; Tipo: string; EntidadeAlvo: string
@@ -19,6 +71,8 @@ interface Campo {
   Descricao: string | null; TamanhoMinimo: number | null; TamanhoMaximo: number | null
   ValorMinimo: number | null; ValorMaximo: number | null; Nativo: boolean; PermiteMultiplosValores: boolean; ValorUnico?: boolean; ExibirComoInterruptor?: boolean
   EntidadeReferencia?: string | null
+  ArquivoTamanhoMaximoMb?: number | null; ArquivoTiposPermitidos?: string[]; ListaOpcoesId?: number | null
+  FiltroItens?: string | null; FormulaFiltroItens?: string | null
   VisivelParaUsuarios?: number[]; VisivelParaEquipes?: number[]; VisivelParaPerfis?: number[]
   EditavelPorUsuarios?: number[]; EditavelPorEquipes?: number[]; EditavelPorPerfis?: number[]
   ObrigatorioParaUsuarios?: number[]; ObrigatorioParaEquipes?: number[]; ObrigatorioParaPerfis?: number[]
@@ -72,6 +126,7 @@ const tiposCampo = [
   { valor: 'Imagem', label: 'Imagem', icone: 'mdi-image-outline' },
   { valor: 'Html', label: 'HTML / Editor rico', icone: 'mdi-code-tags' },
   { valor: 'Referencia', label: 'Referência a cadastro', icone: 'mdi-link-variant' },
+  { valor: 'Anexo', label: 'Arquivo (anexo)', icone: 'mdi-paperclip' },
 ]
 
 /** Cadastros que um campo do tipo Referência pode apontar. */
@@ -101,7 +156,7 @@ const colunasTabela: ColunaConfig[] = [
 
 const camposEstaticosTabela: CampoEstaticoConfig[] = [
   { nome: 'Nome', tipo: 'string' },
-  { nome: 'Tipo', tipo: 'enum:Texto|TextoLongo|Numero|Decimal|Moeda|Data|DataHora|Booleano|Lista|Email|Telefone|Cpf|Cnpj|Cep|Percentagem|Endereco|Imagem|Html|MultiLista|Referencia' },
+  { nome: 'Tipo', tipo: 'enum:Texto|TextoLongo|Numero|Decimal|Moeda|Data|DataHora|Booleano|Lista|Email|Telefone|Cpf|Cnpj|Cep|Percentagem|Endereco|Imagem|Html|MultiLista|Referencia|Anexo' },
   { nome: 'Obrigatorio', tipo: 'boolean' },
   { nome: 'Visivel', tipo: 'boolean' },
   { nome: 'Ativo', tipo: 'boolean' },
@@ -111,7 +166,10 @@ const modalAberto = ref(false)
 const modoEdicao = ref(false)
 const campoEditando = ref<Campo | null>(null)
 const ehNativo = computed(() => campoEditando.value?.Nativo ?? false)
-const form = ref({ Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, EntidadeReferencia: '', TamanhoMinimo: null as number | null, TamanhoMaximo: null as number | null, ValorMinimo: null as number | null, ValorMaximo: null as number | null, Mascara: '', ValorUnico: false, ExibirComoInterruptor: false, Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '' })
+const form = ref({ Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, EntidadeReferencia: '', TamanhoMinimo: null as number | null, TamanhoMaximo: null as number | null, ValorMinimo: null as number | null, ValorMaximo: null as number | null, Mascara: '', ValorUnico: false, ExibirComoInterruptor: false, Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '', ...extrasVazios() })
+function extrasVazios() {
+  return { PermiteMultiplosValores: false, ArquivoTamanhoMaximoMb: null as number | null, ArquivoTipos: '', ListaOpcoesId: null as number | null, FiltroItens: [] as CondicaoFiltro[], FormulaFiltroItens: '' }
+}
 const secoes = ref<Record<string, boolean>>({ basicas: true, avancadas: false, obrigatoriedade: false, edicao: false, visualizacao: false, regras: false })
 
 const formulaEditando = ref<string | null>(null)
@@ -128,9 +186,10 @@ async function carregarOpcoes(campoId: number) {
   try {
     // Pelo próprio campo ($expand): a rota Campos@Opcoes não é entity set e o $filter do OData falha nela.
     // Coleção filtrada (o GET de um registro só não aplica $expand).
-    const r = await odataRequest<{ value: { Opcoes?: { Id: number; Rotulo: string; Ordem: number }[] }[] }>('GET',
-      `Campos?$filter=Id eq ${campoId}&$select=Id&$expand=Opcoes($select=Id,Rotulo,Ordem;$orderby=Ordem,Id)`)
-    opcoes.value = (r.value[0]?.Opcoes ?? []).map((o, i) => ({ Id: o.Id, Rotulo: o.Rotulo, original: o.Rotulo, ordemOriginal: o.Ordem ?? i }))
+    const r = await odataRequest<{ value: { Opcoes?: { Id: number; Rotulo: string; Ordem: number; Inativa?: boolean }[] }[] }>('GET',
+      `Campos?$filter=Id eq ${campoId}&$select=Id&$expand=Opcoes($select=Id,Rotulo,Ordem,Inativa;$orderby=Ordem,Id)`)
+    // Inativas (retiradas, mas em uso) não voltam para a edição: continuam só nos registros que já as têm.
+    opcoes.value = (r.value[0]?.Opcoes ?? []).filter((o) => !o.Inativa).map((o, i) => ({ Id: o.Id, Rotulo: o.Rotulo, original: o.Rotulo, ordemOriginal: o.Ordem ?? i }))
   } catch { opcoes.value = [] }
 }
 function adicionarOpcao() {
@@ -163,7 +222,7 @@ async function sincronizarOpcoes(campoId: number) {
   }
 }
 /** Cálculo automático: só campos personalizados e tipos que a fórmula consegue preencher. */
-const aceitaCalculo = computed(() => !ehNativo.value && !['Lista', 'MultiLista', 'Imagem', 'Referencia'].includes(form.value.TipoCampo))
+const aceitaCalculo = computed(() => !ehNativo.value && !['Lista', 'MultiLista', 'Imagem', 'Referencia', 'Anexo'].includes(form.value.TipoCampo))
 const calculado = computed(() => aceitaCalculo.value && !!form.value.Formula?.trim())
 // "Valor único" vale para tipos comparáveis (o servidor confere de novo).
 const aceitaValorUnico = computed(() => ['Texto', 'Email', 'Cpf', 'Cnpj', 'Cep', 'Telefone', 'Numero', 'Decimal'].includes(form.value.TipoCampo))
@@ -221,7 +280,8 @@ function selecionarEntidade(e: string) {
 
 function abrirNovo() {
   modoEdicao.value = false; campoEditando.value = null
-  form.value = { Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, EntidadeReferencia: '', TamanhoMinimo: null, TamanhoMaximo: null, ValorMinimo: null, ValorMaximo: null, Mascara: '', ValorUnico: false, ExibirComoInterruptor: false, Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '' }
+  form.value = { Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, EntidadeReferencia: '', TamanhoMinimo: null, TamanhoMaximo: null, ValorMinimo: null, ValorMaximo: null, Mascara: '', ValorUnico: false, ExibirComoInterruptor: false, Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '', ...extrasVazios() }
+  void carregarListasOpcoes()
   secoes.value = { basicas: true, avancadas: false, obrigatoriedade: false, edicao: false, visualizacao: false }
   erroCampo.value = ''
   opcoes.value = []
@@ -233,12 +293,16 @@ function abrirNovo() {
 
 function abrirEditar(campo: Campo) {
   modoEdicao.value = true; campoEditando.value = campo
-  form.value = { Nome: campo.Nome, Descricao: campo.Descricao ?? '', TipoCampo: campo.Tipo, Obrigatorio: campo.Obrigatorio, Visivel: campo.Visivel, SomenteLeitura: campo.SomenteLeitura, EntidadeReferencia: campo.EntidadeReferencia ?? '', TamanhoMinimo: campo.TamanhoMinimo, TamanhoMaximo: campo.TamanhoMaximo, ValorMinimo: campo.ValorMinimo, ValorMaximo: campo.ValorMaximo, Mascara: (campo as any).Mascara ?? '', ValorUnico: !!campo.ValorUnico, ExibirComoInterruptor: !!campo.ExibirComoInterruptor, Formula: (campo as any).Formula ?? '', FormulaVisibilidade: (campo as any).FormulaVisibilidade ?? '', FormulaObrigatoriedade: (campo as any).FormulaObrigatoriedade ?? '', FormulaSomenteLeitura: (campo as any).FormulaSomenteLeitura ?? '' }
+  form.value = { Nome: campo.Nome, Descricao: campo.Descricao ?? '', TipoCampo: campo.Tipo, Obrigatorio: campo.Obrigatorio, Visivel: campo.Visivel, SomenteLeitura: campo.SomenteLeitura, EntidadeReferencia: campo.EntidadeReferencia ?? '', TamanhoMinimo: campo.TamanhoMinimo, TamanhoMaximo: campo.TamanhoMaximo, ValorMinimo: campo.ValorMinimo, ValorMaximo: campo.ValorMaximo, Mascara: (campo as any).Mascara ?? '', ValorUnico: !!campo.ValorUnico, ExibirComoInterruptor: !!campo.ExibirComoInterruptor, Formula: (campo as any).Formula ?? '', FormulaVisibilidade: (campo as any).FormulaVisibilidade ?? '', FormulaObrigatoriedade: (campo as any).FormulaObrigatoriedade ?? '', FormulaSomenteLeitura: (campo as any).FormulaSomenteLeitura ?? '',
+    PermiteMultiplosValores: campo.Tipo !== 'MultiLista' && !!campo.PermiteMultiplosValores, ArquivoTamanhoMaximoMb: campo.ArquivoTamanhoMaximoMb ?? null,
+    ArquivoTipos: (campo.ArquivoTiposPermitidos ?? []).join(', '), ListaOpcoesId: campo.ListaOpcoesId ?? null,
+    FiltroItens: lerCondicoes(campo.FiltroItens), FormulaFiltroItens: campo.FormulaFiltroItens ?? '' }
+  void carregarListasOpcoes()
   // Abre já as seções que têm fórmula, para a regra configurada ficar à vista.
   const f = form.value
   quem.value = quemDoCampo(campo)
   const q = quem.value
-  secoes.value = { basicas: true, avancadas: !!f.Formula, obrigatoriedade: !!f.FormulaObrigatoriedade || temQuem(q.obrigatorio), edicao: !!f.FormulaSomenteLeitura || temQuem(q.edicao), visualizacao: !!f.FormulaVisibilidade || temQuem(q.visivel) }
+  secoes.value = { basicas: true, avancadas: !!f.Formula || f.PermiteMultiplosValores || f.FiltroItens.length > 0 || !!f.FormulaFiltroItens || f.TipoCampo === 'Anexo', obrigatoriedade: !!f.FormulaObrigatoriedade || temQuem(q.obrigatorio), edicao: !!f.FormulaSomenteLeitura || temQuem(q.edicao), visualizacao: !!f.FormulaVisibilidade || temQuem(q.visivel) }
   void carregarOpcoesQuem()
   erroCampo.value = ''
   opcoes.value = []
@@ -267,6 +331,13 @@ async function salvar() {
   payload.Mascara = form.value.TipoCampo === 'Texto' ? form.value.Mascara.trim() || null : null
   payload.ValorUnico = aceitaValorUnico.value && !ehNativo.value && !calculado.value && form.value.ValorUnico
   payload.ExibirComoInterruptor = form.value.TipoCampo === 'Booleano' && form.value.ExibirComoInterruptor
+  payload.PermiteMultiplosValores = aceitaMultiplos.value && !ehNativo.value && !calculado.value && form.value.PermiteMultiplosValores
+  if (payload.PermiteMultiplosValores) payload.ValorUnico = false
+  payload.ArquivoTamanhoMaximoMb = form.value.TipoCampo === 'Anexo' ? form.value.ArquivoTamanhoMaximoMb || null : null
+  payload.ArquivoTiposPermitidos = form.value.TipoCampo === 'Anexo' ? form.value.ArquivoTipos.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean) : []
+  payload.ListaOpcoesId = ehLista(form.value.TipoCampo) ? form.value.ListaOpcoesId : null
+  payload.FiltroItens = aceitaFiltroItens.value ? filtroParaEnvio() : null
+  payload.FormulaFiltroItens = aceitaFiltroItens.value ? form.value.FormulaFiltroItens.trim() || null : null
   // Fórmulas vão sempre (null remove): antes, apagar a fórmula na tela não chegava ao servidor.
   payload.Formula = aceitaCalculo.value ? form.value.Formula || null : null
   payload.FormulaVisibilidade = form.value.FormulaVisibilidade || null
@@ -283,7 +354,7 @@ async function salvar() {
     secoes.value.basicas = true
     return
   }
-  if (ehLista(form.value.TipoCampo) && !opcoesVisiveis.value.some((o) => o.Rotulo.trim())) {
+  if (ehLista(form.value.TipoCampo) && !form.value.ListaOpcoesId && !opcoesVisiveis.value.some((o) => o.Rotulo.trim())) {
     erroCampo.value = 'Cadastre ao menos uma opção para a lista.'
     secoes.value.basicas = true
     return
@@ -301,7 +372,8 @@ async function salvar() {
       // Se algo falhar depois (opções), o próximo "Salvar" edita este campo em vez de criar outro.
       modoEdicao.value = true; campoEditando.value = criado
     }
-    if (ehLista(form.value.TipoCampo)) await sincronizarOpcoes(campoId)
+    // Com lista de opções, as opções vêm dela (o servidor copia para o campo).
+    if (ehLista(form.value.TipoCampo) && !form.value.ListaOpcoesId) await sincronizarOpcoes(campoId)
     toast.success(payload.Formula ? 'Campo salvo. Os valores calculados dos registros foram atualizados.' : 'Campo salvo.')
     modalAberto.value = false; tabelaCamposRef.value?.carregar()
   } catch (e) {
@@ -368,10 +440,13 @@ onMounted(carregarContagens)
     <div class="cf-abas">
       <button class="cf-aba" :class="{ ativa: abaAtiva === 'campos' }" @click="abaAtiva = 'campos'"><i class="mdi mdi-form-textbox"></i> Campos</button>
       <button class="cf-aba" :class="{ ativa: abaAtiva === 'formularios' }" @click="abaAtiva = 'formularios'"><i class="mdi mdi-form-select"></i> Formulários</button>
+      <button class="cf-aba" :class="{ ativa: abaAtiva === 'listas' }" @click="abaAtiva = 'listas'"><i class="mdi mdi-format-list-bulleted-square"></i> Listas de opções</button>
     </div>
 
     <!-- Tab: Formulários -->
     <FormulariosAdmin v-if="abaAtiva === 'formularios'" />
+    <!-- Tab: Listas de opções -->
+    <ListasOpcoesAdmin v-if="abaAtiva === 'listas'" />
 
     <!-- Tab: Campos -->
     <template v-if="abaAtiva === 'campos'">
@@ -437,7 +512,18 @@ onMounted(carregarContagens)
                 </select>
                 <small class="cf-field-desc">O campo mostra uma busca nesse cadastro. Depois de criado, não muda de cadastro.</small>
               </div>
-              <div v-if="ehLista(form.TipoCampo)" class="cf-field">
+              <div v-if="ehLista(form.TipoCampo) && listasOpcoes.length" class="cf-field">
+                <div class="cf-field-top"><label for="cf-lista-opcoes">Origem das opções</label></div>
+                <select id="cf-lista-opcoes" v-model="form.ListaOpcoesId">
+                  <option :value="null">Opções próprias deste campo</option>
+                  <option v-for="l in listasOpcoes" :key="l.id" :value="l.id">Lista: {{ l.nome }}</option>
+                </select>
+                <small class="cf-field-desc">Com uma lista de opções, mudar a lista (em "Listas de opções") atualiza todos os campos que a usam.</small>
+                <ul v-if="listaEscolhida" class="cf-opcoes cf-opcoes-lista">
+                  <li v-for="it in listaEscolhida.itens.filter((x) => !x.inativo)" :key="it.id">{{ it.rotulo }}</li>
+                </ul>
+              </div>
+              <div v-if="ehLista(form.TipoCampo) && !form.ListaOpcoesId" class="cf-field">
                 <div class="cf-field-top"><label>Opções da lista</label><span>{{ opcoesVisiveis.length }}</span></div>
                 <ul v-if="opcoesVisiveis.length" class="cf-opcoes">
                   <li v-for="(o, i) in opcoesVisiveis" :key="o.Id ?? `nova-${i}`">
@@ -451,7 +537,7 @@ onMounted(carregarContagens)
                   <input v-model="novaOpcao" maxlength="120" placeholder="Nova opção (Enter para adicionar)" @keydown.enter.prevent="adicionarOpcao" />
                   <button type="button" class="cf-btn-formula" :disabled="!novaOpcao.trim()" @click="adicionarOpcao"><i class="mdi mdi-plus"></i> Adicionar</button>
                 </div>
-                <small class="cf-field-desc">Renomear uma opção atualiza os registros que já a usam. Remover tira a opção da lista para novos preenchimentos.</small>
+                <small class="cf-field-desc">Renomear uma opção atualiza os registros que já a usam. Remover tira a opção da lista para novos preenchimentos; quem já a escolheu continua vendo.</small>
               </div>
             </div>
             <button class="cf-sec-head cf-sec-cyan" @click="secoes.avancadas = !secoes.avancadas"><span>Configurações avançadas</span><i class="mdi" :class="secoes.avancadas ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
@@ -459,7 +545,28 @@ onMounted(carregarContagens)
               <div v-if="['Texto', 'TextoLongo'].includes(form.TipoCampo)" class="cf-row2"><div class="cf-field"><label>Tam. mínimo</label><input v-model.number="form.TamanhoMinimo" type="number" min="0" placeholder="Sem limite" /></div><div class="cf-field"><label>Tam. máximo</label><input v-model.number="form.TamanhoMaximo" type="number" min="0" placeholder="Sem limite" /></div></div>
               <div v-if="['Numero', 'Decimal', 'Moeda', 'Percentagem', 'Data', 'DataHora'].includes(form.TipoCampo)" class="cf-row2"><div class="cf-field"><label>Valor mínimo</label><input v-model.number="form.ValorMinimo" type="number" placeholder="Sem limite" /></div><div class="cf-field"><label>Valor máximo</label><input v-model.number="form.ValorMaximo" type="number" placeholder="Sem limite" /></div></div>
               <div v-if="form.TipoCampo === 'Texto'" class="cf-field"><label for="cf-mascara">Máscara de entrada</label><input id="cf-mascara" v-model="form.Mascara" maxlength="100" placeholder="Ex.: AAA-9999 (placa)" aria-describedby="cf-mascara-ajuda" /><small id="cf-mascara-ajuda" class="cf-field-desc">9 = dígito, A = letra, * = qualquer caractere. O resto é fixo. O valor precisa ter exatamente esse formato.</small></div>
-              <div v-if="aceitaValorUnico" class="cf-toggle"><div><span class="cf-tl">Valor único</span><span class="cf-td">{{ ehNativo ? 'Campos do sistema não aceitam' : calculado ? 'Campo calculado não aceita' : 'Dois registros não podem ter o mesmo valor' }}</span></div><UiSwitch aria-label="Valor único" :model-value="form.ValorUnico && !calculado" :disabled="ehNativo || calculado" @update:model-value="form.ValorUnico = $event" /></div>
+              <div v-if="aceitaValorUnico && !form.PermiteMultiplosValores" class="cf-toggle"><div><span class="cf-tl">Valor único</span><span class="cf-td">{{ ehNativo ? 'Campos do sistema não aceitam' : calculado ? 'Campo calculado não aceita' : 'Dois registros não podem ter o mesmo valor' }}</span></div><UiSwitch aria-label="Valor único" :model-value="form.ValorUnico && !calculado" :disabled="ehNativo || calculado" @update:model-value="form.ValorUnico = $event" /></div>
+              <div v-if="aceitaMultiplos && !ehNativo" class="cf-toggle"><div><span class="cf-tl">Vários valores</span><span class="cf-td">{{ calculado ? 'Campo calculado não aceita' : form.TipoCampo === 'Anexo' ? 'Aceita mais de um arquivo' : 'Uma lista de valores no mesmo campo (ex.: vários e-mails)' }}</span></div><UiSwitch aria-label="Vários valores" :model-value="form.PermiteMultiplosValores && !calculado" :disabled="calculado" @update:model-value="form.PermiteMultiplosValores = $event; if ($event) form.ValorUnico = false" /></div>
+              <div v-if="form.TipoCampo === 'Anexo'" class="cf-row2">
+                <div class="cf-field"><label for="cf-arq-mb">Tamanho máximo (MB)</label><input id="cf-arq-mb" v-model.number="form.ArquivoTamanhoMaximoMb" type="number" min="1" max="25" placeholder="10" /></div>
+                <div class="cf-field"><label for="cf-arq-tipos">Tipos aceitos</label><input id="cf-arq-tipos" v-model="form.ArquivoTipos" maxlength="300" placeholder="Todos (ex.: pdf, docx, png)" /></div>
+              </div>
+              <small v-if="form.TipoCampo === 'Anexo'" class="cf-field-desc">Executáveis e scripts são sempre bloqueados. O servidor confere o conteúdo real do arquivo, não só a extensão.</small>
+              <div v-if="aceitaFiltroItens" class="cf-field">
+                <label>Limitar itens listados</label>
+                <small class="cf-field-desc">Só os itens que atendem a todas as condições aparecem e podem ser gravados.{{ form.TipoCampo === 'Referencia' ? ' Use $campos.Apelido para um campo personalizado do item.' : '' }}</small>
+                <div v-for="(c, i) in form.FiltroItens" :key="i" class="cf-cond">
+                  <input v-model="c.campo" list="cf-props-item" :aria-label="`Campo da condição ${i + 1}`" placeholder="Campo" />
+                  <select v-model="c.operador" :aria-label="`Operador da condição ${i + 1}`"><option v-for="o in OPERADORES_FILTRO" :key="o.valor" :value="o.valor">{{ o.rotulo }}</option></select>
+                  <input v-if="c.operador !== 'Vazio' && c.operador !== 'NaoVazio'" v-model="c.valor" :aria-label="`Valor da condição ${i + 1}`" placeholder="Valor" />
+                  <button type="button" class="cf-op-btn perigo" :aria-label="`Remover condição ${i + 1}`" @click="form.FiltroItens.splice(i, 1)"><i class="mdi mdi-close"></i></button>
+                </div>
+                <datalist id="cf-props-item"><option v-for="p in sugestoesFiltro" :key="p" :value="p" /></datalist>
+                <button type="button" class="cf-btn-formula cf-btn-cond" @click="form.FiltroItens.push({ campo: '', operador: 'Igual', valor: '' })"><i class="mdi mdi-plus"></i> Nova condição</button>
+                <label for="cf-filtro-formula">Fórmula do filtro</label>
+                <textarea id="cf-filtro-formula" v-model="form.FormulaFiltroItens" rows="2" maxlength="4000" placeholder="Ex.: $item.ClienteId == $registro.ClienteId"></textarea>
+                <small class="cf-field-desc">$item é o item da lista; $registro e $campos, o registro que está sendo editado. Verdadeiro = o item aparece.</small>
+              </div>
               <div v-if="form.TipoCampo === 'Booleano'" class="cf-toggle"><div><span class="cf-tl">Exibir como interruptor</span><span class="cf-td">Nos formulários, em vez de caixa de seleção</span></div><UiSwitch aria-label="Exibir como interruptor" v-model="form.ExibirComoInterruptor" /></div>
               <div v-if="aceitaCalculo" class="cf-field">
                 <label>Cálculo automático (fórmula)</label>
@@ -598,6 +705,10 @@ onMounted(carregarContagens)
 .cf-op-btn:disabled{opacity:.35;cursor:not-allowed}
 .cf-op-btn.perigo:hover{color:var(--danger,#dc2626);border-color:var(--danger,#dc2626)}
 .cf-op-nova{display:flex;gap:8px;margin-top:6px}
+.cf-opcoes-lista li{font-size:13px;color:var(--text-secondary);padding:2px 0}
+.cf-cond{display:flex;gap:6px;align-items:center}
+.cf-cond input,.cf-cond select{flex:1;min-width:0;padding:8px 10px!important;font-size:13px!important}
+.cf-btn-cond{width:auto;align-self:flex-start;padding:7px 12px;font-size:12px}
 .cf-op-nova .cf-btn-formula{width:auto}
 .cf-btn-ordenar{width:auto;margin-left:auto;padding:7px 12px;font-size:12px}
 .cf-modal-ordem{width:520px}

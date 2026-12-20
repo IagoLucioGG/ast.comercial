@@ -1,7 +1,8 @@
 // Campos personalizados (não nativos): definições, leitura e gravação dos valores de um registro.
 import { apiRequest, odataTodos, montarQuery } from '@/services/api'
 
-export interface OpcaoCampoDef { Id: number; Rotulo: string; Ordem: number }
+/** Inativa: opção retirada (não pode ser escolhida de novo; quem já tinha continua vendo). */
+export interface OpcaoCampoDef { Id: number; Rotulo: string; Ordem: number; Inativa?: boolean }
 
 export interface CampoDef {
   Id: number
@@ -20,9 +21,55 @@ export interface CampoDef {
   Mascara?: string | null
   /** Campo Booleano: mostra um interruptor em vez de caixa de seleção. */
   ExibirComoInterruptor?: boolean
+  /** Vários valores no mesmo campo (texto, e-mail, telefone, número e anexo). MultiLista é sempre verdadeiro. */
+  PermiteMultiplosValores?: boolean
+  /** Anexo: tamanho máximo de cada arquivo (MB; vazio = 10) e extensões aceitas (vazio = as conhecidas). */
+  ArquivoTamanhoMaximoMb?: number | null
+  ArquivoTiposPermitidos?: string[]
+  /** Limitar itens (Lista, MultiLista, Referência): com filtro, as opções vêm do servidor. */
+  FiltroItens?: string | null
+  FormulaFiltroItens?: string | null
 }
 
-const SELECT_CAMPO = 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,EntidadeReferencia,Descricao,Mascara,ExibirComoInterruptor'
+/** Campo com filtro de itens: as opções são buscadas no servidor (api/valores-campo/.../opcoes). */
+export function temFiltroItens(c: CampoDef | undefined): boolean {
+  return !!c && (!!c.FormulaFiltroItens?.trim() || (!!c.FiltroItens && c.FiltroItens !== '[]'))
+}
+
+/** Vários valores (lista com adicionar/remover) nos tipos que aceitam. */
+export function ehMultiplo(c: CampoDef | undefined): boolean {
+  return !!c?.PermiteMultiplosValores && ['Texto', 'Email', 'Telefone', 'Numero'].includes(c.Tipo)
+}
+
+/** Arquivo de um campo Anexo, como o servidor devolve. */
+export interface ArquivoValor { id: number; nome: string; tamanho: number; tipo: string }
+
+export function ehArquivos(v: unknown): v is ArquivoValor[] {
+  return Array.isArray(v) && v.length > 0 && v.every((x) => !!x && typeof x === 'object' && typeof (x as ArquivoValor).nome === 'string')
+}
+
+/** Rota dos arquivos de um campo Anexo (envio sem arquivoId; download e exclusão com). */
+export function rotaArquivos(entidade: string, registroId: number, campoId: number, arquivoId?: number): string {
+  const base = `/api/valores-campo/${entidade}/${registroId}/${campoId}/arquivos`
+  return arquivoId ? `${base}/${arquivoId}` : base
+}
+
+export function formatarTamanho(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`
+}
+
+/** Itens que o campo oferece agora (com o filtro de itens aplicado pelo servidor). registroId 0 = registro novo. */
+export function buscarOpcoesCampo(entidade: string, registroId: number, campoId: number, busca = '',
+  edicao?: { nativos?: Record<string, unknown>; personalizados?: Record<string, unknown> }): Promise<{ id: number; nome: string }[]> {
+  return apiRequest('POST', `/api/valores-campo/${entidade}/${registroId}/${campoId}/opcoes`,
+    { busca, nativos: edicao?.nativos, personalizados: edicao?.personalizados })
+}
+
+const SELECT_CAMPO = 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,EntidadeReferencia,Descricao,Mascara,ExibirComoInterruptor,PermiteMultiplosValores,ArquivoTamanhoMaximoMb,ArquivoTiposPermitidos,FiltroItens,FormulaFiltroItens'
+/** Opções das listas (com as inativas: o valor antigo ainda precisa do nome). */
+export const EXPAND_OPCOES = 'Opcoes($select=Id,Rotulo,Ordem,Inativa;$orderby=Ordem)'
 
 /** Valor de um campo de referência como o servidor devolve. */
 export interface ReferenciaValor { id: number; nome: string }
@@ -31,14 +78,15 @@ export interface ReferenciaValor { id: number; nome: string }
  * Valor de um campo personalizado: texto, número, data (yyyy-MM-dd), booleano, id da opção (Lista),
  * ids das opções (MultiLista) ou { id, nome } do registro apontado (Referencia).
  */
-export type ValorSimples = string | number | boolean | null | number[] | ReferenciaValor
+export type ValorSimples = string | number | boolean | null | number[] | string[] | ReferenciaValor | ArquivoValor[]
 
 export function ehReferencia(v: unknown): v is ReferenciaValor {
   return !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as ReferenciaValor).id === 'number'
 }
 
 /** Valor no formato que o servidor recebe: referência vai só com o id. */
-export function paraEnvio(v: ValorSimples): string | number | boolean | null | number[] {
+export function paraEnvio(v: ValorSimples): string | number | boolean | null | number[] | string[] {
+  if (ehArquivos(v)) return v.map((a) => a.id)
   return ehReferencia(v) ? v.id : v
 }
 
@@ -48,8 +96,9 @@ export function mesmoValor(a: ValorSimples | undefined, b: ValorSimples | undefi
   if (vazio(a) || vazio(b)) return vazio(a) && vazio(b)
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
-    const s = new Set(a)
-    return b.every((x) => s.has(x))
+    const chave = (x: unknown) => (x && typeof x === 'object' ? (x as { id: number }).id : x)
+    const s = new Set((a as unknown[]).map(chave))
+    return (b as unknown[]).every((x) => s.has(chave(x)))
   }
   if (ehReferencia(a) || ehReferencia(b)) return paraEnvio(a!) === paraEnvio(b!)
   return String(a) === String(b)
@@ -60,7 +109,7 @@ export function listarCamposDaEntidade(entidade: string): Promise<CampoDef[]> {
   const q = montarQuery({
     $filter: `EntidadeAlvo eq '${entidade}'`,
     $select: SELECT_CAMPO,
-    $expand: 'Opcoes($select=Id,Rotulo,Ordem;$orderby=Ordem)',
+    $expand: EXPAND_OPCOES,
     $orderby: 'Id',
   })
   return odataTodos<CampoDef>(`Campos${q}`)
@@ -72,7 +121,7 @@ export async function carregarDefinicoes(ids: number[]): Promise<Record<number, 
   const todos = await odataTodos<CampoDef>(`Campos${montarQuery({
     $filter: ids.map((i) => `Id eq ${i}`).join(' or '),
     $select: SELECT_CAMPO,
-    $expand: 'Opcoes($select=Id,Rotulo,Ordem;$orderby=Ordem)',
+    $expand: EXPAND_OPCOES,
     $orderby: 'Id',
   })}`)
   return Object.fromEntries(todos.map((c) => [c.Id, c]))

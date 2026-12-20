@@ -1,4 +1,4 @@
-﻿using AST.Comercial.Domain.Autorizacao;
+using AST.Comercial.Domain.Autorizacao;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -82,11 +82,12 @@ public sealed class PreparadorImportacao(AppDbContext db)
         var campos = await db.Campos.AsNoTracking()
             .Where(c => c.EntidadeAlvo == alvo && !c.Nativo && !c.SomenteLeitura && c.Formula == null)
             .OrderBy(c => c.Ordem).ThenBy(c => c.Nome)
-            .Select(c => new { c.Id, c.Nome, c.Chave, c.Tipo, c.Obrigatorio })
+            .Select(c => new { c.Id, c.Nome, c.Chave, c.Tipo, c.Obrigatorio, c.PermiteMultiplosValores })
             .ToListAsync(ct);
         foreach (var c in campos)
         {
-            if (!CatalogoImportacao.TipoPersonalizadoSuportado(c.Tipo)) continue;
+            // Campo com vários valores fica fora da importação (a planilha tem um valor por célula).
+            if (!CatalogoImportacao.TipoPersonalizadoSuportado(c.Tipo) || c.PermiteMultiplosValores) continue;
             lista.Add(new CampoImportavel(
                 $"campo:{c.Id}", c.Nome, CatalogoImportacao.TipoDadoDe(c.Tipo), false, 0,
                 null, "Campo personalizado.", true, c.Id, c.Chave, c.Tipo));
@@ -347,7 +348,7 @@ public sealed class PreparadorImportacao(AppDbContext db)
             .Where(c => c.TipoPersonalizado == TipoCampo.Lista && c.CampoId is not null).Select(c => c.CampoId!.Value).ToList();
         if (idsLista.Count > 0)
         {
-            foreach (var o in await db.OpcoesCampo.AsNoTracking().Where(o => idsLista.Contains(o.CampoId)).ToListAsync(ct))
+            foreach (var o in await db.OpcoesCampo.AsNoTracking().Where(o => idsLista.Contains(o.CampoId) && !o.Inativa).ToListAsync(ct))
             {
                 if (!r.OpcoesPorCampo.TryGetValue(o.CampoId, out var d)) r.OpcoesPorCampo[o.CampoId] = d = [];
                 d[o.Id] = string.IsNullOrWhiteSpace(o.Rotulo) ? o.Valor : o.Rotulo;

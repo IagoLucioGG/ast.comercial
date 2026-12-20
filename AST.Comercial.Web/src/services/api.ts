@@ -258,3 +258,35 @@ export async function odataTodos<T>(path: string, maximo = 2000, cabecalhos?: Re
   }
   return itens
 }
+
+/** Cabeçalho só com o token (multipart: o navegador define o Content-Type com o boundary). */
+function cabecalhoToken(): Record<string, string> {
+  const token = localStorage.getItem('token')
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+/** Envia um arquivo (multipart, parte "arquivo") para uma rota api/*; devolve o JSON da resposta. */
+export async function apiEnviarArquivo<T>(path: string, arquivo: File): Promise<T> {
+  const corpo = new FormData()
+  corpo.append('arquivo', arquivo, arquivo.name)
+  const url = `${BASE}${path}`
+  // Sem prazo curto: um arquivo grande numa conexão lenta passa de 30 s.
+  const res = await fetchComRefresh(url, { method: 'POST', headers: cabecalhoToken(), body: corpo, signal: new AbortController().signal })
+  if (!res.ok) await tratarErro(res, url)
+  return (await lerCorpo(res)) as T
+}
+
+/** Baixa um arquivo protegido por token e dispara o "salvar como" com o nome informado. */
+export async function apiBaixarArquivo(path: string, nome: string): Promise<void> {
+  const url = `${BASE}${path}`
+  const res = await fetchComRefresh(url, { headers: cabecalhoToken(), signal: new AbortController().signal })
+  if (!res.ok) await tratarErro(res, url)
+  const objeto = URL.createObjectURL(await res.blob())
+  const link = document.createElement('a')
+  link.href = objeto
+  link.download = nome
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(objeto), 2000)
+}

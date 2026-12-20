@@ -6,7 +6,8 @@ import { useToast } from '@/composables/useToast'
 import DetalheEstado from './DetalheEstado.vue'
 import CampoMoeda from './CampoMoeda.vue'
 import CampoDoFormulario from '@/components/shared/CampoDoFormulario.vue'
-import { ehReferencia, lerValores, mesmoValor, paraEnvio, salvarValores, type CampoDef as DefPersonalizado, type ValorSimples } from '@/composables/useValoresCampo'
+import CampoAnexo from '@/components/shared/CampoAnexo.vue'
+import { EXPAND_OPCOES, ehReferencia, lerValores, mesmoValor, paraEnvio, salvarValores, type CampoDef as DefPersonalizado, type ValorSimples } from '@/composables/useValoresCampo'
 
 /**
  * Aba "Dados": mostra e edita os campos do registro.
@@ -217,8 +218,8 @@ const estiloLargura = (c: CampoDef, colunas: number) => (c.largura && c.largura 
 async function carregarPersonalizados() {
   const q = montarQuery({
     $filter: `EntidadeAlvo eq '${lit(props.entidade)}' and Nativo eq false and Visivel eq true`,
-    $select: 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,Descricao,SomenteLeitura,Formula,Visivel,Ordem,EntidadeReferencia,Mascara,ExibirComoInterruptor',
-    $expand: 'Opcoes($select=Id,Rotulo,Ordem;$orderby=Ordem)',
+    $select: 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,Descricao,SomenteLeitura,Formula,Visivel,Ordem,EntidadeReferencia,Mascara,ExibirComoInterruptor,PermiteMultiplosValores,ArquivoTamanhoMaximoMb,ArquivoTiposPermitidos,FiltroItens,FormulaFiltroItens',
+    $expand: EXPAND_OPCOES,
     $orderby: 'Ordem asc,Id asc',
   })
   personalizados.value = await odataTodos<Personalizado>(`Campos${q}`).catch(() => [])
@@ -236,8 +237,11 @@ function exibirPersonalizado(c: Personalizado): string {
   if (c.Tipo === 'Booleano') return v === true ? 'Sim' : v === false ? 'Não' : '-'
   if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return '-'
   if (c.Tipo === 'MultiLista' && Array.isArray(v))
-    return (c.Opcoes ?? []).filter((o) => v.includes(o.Id)).map((o) => o.Rotulo).join(', ') || '-'
+    return (c.Opcoes ?? []).filter((o) => (v as unknown[]).includes(o.Id)).map((o) => o.Rotulo).join(', ') || '-'
   if (c.Tipo === 'Referencia') return ehReferencia(v) ? v.nome : '-'
+  if (c.Tipo === 'Anexo') return Array.isArray(v) ? (v as unknown[]).map((a) => (a as { nome: string }).nome).join(', ') : '-'
+  // Vários valores (texto, e-mail, telefone, número): separados por vírgula.
+  if (Array.isArray(v)) return (v as unknown[]).map((x) => (c.Tipo === 'Numero' ? Number(x).toLocaleString('pt-BR') : String(x))).join(', ')
   switch (c.Tipo) {
     case 'Moeda': return formatarValorMoeda(Number(v), moedaAtual.value?.simbolo, moedaAtual.value?.codigo)
     case 'Percentagem': return `${Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%`
@@ -260,7 +264,8 @@ function entradaPersonalizado(c: Personalizado): ValorSimples {
 const personalizadosAlterados = computed(() => {
   const dif: Record<string, ValorSimples> = {}
   for (const c of personalizados.value) {
-    if (bloqPers(c) || ocultoPers(c)) continue
+    // Anexo: os arquivos já foram enviados/removidos pelo próprio campo.
+    if (bloqPers(c) || ocultoPers(c) || c.Tipo === 'Anexo') continue
     const k = String(c.Id)
     const novo = edicaoPersonalizados.value[k] ?? null
     const antigo = valoresPersonalizados.value[k] ?? null
@@ -268,6 +273,12 @@ const personalizadosAlterados = computed(() => {
   }
   return dif
 })
+
+/** Valor digitado; anexo já foi gravado pelo próprio campo, então vale também para a leitura. */
+function atualizarPersonalizado(c: Personalizado, v: ValorSimples) {
+  edicaoPersonalizados.value[String(c.Id)] = v
+  if (c.Tipo === 'Anexo') valoresPersonalizados.value = { ...valoresPersonalizados.value, [String(c.Id)]: v }
+}
 
 function reiniciarValores() {
   const v: Record<string, any> = {}
@@ -444,8 +455,8 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
             <template v-if="editando && !bloqPers(persPorId(c.campoId)!)">
               <CampoDoFormulario
                 :campo="{ Id: c.campoId, NomeCampoFixo: null, CampoId: c.campoId, Rotulo: c.rotulo || persPorId(c.campoId)!.Nome, Placeholder: null, Dica: s.dicas[c.nome] || persPorId(c.campoId)!.Descricao || null, Obrigatorio: obrigNoForm(persPorId(c.campoId)!, c), SomenteLeitura: false }"
-                :def="persPorId(c.campoId)" :model-value="entradaPersonalizado(persPorId(c.campoId)!)"
-                @update:model-value="edicaoPersonalizados[String(c.campoId)] = $event as ValorSimples"
+                :def="persPorId(c.campoId)" :model-value="entradaPersonalizado(persPorId(c.campoId)!)" :entidade="entidade" :registro-id="Number(registro.Id) || null"
+                @update:model-value="atualizarPersonalizado(persPorId(c.campoId)!, $event as ValorSimples)"
               />
             </template>
             <template v-else>
@@ -454,7 +465,9 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
                 <span v-if="calculado(persPorId(c.campoId)!)" class="dd-calc" title="Calculado automaticamente pela fórmula do campo"><i class="mdi mdi-function-variant" aria-hidden="true"></i> calculado</span>
                 <i v-else-if="editando && bloqPers(persPorId(c.campoId)!)" class="mdi mdi-lock-outline dd-cadeado" title="Bloqueado para edição" aria-label="bloqueado"></i>
               </label>
-              <div class="dd-valor">{{ exibirPersonalizado(persPorId(c.campoId)!) }}</div>
+              <CampoAnexo v-if="persPorId(c.campoId)!.Tipo === 'Anexo'" leitura :def="persPorId(c.campoId)!" :rotulo="c.rotulo || persPorId(c.campoId)!.Nome"
+                :model-value="valoresPersonalizados[String(c.campoId)]" :entidade="entidade" :registro-id="Number(registro.Id) || null" class="dd-valor" />
+              <div v-else class="dd-valor">{{ exibirPersonalizado(persPorId(c.campoId)!) }}</div>
             </template>
           </template>
         </div>
@@ -486,8 +499,8 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
           <template v-if="editando && !bloqPers(c)">
             <CampoDoFormulario
               :campo="{ Id: c.Id, NomeCampoFixo: null, CampoId: c.Id, Rotulo: c.Nome, Placeholder: null, Dica: c.Descricao ?? null, Obrigatorio: obrigPers(c), SomenteLeitura: false }"
-              :def="c" :model-value="entradaPersonalizado(c)"
-              @update:model-value="edicaoPersonalizados[String(c.Id)] = $event as ValorSimples"
+              :def="c" :model-value="entradaPersonalizado(c)" :entidade="entidade" :registro-id="Number(registro.Id) || null"
+              @update:model-value="atualizarPersonalizado(c, $event as ValorSimples)"
             />
           </template>
           <template v-else>
@@ -496,7 +509,9 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
               <span v-if="calculado(c)" class="dd-calc" title="Calculado automaticamente pela fórmula do campo"><i class="mdi mdi-function-variant" aria-hidden="true"></i> calculado</span>
               <i v-else-if="editando && bloqPers(c)" class="mdi mdi-lock-outline dd-cadeado" title="Bloqueado para edição" aria-label="bloqueado"></i>
             </label>
-            <div class="dd-valor">{{ exibirPersonalizado(c) }}</div>
+            <CampoAnexo v-if="c.Tipo === 'Anexo'" leitura :def="c" :rotulo="c.Nome" :model-value="valoresPersonalizados[String(c.Id)]"
+              :entidade="entidade" :registro-id="Number(registro.Id) || null" class="dd-valor" />
+            <div v-else class="dd-valor">{{ exibirPersonalizado(c) }}</div>
           </template>
         </div>
       </div>

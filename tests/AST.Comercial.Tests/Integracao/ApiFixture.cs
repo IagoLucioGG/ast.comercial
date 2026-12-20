@@ -45,6 +45,8 @@ public sealed class ApiFixture : IAsyncLifetime
             // Development: roda migrations + seeds no startup e desliga o rate limit.
             b.UseEnvironment("Development");
             b.UseSetting("ConnectionStrings:DefaultConnection", conexao);
+            // Anexos de campos: pasta temporária própria da execução (não suja o App_Data do projeto).
+            b.UseSetting("Arquivos:Pasta", Path.Combine(Path.GetTempPath(), "ast-testes-arquivos", Guid.NewGuid().ToString("N")));
             b.ConfigureTestServices(s =>
             {
                 // Processadores em segundo plano (automações, agendador, polling) ficam fora dos testes.

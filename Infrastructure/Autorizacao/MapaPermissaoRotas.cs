@@ -101,6 +101,7 @@ public static partial class MapaPermissaoRotas
         ["cargos"] = new(CatalogoEntidades.Cargo),
         ["campos"] = new(CatalogoEntidades.Campo, LeituraLivre: true),
         ["opcoescampo"] = new(CatalogoEntidades.Campo, LeituraLivre: true, Filho: true),
+        ["listas-opcoes"] = new(CatalogoEntidades.Campo, LeituraLivre: true),
         ["regrascampo"] = new(CatalogoEntidades.Campo, LeituraLivre: true, Filho: true),
         ["configuracoescampo"] = new(CatalogoEntidades.Campo, LeituraLivre: true, Filho: true),
         ["valorescampo"] = new(CatalogoEntidades.Campo, LeituraLivre: true, EscritaComercial: true),

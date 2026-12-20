@@ -28,6 +28,11 @@ public class SecaoFormulario : EntidadeBase
     public bool Colapsavel { get; set; }
     public bool IniciaColapsada { get; set; }
 
+    /// <summary>"Visível para" (como no campo): cada lista vazia = todos; administrador sempre vê. Ver <see cref="PermissoesCampo.PodeVerSecao"/>.</summary>
+    public List<long> VisivelParaUsuarios { get; set; } = [];
+    public List<long> VisivelParaEquipes { get; set; } = [];
+    public List<long> VisivelParaPerfis { get; set; } = [];
+
     public long FormularioId { get; set; }
     public Formulario Formulario { get; set; } = null!;
 

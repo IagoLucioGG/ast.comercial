@@ -34,7 +34,8 @@ async function carregar() {
   carregando.value = true
   try {
     const [s, f] = await Promise.all([
-      odataRequest<unknown>('GET', 'StatusNegocios?$orderby=Ordem asc,Id asc&$top=200'),
+      // Mesma consulta do detalhe do negócio (a rota não aceita $top acima do limite do OData).
+      odataRequest<unknown>('GET', 'Negocios@Status?$orderby=Ordem asc,Id asc'),
       odataRequest<Registro>('GET', `Funis(${props.funilId})`),
     ])
     todos.value = lista<Registro>(s).map((x) => ({

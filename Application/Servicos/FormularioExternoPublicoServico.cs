@@ -22,7 +22,7 @@ namespace AST.Comercial.Application.Servicos;
 /// </summary>
 public partial class FormularioExternoPublicoServico(
     AppDbContext db, IClienteServico clientes, IPessoaContatoServico contatos, INegocioServico negocios,
-    IAtividadeServico atividades, IValorCampoRegistroServico valoresCampo) : IFormularioExternoPublicoServico
+    IAtividadeServico atividades, IValorCampoRegistroServico valoresCampo, IFilaAutomacaoPublicador publicador) : IFormularioExternoPublicoServico
 {
     [GeneratedRegex(@"^[A-Za-z0-9_\-]{20,100}$")]
     private static partial Regex TokenRegex();
@@ -208,11 +208,12 @@ public partial class FormularioExternoPublicoServico(
         var negocio = await negocios.CriarAsync(NovoDelta<Negocio>(propsNegocio), ct);
         await GravarValoresAsync(EntidadeAlvo.Negocio, negocio.Id, personalizados[EntidadeAlvo.Negocio], ct);
 
-        // ---- etiqueta
+        // ---- etiqueta: pelo mesmo caminho da tela (confere o "Vale para" e emite "Etiqueta adicionada").
+        // Etiqueta excluída ou que deixou de valer para negócio não impede o envio do visitante.
         if (f.EtiquetaId is { } etiquetaId && await db.Etiquetas.AnyAsync(e => e.Id == etiquetaId, ct))
         {
-            db.EtiquetasRegistro.Add(new EtiquetaRegistro { EmpresaId = f.EmpresaId, EtiquetaId = etiquetaId, RegistroId = negocio.Id, EntidadeAlvo = EntidadeAlvo.Negocio });
-            await db.SaveChangesAsync(ct);
+            try { await new EtiquetasDoRegistro(db, publicador).AdicionarAsync(EntidadeAlvo.Negocio, negocio.Id, etiquetaId, ct); }
+            catch (RegraNegocioException) { }
         }
 
         // ---- nota com as respostas

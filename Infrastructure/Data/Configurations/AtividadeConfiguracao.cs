@@ -59,3 +59,15 @@ public class TipoAtividadeConfiguracao : IEntityTypeConfiguration<TipoAtividade>
         builder.HasIndex(t => new { t.EmpresaId, t.Ordem });
     }
 }
+
+public class TipoInteracaoConfiguracao : IEntityTypeConfiguration<TipoInteracao>
+{
+    public void Configure(EntityTypeBuilder<TipoInteracao> builder)
+    {
+        builder.HasKey(t => t.Id);
+        builder.Property(t => t.Nome).IsRequired().HasMaxLength(150);
+        builder.Property(t => t.Icone).HasMaxLength(80);
+        builder.Property(t => t.Cor).HasMaxLength(7);
+        builder.HasIndex(t => new { t.EmpresaId, t.Ordem });
+    }
+}

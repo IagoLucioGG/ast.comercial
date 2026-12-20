@@ -1,7 +1,7 @@
 import { defineComponent, h } from 'vue'
 import CadastroAuxAdmin from '../CadastroAuxAdmin.vue'
 
-type Tipo = 'origens' | 'ramos' | 'portes' | 'status-cliente' | 'motivos-perda' | 'status-negocio' | 'familias-produto' | 'grupos-produto' | 'tipos-atividade'
+type Tipo = 'origens' | 'ramos' | 'portes' | 'status-cliente' | 'motivos-perda' | 'status-negocio' | 'familias-produto' | 'grupos-produto' | 'tipos-atividade' | 'tipos-interacao'
 
 function para(tipo: Tipo) {
   return defineComponent({ name: `Cadastro_${tipo}`, render: () => h(CadastroAuxAdmin, { tipo }) })
@@ -17,3 +17,4 @@ export const StatusNegocioAdmin = para('status-negocio')
 export const FamiliasProdutoAdmin = para('familias-produto')
 export const GruposProdutoAdmin = para('grupos-produto')
 export const TiposAtividadeAdmin = para('tipos-atividade')
+export const TiposInteracaoAdmin = para('tipos-interacao')

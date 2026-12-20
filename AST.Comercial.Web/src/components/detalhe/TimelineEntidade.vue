@@ -6,6 +6,7 @@ import {
   type Registro, type MoedaInfo,
 } from '@/composables/useEntidadeDetalhe'
 import { useTiposAtividade } from '@/composables/useTiposAtividade'
+import { useTiposInteracao } from '@/composables/useTiposInteracao'
 import DetalheEstado from './DetalheEstado.vue'
 
 /**
@@ -62,6 +63,11 @@ const ROTULOS: Record<string, string> = {
 }
 const MONETARIOS = new Set(['Valor'])
 const { meta: metaTipo } = useTiposAtividade()
+const { tipos: tiposInteracao, meta: metaInteracao } = useTiposInteracao()
+/** Filtro por tipo de registro de interação (vazio = tudo). Com tipo escolhido, só entram as interações dele. */
+const filtroInteracao = ref<number | ''>('')
+/** Já apareceu alguma interação neste registro? Só então o filtro por tipo é oferecido. */
+const temInteracoes = ref(false)
 
 function rotulo(k: string): string {
   if (ROTULOS[k]) return ROTULOS[k]
@@ -146,6 +152,9 @@ function itemDeAlteracao(r: Registro): ItemLinha | null {
   if (acao === 'Exclusao') return { ...base, icone: 'mdi-delete-outline', tom: 'perigo', titulo: 'Excluiu o registro', frases: [] }
   if (acao === 'AutomacaoExecutada') {
     const t = campo<string>(r, 'Titulo')
+    const tipo = metaInteracao(campo<number | null>(r, 'TipoInteracaoId'))
+    // Interação com tipo: ícone e nome do tipo (Ligação feita, Visita...). Sem tipo, mantém o texto antigo.
+    if (tipo.rotulo) return { ...base, icone: tipo.icone, tom: 'info', titulo: t ? `${tipo.rotulo}: ${t}` : tipo.rotulo, frases: [] }
     return { ...base, icone: 'mdi-robot-outline', tom: 'info', titulo: t ? `Automação executada: ${t}` : 'Automação executada', frases: [] }
   }
   const d = diferencas(r)
@@ -184,7 +193,7 @@ const linha = computed<ItemLinha[]>(() =>
 
 async function buscarAlteracoes(skip: number): Promise<Registro[]> {
   const q = montarQuery({
-    $filter: `EntidadeAlvo eq '${props.entidade}' and RegistroId eq ${props.registroId}`,
+    $filter: `EntidadeAlvo eq '${props.entidade}' and RegistroId eq ${props.registroId}${filtroInteracao.value === '' ? '' : ` and TipoInteracaoId eq ${filtroInteracao.value}`}`,
     $orderby: 'DataHora desc,Id desc',
     $top: POR_PAGINA + 1,
     $skip: skip || undefined,
@@ -231,7 +240,7 @@ async function carregar() {
         if (e instanceof ApiError && (e.status === 404 || e.status === 501)) { historicoIndisponivel.value = true; return [] as Registro[] }
         throw e
       }),
-      buscarAtividades().catch(() => [] as Registro[]),
+      filtroInteracao.value === '' ? buscarAtividades().catch(() => [] as Registro[]) : Promise.resolve([] as Registro[]),
       carregarMoedas(),
     ])
     moedas.value = mo
@@ -240,6 +249,7 @@ async function carregar() {
     await carregarNomesUsuarios(pagina)
     alteracoes.value = pagina
     atividades.value = ativ
+    if (pagina.some((r) => campo(r, 'Acao') === 'AutomacaoExecutada')) temInteracoes.value = true
   } catch (e) {
     erro.value = mensagemErro(e, 'Não foi possível carregar o histórico')
   } finally {
@@ -262,12 +272,21 @@ async function carregarMais() {
   }
 }
 
-watch(() => [props.entidade, props.registroId], carregar)
+watch(() => [props.entidade, props.registroId], () => { filtroInteracao.value = ''; temInteracoes.value = false; void carregar() })
+watch(filtroInteracao, carregar)
 onMounted(carregar)
 defineExpose({ carregar })
 </script>
 
 <template>
+  <div>
+  <div v-if="temInteracoes && tiposInteracao.length" class="tl-filtro">
+    <label for="tl-tipo-interacao">Tipo de registro</label>
+    <select id="tl-tipo-interacao" v-model="filtroInteracao">
+      <option value="">Todos os eventos</option>
+      <option v-for="t in tiposInteracao" :key="t.id" :value="t.id">Só {{ t.nome }}</option>
+    </select>
+  </div>
   <DetalheEstado
     :carregando="carregando"
     :erro="erro"
@@ -301,9 +320,12 @@ defineExpose({ carregar })
       </button>
     </div>
   </DetalheEstado>
+  </div>
 </template>
 
 <style scoped>
+.tl-filtro { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 12px; color: var(--text-muted); }
+.tl-filtro select { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); padding: 5px 8px; font-size: 12px; font-family: inherit; }
 .tl { list-style: none; margin: 0; padding: 0; position: relative; }
 .tl::before { content: ''; position: absolute; left: 15px; top: 8px; bottom: 8px; width: 2px; background: var(--border); }
 .tl-item { position: relative; display: flex; gap: 14px; padding: 0 0 18px; }

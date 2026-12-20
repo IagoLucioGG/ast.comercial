@@ -35,7 +35,7 @@ let timer: ReturnType<typeof setInterval> | null = null
 
 // Enums chegam como número em Automacoes@Fila (confirmado em HTTP real): TipoGatilho e EntidadeAlvo do domínio.
 const nomesGatilho = ['Criado', 'Editado', 'CampoAlterado', 'Removido', 'EtapaMudou', 'StatusMudou', 'Concluido', 'Vencido',
-  'PropostaCriada', 'PropostaAprovada', 'PropostaEnviada', 'PropostaExpirada', 'EtiquetaAdicionada', 'Periodicamente']
+  'PropostaCriada', 'PropostaAprovada', 'PropostaEnviada', 'PropostaExpirada', 'EtiquetaAdicionada', 'EtiquetaRemovida', 'Periodicamente']
 const nomesEntidade = ['Cliente', 'Negocio', 'Funil', 'EtapaFunil', 'Atividade', 'Produto', 'Empresa', 'Usuario', 'Equipe',
   'Departamento', 'Cargo', 'Proposta', 'ItemProposta', 'SecaoProposta', 'ParcelaProposta', 'PessoaContato']
 function nomeEnum(v: unknown, lista: string[]): string {

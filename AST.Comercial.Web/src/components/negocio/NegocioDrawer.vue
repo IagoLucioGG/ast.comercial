@@ -25,7 +25,11 @@ const negocio = ref<Record<string, unknown> | null>(null)
 const atividades = ref<Atividade[]>([])
 const carregando = ref(false)
 const erro = ref('')
-const todasEtiquetas = ref<EtiquetaResumo[]>([])
+interface EtiquetaOpcao extends EtiquetaResumo { descricao: string | null; valePara: string[] }
+const todasEtiquetas = ref<EtiquetaOpcao[]>([])
+/** Só as etiquetas que valem para negócio (Vale para vazio = todas). As já aplicadas continuam visíveis, para poder retirá-las. */
+const etiquetasOferecidas = computed(() => todasEtiquetas.value.filter((e) =>
+  e.valePara.length === 0 || e.valePara.includes('Negocio') || (props.indicador?.etiquetas ?? []).some((x) => x.id === e.id)))
 const editandoEtq = ref(false)
 const selecionadas = ref<number[]>([])
 
@@ -97,7 +101,8 @@ async function editarEtiquetas() {
   if (todasEtiquetas.value.length) return
   try {
     const r = await odataQuery<Record<string, unknown>>(`Etiquetas${montarQuery({ $orderby: 'Nome asc', $top: 100 })}`)
-    todasEtiquetas.value = (r.value ?? []).map((e) => ({ id: Number(lerCampo(e, 'Id')), nome: String(lerCampo(e, 'Nome') ?? ''), cor: lerCampo<string | null>(e, 'Cor') ?? null }))
+    todasEtiquetas.value = (r.value ?? []).map((e) => ({ id: Number(lerCampo(e, 'Id')), nome: String(lerCampo(e, 'Nome') ?? ''), cor: lerCampo<string | null>(e, 'Cor') ?? null,
+      descricao: lerCampo<string | null>(e, 'Descricao') ?? null, valePara: (lerCampo<string[] | null>(e, 'ValePara') ?? []).map(String) }))
   } catch { toast.error('Não foi possível carregar as etiquetas.') }
 }
 
@@ -167,9 +172,9 @@ function abrirCompleto() {
         </div>
         <div v-else>
           <div class="nd-etq">
-            <button v-for="e in todasEtiquetas" :key="e.id" type="button" class="nd-tag nd-tag-opc" :class="{ on: selecionadas.includes(e.id) }"
+            <button v-for="e in etiquetasOferecidas" :key="e.id" type="button" class="nd-tag nd-tag-opc" :class="{ on: selecionadas.includes(e.id) }" :title="e.descricao ?? undefined"
               :style="selecionadas.includes(e.id) ? corEtiqueta(e.cor) : {}" @click="alternarEtq(e.id)">{{ e.nome }}</button>
-            <span v-if="!todasEtiquetas.length" class="nd-vazio">Nenhuma etiqueta cadastrada (Configurações → Etiquetas).</span>
+            <span v-if="!etiquetasOferecidas.length" class="nd-vazio">Nenhuma etiqueta para negócios (Configurações → Etiquetas).</span>
           </div>
           <div class="nd-acoes-etq">
             <button type="button" class="nd-btn" @click="editandoEtq = false">Cancelar</button>

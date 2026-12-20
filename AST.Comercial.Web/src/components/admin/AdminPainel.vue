@@ -24,7 +24,7 @@ import NumeracaoPropostasAdmin from './NumeracaoPropostasAdmin.vue'
 import SegurancaAdmin from './SegurancaAdmin.vue'
 import {
   OrigensAdmin, RamosAdmin, PortesAdmin, StatusClienteAdmin,
-  MotivosPerdaAdmin, StatusNegocioAdmin, FamiliasProdutoAdmin, GruposProdutoAdmin, TiposAtividadeAdmin,
+  MotivosPerdaAdmin, StatusNegocioAdmin, FamiliasProdutoAdmin, GruposProdutoAdmin, TiposAtividadeAdmin, TiposInteracaoAdmin,
 } from './comum/cadastrosAux'
 
 const props = defineProps<{ titulo: string; componente: string; categoria?: string }>()
@@ -60,6 +60,7 @@ const componentes: Record<string, any> = {
   StatusCliente: StatusClienteAdmin,
   MotivosPerda: MotivosPerdaAdmin,
   TiposAtividade: TiposAtividadeAdmin,
+  TiposInteracao: TiposInteracaoAdmin,
   StatusNegocio: StatusNegocioAdmin,
   FamiliasProduto: FamiliasProdutoAdmin,
   GruposProduto: GruposProdutoAdmin,

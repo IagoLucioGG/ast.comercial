@@ -5,8 +5,9 @@ import { computed } from 'vue'
 import CadastroLista from './comum/CadastroLista.vue'
 import { apiCadastroAux, type ApiCadastro, type CampoCadastro } from './comum/adminApi'
 import { recarregarTiposAtividade } from '@/composables/useTiposAtividade'
+import { recarregarTiposInteracao } from '@/composables/useTiposInteracao'
 
-type Tipo = 'origens' | 'ramos' | 'portes' | 'status-cliente' | 'motivos-perda' | 'status-negocio' | 'familias-produto' | 'grupos-produto' | 'tipos-atividade'
+type Tipo = 'origens' | 'ramos' | 'portes' | 'status-cliente' | 'motivos-perda' | 'status-negocio' | 'familias-produto' | 'grupos-produto' | 'tipos-atividade' | 'tipos-interacao'
 const props = defineProps<{ tipo: Tipo }>()
 
 const nome = (rotulo = 'Nome'): CampoCadastro => ({ chave: 'nome', rotulo, tipo: 'texto', obrigatorio: true, maxLength: 150, lista: true })
@@ -55,6 +56,15 @@ const configs: Record<Tipo, Config> = {
       { ...padrao, ajuda: 'Usado quando a atividade é criada sem escolher o tipo. Só um tipo pode ser o padrão.' },
     ],
   },
+  'tipos-interacao': {
+    singular: 'Tipo de interação', artigo: 'o', vazio: 'Nenhum tipo cadastrado.',
+    campos: () => [
+      nome(),
+      { chave: 'icone', rotulo: 'Ícone', tipo: 'icone', lista: true, largo: true, valorPadrao: ICONES_ATIVIDADE[4]![0], opcoes: ICONES_ATIVIDADE.map(([valor, rotulo]) => ({ valor, rotulo })) },
+      cor, ordem,
+      { ...padrao, ajuda: 'Usado quando o registro de interação é criado sem escolher o tipo. Só um tipo pode ser o padrão.' },
+    ],
+  },
   'grupos-produto': {
     singular: 'Grupo de produto', artigo: 'o', vazio: 'Nenhum grupo cadastrado.',
     campos: () => [nome(), { chave: 'familiaProdutoId', rotulo: 'Família', tipo: 'select', lista: true, opcoes: familias.value }, ordem],
@@ -82,9 +92,10 @@ onMounted(async () => {
 })
 
 const cfg = computed(() => configs[props.tipo])
-// Tipos de atividade ficam em cache nas telas: recarrega depois de qualquer alteração.
+// Tipos de atividade e de interação ficam em cache nas telas: recarrega depois de qualquer alteração.
 function comRecarga(api: ApiCadastro): ApiCadastro {
-  const depois = async <T>(p: Promise<T>) => { const r = await p; void recarregarTiposAtividade().catch(() => {}); return r }
+  const recarregar = props.tipo === 'tipos-interacao' ? recarregarTiposInteracao : recarregarTiposAtividade
+  const depois = async <T>(p: Promise<T>) => { const r = await p; void recarregar().catch(() => {}); return r }
   return {
     carregar: api.carregar,
     criar: api.criar && ((d) => depois(api.criar!(d))),
@@ -92,7 +103,7 @@ function comRecarga(api: ApiCadastro): ApiCadastro {
     remover: api.remover && ((id) => depois(api.remover!(id))),
   }
 }
-const api = computed(() => props.tipo === 'tipos-atividade' ? comRecarga(apiCadastroAux(props.tipo)) : apiCadastroAux(props.tipo))
+const api = computed(() => props.tipo === 'tipos-atividade' || props.tipo === 'tipos-interacao' ? comRecarga(apiCadastroAux(props.tipo)) : apiCadastroAux(props.tipo))
 </script>
 
 <template>

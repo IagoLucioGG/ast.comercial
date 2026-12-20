@@ -167,6 +167,7 @@ modelBuilder.EntitySet<Cargo>("Cargos");
 modelBuilder.EntitySet<StatusNegocio>("StatusNegocios");
 modelBuilder.EntitySet<StatusCliente>("StatusClientes");
 modelBuilder.EntitySet<TipoAtividade>("TiposAtividade");
+modelBuilder.EntitySet<TipoInteracao>("TiposInteracao");
 modelBuilder.EntitySet<MotivoPerda>("MotivosPerda");
 modelBuilder.EntitySet<OrigemContato>("OrigensContato");
 modelBuilder.EntitySet<RamoAtividade>("RamosAtividade");
@@ -305,6 +306,7 @@ if (app.Environment.IsDevelopment())
         db.EmpresaIdAtual = empresaId;
         await AST.Comercial.Infrastructure.Data.SeedCamposNativos.SeedAsync(db, empresaId);
         await AST.Comercial.Infrastructure.Data.SeedDados.CriarTiposAtividadeAsync(db, empresaId);
+        await AST.Comercial.Infrastructure.Data.SeedDados.CriarTiposInteracaoAsync(db, empresaId);
         await AST.Comercial.Infrastructure.Data.SeedFormulariosPadrao.SeedAsync(db, empresaId);
         await AST.Comercial.Infrastructure.Data.SeedPermissoes.SeedAsync(db, empresaId);
     }

@@ -116,6 +116,7 @@ public static partial class MapaPermissaoRotas
         ["statusnegocios"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["statusclientes"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["tiposatividade"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
+        ["tiposinteracao"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["motivosperda"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["origenscontato"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["ramosatividade"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),

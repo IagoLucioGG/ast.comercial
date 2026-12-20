@@ -77,10 +77,15 @@ public class MotorAutomacao(
         try
         {
             var dados = await MontarDadosAsync(fila, cancellationToken);
-            if (!AvaliarFiltros(automacao.Filtros.Where(f => f.Ativo).ToList(), dados))
+            var (passou, errosFormula) = await AvaliarFiltrosAsync(automacao.Filtros.Where(f => f.Ativo).ToList(), dados, fila, cancellationToken);
+            if (!passou)
             {
                 execucao.Status = StatusExecucao.FalhaFiltro;
-                execucao.Detalhes = "{\"motivo\": \"Filtros não satisfeitos\"}";
+                execucao.Detalhes = errosFormula.Count == 0
+                    ? "{\"motivo\": \"Filtros não satisfeitos\"}"
+                    : JsonSerializer.Serialize(new { motivo = "Filtros não satisfeitos", errosFormula });
+                // Erro de avaliação conta como filtro falso, mas a mensagem fica à vista na execução.
+                if (errosFormula.Count > 0) execucao.Erro = Truncar($"Erro na fórmula do filtro: {string.Join(" | ", errosFormula)}");
                 return;
             }
 
@@ -194,17 +199,61 @@ public class MotorAutomacao(
 
     // ---------------- Filtros ----------------
 
-    private static bool AvaliarFiltros(IReadOnlyCollection<FiltroAutomacao> filtros, Dictionary<string, string?> dados)
+    /// <summary>
+    /// Mesmo Grupo = AND; grupos diferentes = OR. Condição por fórmula é avaliada com o motor das fórmulas de campo;
+    /// erro na avaliação (sintaxe, campo vazio, tempo esgotado) conta como falsa e a mensagem volta em <c>Erros</c>.
+    /// </summary>
+    private async Task<(bool Passou, List<string> Erros)> AvaliarFiltrosAsync(
+        IReadOnlyCollection<FiltroAutomacao> filtros, Dictionary<string, string?> dados, FilaAutomacao fila, CancellationToken ct)
     {
-        if (filtros.Count == 0) return true;
+        var erros = new List<string>();
+        if (filtros.Count == 0) return (true, erros);
 
-        // Mesmo Grupo = AND; grupos diferentes = OR
+        Dictionary<string, object?>? variaveis = null;
+        TimeZoneInfo? fuso = null;
         foreach (var grupo in filtros.GroupBy(f => f.Grupo))
         {
-            if (grupo.OrderBy(f => f.Ordem).All(f => AvaliarFiltro(f, dados)))
-                return true;
+            var todos = true;
+            foreach (var f in grupo.OrderBy(f => f.Ordem))
+            {
+                bool ok;
+                if (f.Operador == OperadorFiltro.Formula)
+                {
+                    // O contexto do registro é montado uma vez por execução, só se houver condição por fórmula.
+                    variaveis ??= await MontarVariaveisFormulaAsync(fila, ct);
+                    fuso ??= await Fusos.FusoHorarioEmpresa.ObterAsync(db, fila.EmpresaId, ct);
+                    var r = Infrastructure.Formulas.AvaliadorFormula.Avaliar(f.Valor ?? "", variaveis, fuso);
+                    if (!r.Sucesso) { erros.Add(r.Erro ?? "erro ao avaliar a fórmula."); ok = false; }
+                    else ok = r.Valor switch { bool b => b, decimal d => d != 0, string s => s.Length > 0, null => false, _ => true };
+                }
+                else ok = AvaliarFiltro(f, dados);
+                if (!ok) { todos = false; break; }
+            }
+            if (todos) return (true, erros);
         }
-        return false;
+        return (false, erros);
+    }
+
+    /// <summary>
+    /// Variáveis da fórmula ($registro, $campos, $cliente...) como nas fórmulas de campo. Sem registro (gatilho periódico) ou
+    /// com o registro excluído, a fórmula roda com $registro vazio.
+    /// </summary>
+    private async Task<Dictionary<string, object?>> MontarVariaveisFormulaAsync(FilaAutomacao fila, CancellationToken ct)
+    {
+        var vazio = new Dictionary<string, object?> { ["$registro"] = new Dictionary<string, object?>(), ["$campos"] = new Dictionary<string, object?>() };
+        if (fila.RegistroId is not long id) return vazio;
+
+        var personalizados = new List<Campo>();
+        var valores = new List<ValorCampo>();
+        if (Formulas.RecalculadorFormulas.Entidades.Contains(fila.EntidadeAlvo))
+        {
+            personalizados = await db.Campos.IgnoreQueryFilters().AsNoTracking()
+                .Where(c => c.EmpresaId == fila.EmpresaId && c.Ativo && c.EntidadeAlvo == fila.EntidadeAlvo && !c.Nativo)
+                .OrderBy(c => c.Ordem).ThenBy(c => c.Id).ToListAsync(ct);
+            valores = await db.ValoresCampo.IgnoreQueryFilters().AsNoTracking()
+                .Where(v => v.EmpresaId == fila.EmpresaId && v.EntidadeAlvo == fila.EntidadeAlvo && v.RegistroId == id).ToListAsync(ct);
+        }
+        return await new Formulas.MontadorContextoFormula(db).MontarAsync(fila.EntidadeAlvo, id, fila.EmpresaId, personalizados, valores, ct) ?? vazio;
     }
 
     private static Dictionary<string, string?> ParseDadosEvento(string? dadosEvento)
@@ -604,19 +653,10 @@ public class MotorAutomacao(
         if (!await db.Etiquetas.AnyAsync(e => e.Id == etiquetaId, ct))
             throw new InvalidOperationException($"Etiqueta {etiquetaId} não existe nesta empresa.");
 
-        var jaTem = await db.EtiquetasRegistro.AnyAsync(e => e.EtiquetaId == etiquetaId
-            && e.RegistroId == fila.RegistroId && e.EntidadeAlvo == fila.EntidadeAlvo, ct);
-        if (jaTem) return "OK (já possuía)";
-
-        db.EtiquetasRegistro.Add(new EtiquetaRegistro
-        {
-            EmpresaId = fila.EmpresaId,
-            EtiquetaId = etiquetaId,
-            RegistroId = fila.RegistroId.Value,
-            EntidadeAlvo = fila.EntidadeAlvo
-        });
-        await db.SaveChangesAsync(ct);
-        return "OK";
+        // Confere o "Vale para" (recusa pela regra) e emite "Etiqueta adicionada" marcado com esta automação.
+        var adicionou = await new Application.Servicos.EtiquetasDoRegistro(db, publicador)
+            .AdicionarAsync(fila.EntidadeAlvo, fila.RegistroId.Value, etiquetaId, ct);
+        return adicionou ? "OK" : "OK (já possuía)";
     }
 
     private async Task<string> ExecutarRemoverEtiquetaAsync(JsonElement config, FilaAutomacao fila, CancellationToken ct)
@@ -625,22 +665,26 @@ public class MotorAutomacao(
         if (!config.TryGetProperty("etiquetaId", out var etEl) || !etEl.TryGetInt64(out var etiquetaId))
             throw new InvalidOperationException("Configuração inválida: 'etiquetaId' ausente.");
 
-        // Sem IgnoreQueryFilters: o filtro global restringe à empresa do item e aos vínculos ativos
-        var vinculos = await db.EtiquetasRegistro
-            .Where(e => e.EtiquetaId == etiquetaId && e.RegistroId == fila.RegistroId && e.EntidadeAlvo == fila.EntidadeAlvo)
-            .ToListAsync(ct);
-
-        foreach (var v in vinculos) v.Ativo = false;
-        if (vinculos.Count > 0) await db.SaveChangesAsync(ct);
-        return vinculos.Count > 0 ? "OK" : "OK (não possuía)";
+        // Sem IgnoreQueryFilters: o filtro global restringe à empresa do item e aos vínculos ativos. Emite "Etiqueta removida".
+        var removeu = await new Application.Servicos.EtiquetasDoRegistro(db, publicador)
+            .RemoverAsync(fila.EntidadeAlvo, fila.RegistroId.Value, etiquetaId, ct);
+        return removeu ? "OK" : "OK (não possuía)";
     }
 
     private async Task<string> ExecutarCriarRegistroInteracaoAsync(JsonElement config, FilaAutomacao fila, CancellationToken ct)
     {
         var descricao = config.TryGetProperty("descricao", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
 
+        // Tipo configurado; se foi excluído depois (ou não veio), cai no tipo padrão da empresa.
+        long? tipoId = config.TryGetProperty("tipoInteracaoId", out var tipoEl) && tipoEl.ValueKind == JsonValueKind.Number
+            && tipoEl.TryGetInt64(out var tid) ? tid : null;
+        if (tipoId is not null && !await db.TiposInteracao.AnyAsync(x => x.Id == tipoId, ct)) tipoId = null;
+        tipoId ??= await db.TiposInteracao.OrderByDescending(x => x.Padrao).ThenBy(x => x.Ordem).ThenBy(x => x.Id)
+            .Select(x => (long?)x.Id).FirstOrDefaultAsync(ct);
+
         db.RegistrosAlteracao.Add(new RegistroAlteracao
         {
+            TipoInteracaoId = tipoId,
             Usuario = "Automação",
             Acao = "AutomacaoExecutada",
             EntidadeAlvo = fila.EntidadeAlvo,

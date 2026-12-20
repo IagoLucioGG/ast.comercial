@@ -1,4 +1,5 @@
 using AST.Comercial.Application.Interfaces;
+using AST.Comercial.Application.Produtos;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.AspNetCore.OData.Deltas;
@@ -19,32 +20,49 @@ public class ItemNegocioServico(AppDbContext db, IFilaAutomacaoPublicador public
         var alterados = delta.GetChangedPropertyNames().ToHashSet();
         var item = new ItemNegocio { EmpresaId = db.EmpresaIdAtual };
         delta.Patch(item);
-        item.EmpresaId = db.EmpresaIdAtual;
+        return await CriarItemAsync(item, alterados, null, ct);
+    }
 
+    public async Task<ItemNegocio> CriarKitAsync(NovoItemKit dados, CancellationToken ct = default)
+    {
+        var item = new ItemNegocio { NegocioId = dados.NegocioId, ProdutoId = dados.ProdutoId, Quantidade = dados.Quantidade ?? 1, Desconto = dados.Desconto ?? 0 };
+        var alterados = new HashSet<string> { nameof(ItemNegocio.NegocioId), nameof(ItemNegocio.ProdutoId) };
+        if (!string.IsNullOrWhiteSpace(dados.Descricao)) { item.Descricao = dados.Descricao; alterados.Add(nameof(ItemNegocio.Descricao)); }
+        if (dados.PrecoUnitario is { } preco) { item.PrecoUnitario = preco; alterados.Add(nameof(ItemNegocio.PrecoUnitario)); }
+        var produto = await db.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == dados.ProdutoId, ct);
+        if (produto is not { EhKit: true }) throw new RegraNegocioException("O produto informado não é um kit.");
+        return await CriarItemAsync(item, alterados, dados.Partes ?? [], ct);
+    }
+
+    /// <param name="partes">Partes escolhidas do kit (ids de ParteKit). Nulo = padrão do kit (só vale se não há escolha a fazer).</param>
+    private async Task<ItemNegocio> CriarItemAsync(ItemNegocio item, HashSet<string> alterados, IReadOnlyCollection<long>? partes, CancellationToken ct)
+    {
+        item.EmpresaId = db.EmpresaIdAtual;
         if (item.NegocioId <= 0 || !await db.Negocios.AnyAsync(n => n.Id == item.NegocioId, ct))
             throw new RegraNegocioException("O negócio informado não existe.");
-
+        EscolhaKit? escolha = null;
         if (item.ProdutoId is not null)
         {
             var produto = await db.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == item.ProdutoId, ct)
                 ?? throw new RegraNegocioException("O produto informado não existe.");
             if (!alterados.Contains(nameof(ItemNegocio.Descricao)) || string.IsNullOrWhiteSpace(item.Descricao))
                 item.Descricao = produto.Nome;
+            var moeda = await MoedaDoNegocioAsync(item.NegocioId, ct);
+            if (produto.EhKit) escolha = await KitsProduto.EscolherAsync(db, produto.Id, partes, moeda, ct);
             if (!alterados.Contains(nameof(ItemNegocio.PrecoUnitario)))
-                item.PrecoUnitario = (await ObterPrecoSugeridoAsync(produto.Id, item.NegocioId, ct)).Preco;
+                item.PrecoUnitario = produto.EhKit && produto.PrecoPelasPartes ? escolha!.SomaPartes
+                    : (await PrecosProduto.ObterAsync(db, produto.Id, moeda, ct)).Preco;
         }
-
         if (!alterados.Contains(nameof(ItemNegocio.Ordem)))
         {
             var maxOrdem = await db.ItensNegocio.Where(i => i.NegocioId == item.NegocioId).MaxAsync(i => (int?)i.Ordem, ct);
             item.Ordem = (maxOrdem ?? -1) + 1;
         }
-
         Validar(item);
         item.Total = CalcularTotal(item.Quantidade, item.PrecoUnitario, item.Desconto);
-
         db.ItensNegocio.Add(item);
         await db.SaveChangesAsync(ct);
+        if (escolha is not null) await GravarPartesAsync(item, escolha, ct);
         // Produto no negócio é filtro das regras de aprovação: entrou produto, a aprovação reabre.
         if (item.ProdutoId is not null) await fluxos.ReabrirAprovacaoNegocioAsync(item.NegocioId, ct);
         return item;
@@ -54,29 +72,34 @@ public class ItemNegocioServico(AppDbContext db, IFilaAutomacaoPublicador public
     {
         var item = await db.ItensNegocio.FirstOrDefaultAsync(i => i.Id == id, ct);
         if (item is null) return null;
-
         var alterados = delta.GetChangedPropertyNames().ToHashSet();
         var negocioId = item.NegocioId;
         var empresaId = item.EmpresaId;
         var produtoAnterior = item.ProdutoId;
-
         delta.Patch(item);
         item.NegocioId = negocioId; // o item nunca troca de negócio
         item.EmpresaId = empresaId;
-
+        EscolhaKit? escolha = null;
         if (item.ProdutoId is not null && item.ProdutoId != produtoAnterior)
         {
             var produto = await db.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == item.ProdutoId, ct)
                 ?? throw new RegraNegocioException("O produto informado não existe.");
             if (!alterados.Contains(nameof(ItemNegocio.Descricao))) item.Descricao = produto.Nome;
+            var moeda = await MoedaDoNegocioAsync(negocioId, ct);
+            if (produto.EhKit) escolha = await KitsProduto.EscolherAsync(db, produto.Id, null, moeda, ct);
             if (!alterados.Contains(nameof(ItemNegocio.PrecoUnitario)))
-                item.PrecoUnitario = (await ObterPrecoSugeridoAsync(produto.Id, negocioId, ct)).Preco;
+                item.PrecoUnitario = produto.EhKit && produto.PrecoPelasPartes ? escolha!.SomaPartes
+                    : (await PrecosProduto.ObterAsync(db, produto.Id, moeda, ct)).Preco;
         }
-
         Validar(item);
         item.Total = CalcularTotal(item.Quantidade, item.PrecoUnitario, item.Desconto);
-
+        if (item.ProdutoId != produtoAnterior)
+        {
+            // As partes pertenciam ao kit anterior.
+            db.PartesItem.RemoveRange(await db.PartesItem.Where(p => p.ItemNegocioId == id).ToListAsync(ct));
+        }
         await db.SaveChangesAsync(ct);
+        if (escolha is not null) await GravarPartesAsync(item, escolha, ct);
         if (item.ProdutoId != produtoAnterior) await fluxos.ReabrirAprovacaoNegocioAsync(negocioId, ct);
         return item;
     }
@@ -91,24 +114,63 @@ public class ItemNegocioServico(AppDbContext db, IFilaAutomacaoPublicador public
         return true;
     }
 
+    public async Task<ItemNegocio?> DefinirPartesAsync(long id, IReadOnlyCollection<long> partes, CancellationToken ct = default)
+    {
+        var item = await db.ItensNegocio.FirstOrDefaultAsync(i => i.Id == id, ct);
+        if (item is null || !await db.Negocios.AnyAsync(n => n.Id == item.NegocioId, ct)) return null;
+        var produto = item.ProdutoId is null ? null : await db.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == item.ProdutoId, ct);
+        if (produto is not { EhKit: true }) throw new RegraNegocioException("O item não é um kit.");
+        var escolha = await KitsProduto.EscolherAsync(db, produto.Id, partes, await MoedaDoNegocioAsync(item.NegocioId, ct), ct);
+        db.PartesItem.RemoveRange(await db.PartesItem.Where(p => p.ItemNegocioId == id).ToListAsync(ct));
+        if (produto.PrecoPelasPartes)
+        {
+            item.PrecoUnitario = escolha.SomaPartes;
+            item.Total = CalcularTotal(item.Quantidade, item.PrecoUnitario, item.Desconto);
+        }
+        await db.SaveChangesAsync(ct);
+        await GravarPartesAsync(item, escolha, ct);
+        return item;
+    }
+
+    public async Task<List<ParteItemDto>> ObterPartesAsync(long negocioId, CancellationToken ct = default)
+    {
+        if (!await db.Negocios.AnyAsync(n => n.Id == negocioId, ct)) throw new KeyNotFoundException($"Negócio {negocioId} não encontrado.");
+        return await (from p in db.PartesItem.AsNoTracking()
+                      join i in db.ItensNegocio.AsNoTracking() on p.ItemNegocioId equals i.Id
+                      where i.NegocioId == negocioId
+                      orderby i.Ordem, i.Id, p.Ordem, p.Id
+                      select new ParteItemDto(p.Id, i.Id, p.ParteKitId, p.ProdutoId, p.Nome, p.Codigo, p.Grupo, p.Quantidade, p.PrecoUnitario)).ToListAsync(ct);
+    }
+
+    private async Task GravarPartesAsync(ItemNegocio item, EscolhaKit escolha, CancellationToken ct)
+    {
+        foreach (var parte in escolha.Partes)
+        {
+            parte.EmpresaId = item.EmpresaId;
+            parte.ItemNegocioId = item.Id;
+            db.PartesItem.Add(parte);
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task<long?> MoedaDoNegocioAsync(long negocioId, CancellationToken ct)
+        => await db.Negocios.AsNoTracking().Where(n => n.Id == negocioId).Select(n => n.MoedaId).FirstOrDefaultAsync(ct);
+
     public async Task ReordenarAsync(long negocioId, IReadOnlyList<long> ids, CancellationToken ct = default)
     {
         if (!await db.Negocios.AnyAsync(n => n.Id == negocioId, ct))
             throw new KeyNotFoundException($"Negócio {negocioId} não encontrado.");
-
         var itens = await db.ItensNegocio.Where(i => i.NegocioId == negocioId).ToListAsync(ct);
         if (ids.Distinct().Count() != ids.Count)
             throw new RegraNegocioException("A lista de itens para ordenar tem repetidos.");
         var porId = itens.ToDictionary(i => i.Id);
         if (ids.Any(i => !porId.ContainsKey(i)))
             throw new RegraNegocioException("Há itens que não pertencem a este negócio.");
-
         var ordem = 0;
         foreach (var itemId in ids) porId[itemId].Ordem = ordem++;
         // Itens não citados ficam depois, na ordem em que já estavam
         foreach (var restante in itens.Where(i => !ids.Contains(i.Id)).OrderBy(i => i.Ordem).ThenBy(i => i.Id))
             restante.Ordem = ordem++;
-
         await db.SaveChangesAsync(ct);
     }
 
@@ -116,14 +178,11 @@ public class ItemNegocioServico(AppDbContext db, IFilaAutomacaoPublicador public
     {
         var negocio = await db.Negocios.FirstOrDefaultAsync(n => n.Id == negocioId, ct)
             ?? throw new KeyNotFoundException($"Negócio {negocioId} não encontrado.");
-
         var totais = await db.ItensNegocio.AsNoTracking().Where(i => i.NegocioId == negocioId).Select(i => i.Total).ToListAsync(ct);
         if (totais.Count == 0)
             throw new RegraNegocioException("O negócio não tem produtos para somar.");
-
         negocio.Valor = Math.Round(totais.Sum(), 2, MidpointRounding.AwayFromZero);
         await db.SaveChangesAsync(ct);
-
         await publicador.PublicarEventoAsync(new EventoAutomacao
         {
             EmpresaId = negocio.EmpresaId,
@@ -132,37 +191,15 @@ public class ItemNegocioServico(AppDbContext db, IFilaAutomacaoPublicador public
             Gatilho = "Editado",
             DisparadoPor = db.UsuarioAtual
         }, ct);
-
         return new ValorPelosItensDto(negocio.Id, negocio.Valor.Value, negocio.MoedaId, totais.Count);
     }
 
     public async Task<PrecoSugeridoDto> ObterPrecoSugeridoAsync(long produtoId, long? negocioId, CancellationToken ct = default)
     {
-        var produto = await db.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == produtoId, ct)
-            ?? throw new RegraNegocioException("O produto informado não existe.");
-
         long? moedaNegocio = null;
         if (negocioId is not null)
             moedaNegocio = await db.Negocios.AsNoTracking().Where(n => n.Id == negocioId).Select(n => n.MoedaId).FirstOrDefaultAsync(ct);
-
-        var agora = DateTime.UtcNow;
-        var candidatos = await db.ItensListaPreco.AsNoTracking()
-            .Where(i => i.ProdutoId == produtoId && i.ListaPreco.Padrao && i.ListaPreco.Ativo
-                && (i.ListaPreco.VigenciaInicio == null || i.ListaPreco.VigenciaInicio <= agora)
-                && (i.ListaPreco.VigenciaFim == null || i.ListaPreco.VigenciaFim >= agora))
-            .Select(i => new { i.Preco, i.ListaPrecoId, i.ListaPreco.Nome, i.ListaPreco.MoedaId })
-            .ToListAsync(ct);
-
-        // Lista em outra moeda que a do negócio não serve (o preço estaria na moeda errada)
-        var escolhido = candidatos
-            .Where(c => c.MoedaId is null || moedaNegocio is null || c.MoedaId == moedaNegocio)
-            .OrderByDescending(c => moedaNegocio is not null && c.MoedaId == moedaNegocio)
-            .ThenBy(c => c.ListaPrecoId)
-            .FirstOrDefault();
-
-        return escolhido is null
-            ? new PrecoSugeridoDto(produto.Preco, "Produto", null, null)
-            : new PrecoSugeridoDto(escolhido.Preco, "ListaPreco", escolhido.ListaPrecoId, escolhido.Nome);
+        return await PrecosProduto.ObterAsync(db, produtoId, moedaNegocio, ct);
     }
 
     private static void Validar(ItemNegocio item)

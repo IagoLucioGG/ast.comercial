@@ -36,6 +36,16 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
             .ToListAsync(ct);
         var resultado = new Dictionary<string, EstadoCampo>();
         var quem = db.QuemAcessaAtual;
+        // Campo de produto que vale só para alguns grupos: fora do grupo do produto (o gravado, ou o que está em edição) fica oculto e não é exigido.
+        long? grupoProduto = null;
+        if (alvo == EntidadeAlvo.Produto && campos.Any(c => c.ValeParaGruposProduto.Count > 0))
+        {
+            if (edicao?.Nativos is { } nativos && nativos.Keys.Any(k => k.Equals("GrupoProdutoId", StringComparison.OrdinalIgnoreCase)))
+                grupoProduto = Numero(Simples(nativos.First(k => k.Key.Equals("GrupoProdutoId", StringComparison.OrdinalIgnoreCase)).Value)) is { } g ? (long)g : null;
+            else if (registroId > 0)
+                grupoProduto = await db.Produtos.IgnoreQueryFilters().AsNoTracking().Where(p => p.Id == registroId && p.EmpresaId == empresaId).Select(p => p.GrupoProdutoId).FirstOrDefaultAsync(ct);
+        }
+        bool ForaDoGrupo(Campo c) => Application.Produtos.CamposDeProduto.ForaDoGrupo(c, grupoProduto);
         // Entram os campos com fórmula condicional, obrigatórios ou com permissão por campo.
         // Regras de campo (RegraCampo): só valem as de campo afetado e campo de origem ativos desta entidade.
         var idsCampos = campos.Select(c => c.Id).ToList();
@@ -45,7 +55,7 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
             .GroupBy(r => r.CampoId).ToDictionary(g => g.Key, g => g.ToList());
         // Campo que só aparece em seção do formulário que o usuário não vê fica oculto para ele.
         var ocultosPorSecao = await Application.Campos.VisibilidadeSecoes.CamposOcultosAsync(db, alvo, quem, ct);
-        var relevantes = campos.Where(c => TemCondicao(c) || regrasPorCampo.ContainsKey(c.Id) || c.Obrigatorio || PermissoesCampo.TemRestricao(c) || ocultosPorSecao.Contains(c.Id)).ToList();
+        var relevantes = campos.Where(c => ForaDoGrupo(c) || TemCondicao(c) || regrasPorCampo.ContainsKey(c.Id) || c.Obrigatorio || PermissoesCampo.TemRestricao(c) || ocultosPorSecao.Contains(c.Id)).ToList();
         if (relevantes.Count == 0) return resultado;
 
         // Fórmulas e regras precisam do registro gravado (registro novo, sem id, só tem as regras fixas e as permissões).
@@ -83,7 +93,7 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
             // "Mostrar" esconde o campo enquanto a condição não for atendida; "Esconder" esconde quando for.
             var oculto = Formula(c.FormulaVisibilidade) || acoes.Contains(AcaoRegra.Esconder)
                          || (temMostrar && !acoes.Contains(AcaoRegra.Mostrar)) || !PermissoesCampo.PodeVer(c, quem)
-                         || ocultosPorSecao.Contains(c.Id);
+                         || ocultosPorSecao.Contains(c.Id) || ForaDoGrupo(c);
             // "Tornar editável" levanta o somente leitura fixo e o de fórmula; "tornar somente leitura" bloqueia e vale por último.
             var travaFixa = (c.SomenteLeitura || Formula(c.FormulaSomenteLeitura)) && !acoes.Contains(AcaoRegra.TornarEditavel);
             var bloqueado = travaFixa || acoes.Contains(AcaoRegra.TornarSomenteLeitura) || !PermissoesCampo.PodeEditar(c, quem);

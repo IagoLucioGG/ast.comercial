@@ -40,6 +40,10 @@ public static partial class CarregadorDadosDocumento
         var moeda = await db.Moedas.IgnoreQueryFilters().AsNoTracking()
             .Where(m => p.MoedaId != null ? m.Id == p.MoedaId : m.Padrao).Select(m => new { m.Codigo, m.Simbolo }).FirstOrDefaultAsync(ct);
 
+        // Kits: as partes escolhidas de cada item entram no nome do item e no campo $item.Partes.
+        var idsDosItens = itens.Select(i => i.Id).ToList();
+        var partesDosItens = (await db.PartesItem.AsNoTracking().Where(x => x.ItemPropostaId != null && idsDosItens.Contains(x.ItemPropostaId.Value)).ToListAsync(ct))
+            .GroupBy(x => x.ItemPropostaId!.Value).ToDictionary(g => g.Key, g => Produtos.KitsProduto.Resumo(g));
         var produtoIds = itens.Where(i => i.ProdutoId != null).Select(i => i.ProdutoId!.Value).Distinct().ToList();
         var registros = new Dictionary<EntidadeAlvo, List<long>>
         {
@@ -142,7 +146,9 @@ public static partial class CarregadorDadosDocumento
             var rprod = DeEntidade(i.Produto, typeof(Produto)).Definir("Preco", i.Produto?.Preco, TipoValor.Moeda, "precodetabela", "valor");
             Extras(rprod, EntidadeAlvo.Produto, i.Produto?.Id);
             var ri = new RegistroDocumento()
-                .Definir("ProdutoNome", i.ProdutoNome ?? i.Produto?.Nome, TipoValor.Texto, "nome", "descricao", "nomedoproduto", "item")
+                .Definir("ProdutoNome", partesDosItens.TryGetValue(i.Id, out var partesTexto)
+                    ? $"{i.ProdutoNome ?? i.Produto?.Nome} (inclui: {partesTexto})" : i.ProdutoNome ?? i.Produto?.Nome, TipoValor.Texto, "nome", "descricao", "nomedoproduto", "item")
+                .Definir("Partes", partesDosItens.GetValueOrDefault(i.Id), TipoValor.Texto, "partesdokit", "kit")
                 .Definir("ProdutoCodigo", i.ProdutoCodigo ?? i.Produto?.Codigo, TipoValor.Texto, "codigo", "codigodoproduto", "sku")
                 .Definir("Quantidade", i.Quantidade, TipoValor.Decimal, "qtd", "qtde", "quant")
                 .Definir("Unidade", i.Produto?.Unidade, TipoValor.Texto, "un", "unidadedemedida")

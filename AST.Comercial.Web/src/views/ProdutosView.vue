@@ -10,6 +10,8 @@ import UiTabs, { type AbaConfig } from '@/components/ui/UiTabs.vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import ListasPrecoPainel from '@/components/produtos/ListasPrecoPainel.vue'
+import FiltrosProdutoCampos from '@/components/produtos/FiltrosProdutoCampos.vue'
+import { parametrosDeFiltros } from '@/composables/useFiltrosProduto'
 import CampoMoeda from '@/components/detalhe/CampoMoeda.vue'
 import { numeroOuNulo, UNIDADES, OUTRA_UNIDADE } from '@/components/produtos/tiposProduto'
 
@@ -40,6 +42,10 @@ const aba = computed({
     router.replace({ query: v === 'listas' ? { ...resto, aba: 'listas' } : resto })
   },
 })
+
+// Filtros dos campos marcados "Usar como filtro de produto" (campoId:valor)
+const filtrosCampo = ref<string[]>([])
+const consultaExtra = computed(() => (filtrosCampo.value.length ? [parametrosDeFiltros(filtrosCampo.value)] : []))
 
 // ----- Criação rápida (já leva ao detalhe) -----
 const criarAberto = ref(false)
@@ -118,8 +124,10 @@ onMounted(verificarNovo)
   <div class="pv">
     <UiTabs v-model="aba" :abas="abas" />
     <div class="pv-corpo">
+      <FiltrosProdutoCampos v-if="aba === 'produtos'" v-model="filtrosCampo" class="pv-filtros" />
       <TabelaEntidade
         v-if="aba === 'produtos'"
+        :consulta-extra="consultaExtra"
         entidade="Produto"
         endpoint="Produtos"
         titulo="Produto"
@@ -189,6 +197,7 @@ onMounted(verificarNovo)
 
 <style scoped>
 .pv-corpo { padding-top: 12px; }
+.pv-filtros { margin-bottom: 12px; }
 .pv-form { display: flex; flex-direction: column; gap: 12px; }
 .pv-linha { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .pv-campo { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-muted); }

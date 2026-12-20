@@ -1,3 +1,4 @@
+using AST.Comercial.Application.Produtos;
 using AST.Comercial.Domain.Entidades;
 using Microsoft.AspNetCore.OData.Deltas;
 
@@ -6,6 +7,10 @@ namespace AST.Comercial.Application.Interfaces;
 public interface IProdutoServico
 {
     IQueryable<Produto> ObterTodos();
+    /// <summary>Produtos que também atendem aos filtros de campo (cada um no formato <c>campoId:valor</c>).</summary>
+    IQueryable<Produto> ObterTodos(IReadOnlyCollection<string> filtrosCampos);
+    Task<KitDto> ObterKitAsync(long id, CancellationToken ct = default);
+    Task<KitDto> SalvarKitAsync(long id, KitEntrada entrada, CancellationToken ct = default);
     Task<Produto?> ObterPorIdAsync(long id, CancellationToken ct = default);
     Task<Produto> CriarAsync(Delta<Produto> delta, CancellationToken ct = default);
     Task<Produto?> AtualizarAsync(long id, Delta<Produto> delta, CancellationToken ct = default);

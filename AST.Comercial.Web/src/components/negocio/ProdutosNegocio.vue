@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { montarQuery, odataRequest } from '@/services/api'
 import { campo, formatarValorMoeda, lista, mensagemErro, type Registro } from '@/composables/useEntidadeDetalhe'
 import { useToast } from '@/composables/useToast'
 import BuscaProduto, { type ProdutoBusca } from '@/components/negocio/BuscaProduto.vue'
 import DetalheEstado from '@/components/detalhe/DetalheEstado.vue'
+import EscolhaPartesKit from '@/components/produtos/EscolhaPartesKit.vue'
+import { carregarKit, exigeEscolha, partesDoNegocio, partesPorItem, rotuloParte, type Kit, type ParteItem } from '@/composables/useKitProduto'
 
 const props = defineProps<{
   negocioId: number
@@ -34,6 +36,11 @@ const carregando = ref(false)
 const erro = ref('')
 const adicionando = ref(false)
 const aplicando = ref(false)
+// Kits: partes escolhidas de cada item e a escolha em andamento (novo kit ou troca de partes de um item)
+const partes = ref<Map<number, ParteItem[]>>(new Map())
+const escolha = reactive<{ aberta: boolean; nome: string; kit: Kit | null; atuais: number[]; produtoId: number; itemId: number | null; salvando: boolean }>({
+  aberta: false, nome: '', kit: null, atuais: [], produtoId: 0, itemId: null, salvando: false,
+})
 
 const arred = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 /** Mesmo cálculo do servidor: qtd × preço × (1 − desc/100), 2 casas. */
@@ -60,6 +67,7 @@ async function carregar(silencioso = false) {
   try {
     const q = montarQuery({ $filter: `NegocioId eq ${props.negocioId}`, $orderby: 'Ordem asc,Id asc', $top: 100 })
     linhas.value = lista<Registro>(await odataRequest<unknown>('GET', `ItensNegocio${q}`)).map(paraLinha)
+    partes.value = partesPorItem(await partesDoNegocio(props.negocioId).catch(() => []))
   } catch (e) {
     erro.value = mensagemErro(e, 'Não foi possível carregar os produtos do negócio')
   } finally {
@@ -73,6 +81,7 @@ const descontos = computed(() => arred(bruto.value - total.value))
 const igualAoValor = computed(() => props.valorNegocio != null && Math.abs(Number(props.valorNegocio) - total.value) < 0.005)
 
 async function adicionar(p: ProdutoBusca) {
+  if (p.ehKit) { await adicionarKit(p); return }
   adicionando.value = true
   try {
     // O servidor preenche descrição e preço (lista de preço padrão ou preço do produto)
@@ -82,6 +91,49 @@ async function adicionar(p: ProdutoBusca) {
     toast.error(mensagemErro(e, 'Não foi possível adicionar o produto'))
   } finally {
     adicionando.value = false
+  }
+}
+
+/** Kit: se há o que escolher (grupo "apenas um" ou parte opcional) abre a escolha; senão entra com as partes fixas. */
+async function adicionarKit(p: ProdutoBusca) {
+  adicionando.value = true
+  try {
+    const kit = await carregarKit(p.id)
+    if (exigeEscolha(kit)) {
+      Object.assign(escolha, { aberta: true, nome: p.nome, kit, atuais: [], produtoId: p.id, itemId: null })
+    } else {
+      await odataRequest('POST', 'ItensNegocio@Kit', { NegocioId: props.negocioId, ProdutoId: p.id, Quantidade: 1, Partes: [] })
+      await carregar(true)
+    }
+  } catch (e) {
+    toast.error(mensagemErro(e, 'Não foi possível adicionar o kit'))
+  } finally {
+    adicionando.value = false
+  }
+}
+
+async function trocarPartes(l: Linha) {
+  if (l.produtoId == null) return
+  try {
+    const kit = await carregarKit(l.produtoId)
+    const atuais = (partes.value.get(l.id) ?? []).map((x) => x.parteKitId).filter((x): x is number => x != null)
+    Object.assign(escolha, { aberta: true, nome: l.descricao, kit, atuais, produtoId: l.produtoId, itemId: l.id })
+  } catch (e) {
+    toast.error(mensagemErro(e, 'Não foi possível abrir as partes do kit'))
+  }
+}
+
+async function confirmarPartes(ids: number[]) {
+  escolha.salvando = true
+  try {
+    if (escolha.itemId == null) await odataRequest('POST', 'ItensNegocio@Kit', { NegocioId: props.negocioId, ProdutoId: escolha.produtoId, Quantidade: 1, Partes: ids })
+    else await odataRequest('PUT', `ItensNegocio@Kit(${escolha.itemId})`, { Partes: ids })
+    escolha.aberta = false
+    await carregar(true)
+  } catch (e) {
+    toast.error(mensagemErro(e, 'Não foi possível salvar as partes do kit'))
+  } finally {
+    escolha.salvando = false
   }
 }
 
@@ -198,6 +250,12 @@ onMounted(() => carregar())
             <tr v-for="(l, i) in linhas" :key="l.id" :class="{ ocupada: l.salvando }">
               <td>
                 <input v-model="l.descricao" class="pn-in pn-desc" type="text" maxlength="300" :disabled="fechado || l.salvando" :aria-label="`Descrição do item ${i + 1}`" @change="salvar(l)" />
+                <div v-if="partes.get(l.id)?.length" class="pn-partes">
+                  <ul :aria-label="`Partes de ${l.descricao}`">
+                    <li v-for="x in partes.get(l.id)" :key="x.id">{{ rotuloParte(x) }}<small v-if="x.grupo"> · {{ x.grupo }}</small></li>
+                  </ul>
+                  <button v-if="!fechado" type="button" class="pn-ic" :disabled="l.salvando" :aria-label="`Trocar as partes de ${l.descricao}`" title="Trocar partes" @click="trocarPartes(l)"><i class="mdi mdi-pencil-outline" aria-hidden="true"></i></button>
+                </div>
               </td>
               <td class="num"><input v-model.number="l.quantidade" class="pn-in pn-num" type="number" min="0" step="any" :disabled="fechado || l.salvando" :aria-label="`Quantidade de ${l.descricao}`" @change="salvar(l)" /></td>
               <td class="num"><input v-model.number="l.preco" class="pn-in pn-num" type="number" min="0" step="0.01" :disabled="fechado || l.salvando" :aria-label="`Preço unitário de ${l.descricao}`" @change="salvar(l)" /></td>
@@ -230,6 +288,7 @@ onMounted(() => carregar())
         </div>
       </div>
     </DetalheEstado>
+    <EscolhaPartesKit v-model="escolha.aberta" :produto-nome="escolha.nome" :kit="escolha.kit" :atuais="escolha.atuais" :salvando="escolha.salvando" :simbolo="simbolo" @confirmar="confirmarPartes" />
   </div>
 </template>
 
@@ -268,5 +327,7 @@ onMounted(() => carregar())
 .pn-geral dd { font-size: 18px; font-weight: 700; color: var(--accent); }
 .pn-usar { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .pn-dica { font-size: 12px; color: var(--text-muted); }
+.pn-partes { display: flex; align-items: flex-start; gap: 6px; padding: 2px 8px 0; font-size: 12px; color: var(--text-muted); }
+.pn-partes ul { list-style: none; margin: 0; padding: 0; flex: 1; }
 .pn-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>

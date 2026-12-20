@@ -26,6 +26,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
         NormalizarOpcoesDeEntrada(entidade);
         await NormalizarPermissoesAsync(entidade, ct);
         await NormalizarAnexoListaEFiltroAsync(entidade, ct);
+        await Produtos.CamposDeProduto.NormalizarAsync(db, entidade, ct);
 
         // Chave legível (Negocio_Comissao): é o nome do campo nas fórmulas ($campos.Comissao) e não muda ao renomear.
         var chaves = (await db.Campos.IgnoreQueryFilters().Where(c => c.EmpresaId == db.EmpresaIdAtual).Select(c => c.Chave).ToListAsync(ct))
@@ -64,6 +65,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
         NormalizarOpcoesDeEntrada(entidade);
         await NormalizarPermissoesAsync(entidade, ct);
         await NormalizarAnexoListaEFiltroAsync(entidade, ct);
+        await Produtos.CamposDeProduto.NormalizarAsync(db, entidade, ct);
         // Ligar "Valor único" (ou mudar o tipo com ele ligado) num campo que já tem valores repetidos: recusa e diz quantos.
         if (entidade.ValorUnico && (!valorUnicoAntes || entidade.Tipo != tipoAntes))
         {

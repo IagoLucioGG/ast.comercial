@@ -456,6 +456,10 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<string>("FormulaVisibilidade")
                         .HasColumnType("text");
 
+                    b.PrimitiveCollection<List<long>>("GruposProdutoReferencia")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
                     b.Property<long?>("ListaOpcoesId")
                         .HasColumnType("bigint");
 
@@ -504,6 +508,13 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<string>("Tipo")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<bool>("UsarComoFiltroProduto")
+                        .HasColumnType("boolean");
+
+                    b.PrimitiveCollection<List<long>>("ValeParaGruposProduto")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
 
                     b.Property<decimal?>("ValorMaximo")
                         .HasPrecision(18, 4)
@@ -2597,6 +2608,50 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.GrupoParteKit", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("ApenasUm")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("ProdutoId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProdutoId");
+
+                    b.ToTable("GrupoParteKit");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.GrupoProduto", b =>
                 {
                     b.Property<long>("Id")
@@ -4143,6 +4198,127 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.ToTable("ParcelaProposta");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.ParteItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Codigo")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Grupo")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long?>("ItemNegocioId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ItemPropostaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("ParteKitId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("PrecoUnitario")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<long?>("ProdutoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("Quantidade")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemNegocioId");
+
+                    b.HasIndex("ItemPropostaId");
+
+                    b.ToTable("ParteItem");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.ParteKit", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("GrupoParteKitId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("Opcional")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("ProdutoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ProdutoParteId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("Quantidade")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GrupoParteKitId");
+
+                    b.HasIndex("ProdutoId");
+
+                    b.HasIndex("ProdutoParteId");
+
+                    b.ToTable("ParteKit");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.Pedido", b =>
                 {
                     b.Property<long>("Id")
@@ -4527,6 +4703,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<bool>("Disponivel")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("EhKit")
+                        .HasColumnType("boolean");
+
                     b.Property<long>("EmpresaId")
                         .HasColumnType("bigint");
 
@@ -4551,6 +4730,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<decimal?>("PrecoCusto")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<bool>("PrecoPelasPartes")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Unidade")
                         .HasMaxLength(20)
@@ -6302,6 +6484,15 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Navigation("PainelRelatorio");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.GrupoParteKit", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.Produto", null)
+                        .WithMany()
+                        .HasForeignKey("ProdutoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.GrupoProduto", b =>
                 {
                     b.HasOne("AST.Comercial.Domain.Entidades.FamiliaProduto", "FamiliaProduto")
@@ -6645,6 +6836,39 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Proposta");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.ParteItem", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.ItemNegocio", null)
+                        .WithMany()
+                        .HasForeignKey("ItemNegocioId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("AST.Comercial.Domain.Entidades.ItemProposta", null)
+                        .WithMany()
+                        .HasForeignKey("ItemPropostaId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.ParteKit", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.GrupoParteKit", null)
+                        .WithMany()
+                        .HasForeignKey("GrupoParteKitId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("AST.Comercial.Domain.Entidades.Produto", null)
+                        .WithMany()
+                        .HasForeignKey("ProdutoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AST.Comercial.Domain.Entidades.Produto", null)
+                        .WithMany()
+                        .HasForeignKey("ProdutoParteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.Pedido", b =>

@@ -245,13 +245,15 @@ public class LgpdTests(ApiFixture api) : TesteApi(api)
         var emailCampo = await CampoNativoAsync("Cliente_Email");
         try
         {
-            var (_, emailAntigo, cliente) = await NovoClienteAsync(admin);
+            var (nomeCliente, emailAntigo, cliente) = await NovoClienteAsync(admin);
             var emailNovo = $"{Guid.NewGuid():N}@novo.teste";
             // Muda o e-mail (marcado) e o telefone (não marcado) com o campo ainda sem marca, depois marca.
             await MarcarAsync(admin, emailCampo, true);
             await EsperarAsync(await PatchAsync(admin, $"/odata/Clientes({cliente})", new { Email = emailNovo, Telefone = "11911112222" }), HttpStatusCode.OK);
 
-            var url = $"/odata/RegistrosAlteracao?$filter=EntidadeAlvo eq 'Cliente' and RegistroId eq {cliente} and Acao eq 'Alteracao'";
+            // Filtra pelo título: a auditoria do cadastro de Campo também sai com EntidadeAlvo = Cliente e o id do campo,
+            // que num banco novo pode coincidir com o id do cliente.
+            var url = $"/odata/RegistrosAlteracao?$filter=EntidadeAlvo eq 'Cliente' and RegistroId eq {cliente} and Acao eq 'Alteracao' and Titulo eq '{nomeCliente}'";
             var doAdmin = (await ListaAsync(admin, url)).Single();
             var antesAdmin = Prop(doAdmin, "DadosAntes").GetString()!;
             Assert.Contains(emailAntigo, antesAdmin);

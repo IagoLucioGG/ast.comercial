@@ -40,7 +40,7 @@ public class RegistrosAlteracaoController(AppDbContext db) : ODataController
             var k = parametros.Count; parametros.Add(propriedades);
             ramos.Append($@" WHEN r.""EntidadeAlvo"" = {{{e}}} THEN (r.""DadosAntes"" - {{{k}}}::text[]) || COALESCE((SELECT jsonb_object_agg(x, to_jsonb('{Oculto}'::text)) FROM jsonb_object_keys(r.""DadosAntes"") AS x WHERE x = ANY({{{k}}}::text[])), jsonb_build_object())");
         }
-        var sql = $@"SELECT r.""Id"", r.""Acao"", r.""DadosDepois"", r.""DataHora"", r.""EmpresaId"", r.""EntidadeAlvo"", r.""RegistroId"", r.""TipoInteracaoId"",
+        var sql = $@"SELECT r.""Id"", r.""Acao"", r.""DadosDepois"", r.""DataHora"", r.""EmpresaId"", r.""EntidadeAlvo"", r.""RegistroId"", r.""NegocioId"", r.""TipoInteracaoId"",
                 r.""Titulo"", r.""Usuario"", r.""UsuarioId"", r.""UsuarioNome"",
                 CASE WHEN r.""DadosAntes"" IS NULL OR jsonb_typeof(r.""DadosAntes"") <> 'object' THEN r.""DadosAntes""{ramos} ELSE r.""DadosAntes"" END AS ""DadosAntes""
             FROM ""RegistroAlteracao"" AS r WHERE r.""EmpresaId"" = {{0}}";

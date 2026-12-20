@@ -22,3 +22,6 @@ public record EtapaFunilDto
 
 
 
+
+/// <summary>Status que o funil oferece ao negócio (andamento na ordem do funil, depois Ganho e Perdido).</summary>
+public record StatusFunilDto(long Id, string Nome, string? Cor, string TipoBase, int Ordem, bool Padrao);

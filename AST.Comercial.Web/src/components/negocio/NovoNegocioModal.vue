@@ -40,7 +40,6 @@ const resultados = ref<{ id: number; nome: string }[]>([])
 const buscando = ref(false)
 const salvando = ref(false)
 const tentou = ref(false)
-const statusAbertoId = ref<number | null>(null)
 const contatos = ref<{ id: number; nome: string }[]>([])
 const contatoId = ref<number | null>(null)
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -77,13 +76,6 @@ watch(() => props.modelValue, async (aberto) => {
   abertura.value++
   moedaId.value = (store.moedas.find((m) => m.padrao) ?? store.moedas.find((m) => m.codigo === 'BRL') ?? store.moedas[0])?.id ?? null
   if (props.clienteInicial) escolher(props.clienteInicial)
-  if (statusAbertoId.value === null) {
-    try {
-      const r = await odataRequest<unknown>('GET', 'Negocios@Status')
-      const statusAberto = extrairLista(r).find((s) => Number(lerCampo(s, 'TipoBase')) === 0)
-      statusAbertoId.value = statusAberto ? Number(lerCampo(statusAberto, 'Id')) : null
-    } catch { /* o negócio é criado mesmo sem status explícito */ }
-  }
 })
 
 function aoDigitarCliente() {
@@ -164,7 +156,7 @@ async function salvar() {
     if (responsavelId.value) corpo.ResponsavelId = responsavelId.value
     if (previsao.value) corpo.PrevisaoFechamento = `${previsao.value}T00:00:00Z`
     if (moedaId.value) corpo.MoedaId = moedaId.value
-    if (statusAbertoId.value) corpo.StatusId = statusAbertoId.value
+    // Sem StatusId: o servidor usa o status padrão do funil.
     Object.assign(corpo, extrasRef.value?.nativos() ?? {})
     const criado = await odataRequest<{ Id: number }>('POST', 'Negocios', corpo)
     try { await extrasRef.value?.salvar(criado.Id) }

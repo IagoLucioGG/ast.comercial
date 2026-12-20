@@ -497,6 +497,7 @@ public class MotorAutomacao(
         var negocio = await db.Negocios.AsNoTracking().FirstOrDefaultAsync(n => n.Id == fila.RegistroId, ct);
         if (negocio is null) return "ignorada (negócio não encontrado)";
         if (negocio.StatusId == statusId) return "OK (já estava no status)";
+        await Application.Negocios.StatusPorFunil.GarantirAsync(db, negocio.FunilId, status, ct); // fora do funil: recusa antes de mexer no negócio
 
         var tipoAtual = await db.StatusNegocios.AsNoTracking().Where(s => s.Id == negocio.StatusId)
             .Select(s => (TipoStatusNegocio?)s.TipoBase).FirstOrDefaultAsync(ct);

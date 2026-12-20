@@ -140,7 +140,9 @@ public enum MetricaMeta
     QuantidadeGanhos = 1,
     NegociosCriados = 2,
     AtividadesConcluidas = 3,
-    PropostasAprovadas = 4
+    PropostasAprovadas = 4,
+    /// <summary>Definida pela própria meta: entidade, agregação, campo de data e filtros (ver <see cref="Meta.FiltrosJson"/>).</summary>
+    Personalizada = 5
 }
 
 public class Meta : EntidadeBase
@@ -163,6 +165,15 @@ public class Meta : EntidadeBase
 
     public DateTime Inicio { get; set; }
     public DateTime Fim { get; set; }
+    // Só para Metrica = Personalizada. Entidade: Negocio, Atividade, Proposta ou Cliente. Agregacao: Contagem, Soma ou Media.
+    // CampoValor: chave do campo numérico (Valor, Desconto...) ou Campo:{id} de campo personalizado. CampoData: campo de data que define o período.
+    public string? Entidade { get; set; }
+    public string? Agregacao { get; set; }
+    public string? CampoValor { get; set; }
+    public string? CampoData { get; set; }
+    /// <summary>Filtros em JSON: [{ campo, operador, valor }], no formato dos filtros de relatório (mais Etiqueta e Campo:{id}).</summary>
+    public string? FiltrosJson { get; set; }
+    public string? Cor { get; set; }
 }
 
 // ===== Relatórios =====

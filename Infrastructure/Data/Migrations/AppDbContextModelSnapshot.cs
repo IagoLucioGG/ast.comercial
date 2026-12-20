@@ -2428,6 +2428,13 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.PrimitiveCollection<List<long>>("StatusNegocioIds")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
+                    b.Property<long?>("StatusNegocioPadraoId")
+                        .HasColumnType("bigint");
+
                     b.PrimitiveCollection<List<long>>("UsuariosPermitidos")
                         .IsRequired()
                         .HasColumnType("bigint[]");
@@ -3342,6 +3349,10 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("Agregacao")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<decimal>("Alvo")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
@@ -3352,8 +3363,20 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<DateTime?>("AtualizadoEm")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("CampoData")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("CampoValor")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<string>("ChaveExterna")
                         .HasColumnType("text");
+
+                    b.Property<string>("Cor")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
@@ -3361,8 +3384,15 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<long>("EmpresaId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("Entidade")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<long?>("EquipeId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("FiltrosJson")
+                        .HasColumnType("text");
 
                     b.Property<DateTime>("Fim")
                         .HasColumnType("timestamp with time zone");

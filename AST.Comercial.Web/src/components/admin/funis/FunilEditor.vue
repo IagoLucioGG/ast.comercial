@@ -6,6 +6,7 @@ import { campo, lista, mensagemErro, type Registro } from '@/composables/useEnti
 import { useToast } from '@/composables/useToast'
 import ChecklistEtapaEditor from '@/components/admin/funis/ChecklistEtapaEditor.vue'
 import ListaMarcavel, { type ItemMarcavel } from '@/components/shared/ListaMarcavel.vue'
+import FunilStatusNegocio from '@/components/admin/funis/FunilStatusNegocio.vue'
 
 export interface FunilReg {
   id: number; nome: string; descricao: string; proibirRetorno: boolean; exigirTodas: boolean
@@ -388,6 +389,8 @@ onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso(); vo
         <button type="button" class="fe-btn fe-perigo" @click="arquivar"><i class="mdi mdi-archive-outline" aria-hidden="true"></i> Arquivar funil</button>
       </div>
     </section>
+
+    <FunilStatusNegocio :funil-id="funil.id" @alterado="emit('alterado')" />
 
     <section class="fe-card" aria-labelledby="fe-t-etapas">
       <h3 id="fe-t-etapas">Etapas</h3>

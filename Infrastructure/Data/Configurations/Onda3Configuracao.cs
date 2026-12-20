@@ -160,6 +160,11 @@ public class MetaConfiguracao : IEntityTypeConfiguration<Meta>
         builder.HasKey(m => m.Id);
         builder.Property(m => m.Nome).IsRequired().HasMaxLength(200);
         builder.Property(m => m.Alvo).HasPrecision(18, 2);
+        builder.Property(m => m.Entidade).HasMaxLength(40);
+        builder.Property(m => m.Agregacao).HasMaxLength(20);
+        builder.Property(m => m.CampoValor).HasMaxLength(80);
+        builder.Property(m => m.CampoData).HasMaxLength(80);
+        builder.Property(m => m.Cor).HasMaxLength(20);
 
         builder.HasOne(m => m.Moeda).WithMany().HasForeignKey(m => m.MoedaId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(m => m.Usuario).WithMany().HasForeignKey(m => m.UsuarioId).OnDelete(DeleteBehavior.Restrict);

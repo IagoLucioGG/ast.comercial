@@ -2,16 +2,18 @@ using AST.Comercial.Application.Dtos;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
+using System.Text.Json;
 using Microsoft.AspNetCore.OData.Deltas;
 using Microsoft.EntityFrameworkCore;
 
 namespace AST.Comercial.Application.Servicos;
 
-public class MetaServico(AppDbContext db) : IMetaServico
+public class MetaServico(AppDbContext db, IFusoHorarioServico fusos) : IMetaServico
 {
     private const int MaxDiasSerie = 800;
 
-    private sealed record Linha(long? Responsavel, DateTime Data, decimal Valor);
+    // Peso: base da média nas metas personalizadas (registros com valor); 0 nas demais.
+    private sealed record Linha(long? Responsavel, DateTime Data, decimal Valor, int Peso = 0);
 
     public IQueryable<Meta> ObterTodos() => db.Metas.AsNoTracking();
 
@@ -77,9 +79,13 @@ public class MetaServico(AppDbContext db) : IMetaServico
         if (m.UsuarioId is not null && m.EquipeId is not null)
             throw new RegraNegocioException("Defina a meta para um usuário, uma equipe ou a empresa inteira (não usuário e equipe ao mesmo tempo).");
 
-        if (m.Metrica == MetricaMeta.ValorGanho)
+        var monetaria = m.Metrica == MetricaMeta.ValorGanho;
+        if (m.Metrica == MetricaMeta.Personalizada) monetaria = await ValidarPersonalizadaAsync(m, ct);
+        else (m.Entidade, m.Agregacao, m.CampoValor, m.CampoData, m.FiltrosJson) = (null, null, null, null, null);
+        m.Cor = NormalizarCor(m.Cor);
+        if (monetaria)
         {
-            if (m.MoedaId is null) throw new RegraNegocioException("Informe a moeda: a métrica Valor ganho é monetária.");
+            if (m.MoedaId is null) throw new RegraNegocioException(m.Metrica == MetricaMeta.ValorGanho ? "Informe a moeda: a métrica Valor ganho é monetária." : "Informe a moeda: o campo escolhido é monetário.");
             if (!await db.Moedas.IgnoreQueryFilters().AnyAsync(x => x.Id == m.MoedaId && x.Ativo && (x.EmpresaId == 0 || x.EmpresaId == db.EmpresaIdAtual), ct)) throw new RegraNegocioException("Moeda não encontrada.");
         }
         else
@@ -118,6 +124,12 @@ public class MetaServico(AppDbContext db) : IMetaServico
             default: throw new RegraNegocioException("Escopo inválido (use usuario, equipe ou empresa).");
         }
         var metas = await q.OrderBy(m => m.Inicio).ThenBy(m => m.Nome).ToListAsync(ct);
+        return await CalcularAsync(metas, agora, ct);
+    }
+
+    private async Task<IReadOnlyList<ProgressoMetaDto>> CalcularAsync(List<Meta> metas, DateTime agora, CancellationToken ct)
+    {
+        var tz = await fusos.AtualAsync(ct);
 
         // Catálogo de moedas é global (EmpresaId = 0): o filtro de tenant esconderia a navegação Moeda.
         var moedaIds = metas.Where(m => m.MoedaId != null).Select(m => m.MoedaId!.Value).Distinct().ToList();
@@ -139,47 +151,176 @@ public class MetaServico(AppDbContext db) : IMetaServico
                     membrosCache[m.EquipeId.Value] = responsaveis;
                 }
             }
-            linhasPorMeta[m.Id] = await ObterLinhasAsync(m, responsaveis, ct);
+            linhasPorMeta[m.Id] = m.Metrica == MetricaMeta.Personalizada
+                ? await ObterLinhasPersonalizadaAsync(m, responsaveis, tz, ct)
+                : await ObterLinhasAsync(m, responsaveis, ct);
         }
 
         var idsRanking = linhasPorMeta.Values.SelectMany(l => l).Where(l => l.Responsavel != null).Select(l => l.Responsavel!.Value).Distinct().ToList();
         var nomes = idsRanking.Count == 0 ? new Dictionary<long, string>()
             : await db.Usuarios.AsNoTracking().Where(u => idsRanking.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Nome, ct);
 
-        var hoje = agora.Date;
+        var hojeUtc = agora.Date;
+        var hojeLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(agora, DateTimeKind.Utc), tz).Date;
         var resultado = new List<ProgressoMetaDto>();
         foreach (var m in metas)
         {
             var linhas = linhasPorMeta[m.Id];
-            var realizado = linhas.Sum(l => l.Valor);
+            // Personalizada: a data de início e a de fim são dias do calendário no fuso da conta; as linhas já vêm nesse fuso.
+            var personalizada = m.Metrica == MetricaMeta.Personalizada;
+            var media = personalizada && m.Agregacao == "Media";
+            var hoje = personalizada ? hojeLocal : hojeUtc;
+            decimal Valor(decimal soma, int peso) => media ? (peso == 0 ? 0m : Math.Round(soma / peso, 2)) : soma;
+            var realizado = Valor(linhas.Sum(l => l.Valor), linhas.Sum(l => l.Peso));
             var diasTotais = Math.Max(1, (m.Fim.Date - m.Inicio.Date).Days + 1);
             var decorridos = Math.Clamp((hoje - m.Inicio.Date).Days + 1, 0, diasTotais);
-            decimal? projecao = decorridos == 0 ? null : Math.Round(realizado / decorridos * diasTotais, 2);
+            // Média não cresce com o tempo: a projeção é a própria média atual.
+            decimal? projecao = decorridos == 0 ? null : media ? realizado : Math.Round(realizado / decorridos * diasTotais, 2);
             var percentual = Math.Round(realizado / m.Alvo * 100m, 1);
             decimal? percProj = projecao is null ? null : Math.Round(projecao.Value / m.Alvo * 100m, 1);
 
-            var porDia = linhas.GroupBy(l => l.Data.Date).ToDictionary(g => g.Key, g => g.Sum(l => l.Valor));
+            var porDia = linhas.GroupBy(l => l.Data.Date).ToDictionary(g => g.Key, g => (Soma: g.Sum(l => l.Valor), Peso: g.Sum(l => l.Peso)));
             var serie = new List<PontoMetaDto>();
             decimal acum = 0;
+            var acumPeso = 0;
             var passos = Math.Min(diasTotais, MaxDiasSerie);
             for (var i = 0; i < passos; i++)
             {
                 var dia = m.Inicio.Date.AddDays(i);
-                if (porDia.TryGetValue(dia, out var v)) acum += v;
-                var alvoLinear = Math.Round(m.Alvo * (i + 1) / diasTotais, 2);
-                serie.Add(new PontoMetaDto(DateTime.SpecifyKind(dia, DateTimeKind.Utc), dia <= hoje ? acum : null, alvoLinear));
+                if (porDia.TryGetValue(dia, out var v)) { acum += v.Soma; acumPeso += v.Peso; }
+                var alvoLinear = media ? m.Alvo : Math.Round(m.Alvo * (i + 1) / diasTotais, 2);
+                serie.Add(new PontoMetaDto(DateTime.SpecifyKind(dia, DateTimeKind.Utc), dia <= hoje ? Valor(acum, acumPeso) : null, alvoLinear));
             }
 
             var ranking = m.UsuarioId is not null ? [] : linhas.Where(l => l.Responsavel != null)
                 .GroupBy(l => l.Responsavel!.Value)
-                .Select(g => new RankingMetaDto(g.Key, nomes.GetValueOrDefault(g.Key, "—"), g.Sum(l => l.Valor)))
+                .Select(g => new RankingMetaDto(g.Key, nomes.GetValueOrDefault(g.Key, "—"), Valor(g.Sum(l => l.Valor), g.Sum(l => l.Peso))))
                 .OrderByDescending(r => r.Realizado).ThenBy(r => r.Nome).Take(5).ToList();
 
             resultado.Add(new ProgressoMetaDto(m.Id, m.Nome, m.Metrica.ToString(),
                 m.UsuarioId is not null ? "usuario" : m.EquipeId is not null ? "equipe" : "empresa",
                 m.Alvo, realizado, percentual, projecao, percProj, projecao is not null && projecao >= m.Alvo,
                 m.MoedaId, m.MoedaId is null ? null : moedas.GetValueOrDefault(m.MoedaId.Value)?.Simbolo, m.MoedaId is null ? null : moedas.GetValueOrDefault(m.MoedaId.Value)?.Codigo, m.UsuarioId, m.Usuario?.Nome, m.EquipeId, m.Equipe?.Nome,
-                m.FunilId, m.Funil?.Nome, m.Inicio, m.Fim, diasTotais, decorridos, serie, ranking));
+                m.FunilId, m.Funil?.Nome, m.Inicio, m.Fim, diasTotais, decorridos, serie, ranking,
+                m.Cor, m.Entidade, m.Agregacao, m.CampoValor, m.CampoData, m.FiltrosJson));
+        }
+        return resultado;
+    }
+
+    // ------------------------------------------------------------------ meta personalizada
+
+    private static readonly string[] EntidadesMeta = ["Negocio", "Atividade", "Proposta", "Cliente"];
+    private static readonly JsonSerializerOptions JsonFiltros = new(JsonSerializerDefaults.Web);
+
+    private static string? NormalizarCor(string? cor)
+    {
+        cor = cor?.Trim();
+        if (string.IsNullOrEmpty(cor)) return null;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(cor, "^#[0-9a-fA-F]{6}$"))
+            throw new RegraNegocioException("A cor da meta deve ser um código no formato #RRGGBB.");
+        return cor.ToLowerInvariant();
+    }
+
+    private static List<FiltroRelatorioDto> LerFiltros(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try { return JsonSerializer.Deserialize<List<FiltroRelatorioDto>>(json, JsonFiltros) ?? []; }
+        catch (JsonException) { throw new RegraNegocioException("Os filtros da meta estão em um formato inválido."); }
+    }
+
+    /// <summary>Valida a definição da meta personalizada e normaliza os textos. Devolve se a agregação é monetária.</summary>
+    private async Task<bool> ValidarPersonalizadaAsync(Meta m, CancellationToken ct)
+    {
+        m.Entidade = m.Entidade?.Trim();
+        if (m.Entidade is null || !EntidadesMeta.Contains(m.Entidade)) throw new RegraNegocioException("Escolha o que a meta conta: negócios, atividades, propostas ou clientes.");
+        m.Agregacao = string.IsNullOrWhiteSpace(m.Agregacao) ? "Contagem" : m.Agregacao.Trim();
+        m.CampoValor = m.Agregacao == "Contagem" || string.IsNullOrWhiteSpace(m.CampoValor) ? null : m.CampoValor.Trim();
+        m.CampoData = m.CampoData?.Trim();
+        if (string.IsNullOrEmpty(m.CampoData)) throw new RegraNegocioException("Escolha o campo de data que define o período da meta.");
+        var filtros = LerFiltros(m.FiltrosJson);
+        m.FiltrosJson = filtros.Count == 0 ? null : JsonSerializer.Serialize(filtros, JsonFiltros);
+        var tz = await fusos.AtualAsync(ct);
+        var info = await RelatorioMotor.Obter(m.Entidade).ValidarMetaAsync(db, ConsultaDe(m, filtros, null, tz, false), ct);
+        return info.Monetario;
+    }
+
+    private static DateTime LocalParaUtc(TimeZoneInfo tz, DateTime dia)
+    {
+        var local = DateTime.SpecifyKind(dia, DateTimeKind.Unspecified);
+        while (tz.IsInvalidTime(local)) local = local.AddHours(1); // dia que começa dentro de uma troca de horário de verão
+        return TimeZoneInfo.ConvertTimeToUtc(local, tz);
+    }
+
+    private static RelatorioMotor.ConsultaMeta ConsultaDe(Meta m, List<FiltroRelatorioDto> filtros, List<long>? responsaveis, TimeZoneInfo tz, bool incluiSemMoeda)
+        => new(m.Agregacao!, m.CampoValor, m.CampoData!,
+            LocalParaUtc(tz, m.Inicio.Date), LocalParaUtc(tz, m.Fim.Date.AddDays(1)), // [início, fim) em UTC dos dias no fuso da conta
+            filtros, m.FunilId, responsaveis, m.MoedaId, incluiSemMoeda);
+
+    private async Task<List<Linha>> ObterLinhasPersonalizadaAsync(Meta m, List<long>? responsaveis, TimeZoneInfo tz, CancellationToken ct)
+    {
+        var incluiSemMoeda = m.MoedaId is not null && m.MoedaId == await MoedaPadraoIdAsync(ct);
+        var consulta = ConsultaDe(m, LerFiltros(m.FiltrosJson), responsaveis, tz, incluiSemMoeda);
+        var baldes = await RelatorioMotor.Obter(m.Entidade).AgregarMetaAsync(db, consulta, ct);
+        var contagem = m.Agregacao == "Contagem";
+        var media = m.Agregacao == "Media";
+        return baldes.Select(b => new Linha(b.Responsavel, TimeZoneInfo.ConvertTimeFromUtc(b.Inicio, tz),
+            contagem ? b.Total : b.Soma, media ? b.ComValor : 0)).ToList();
+    }
+
+    public async Task<ProgressoMetaDto> PreviaAsync(PreviaMetaDto d, CancellationToken ct = default)
+    {
+        var meta = new Meta
+        {
+            EmpresaId = db.EmpresaIdAtual, Nome = string.IsNullOrWhiteSpace(d.Nome) ? "Prévia" : d.Nome, Metrica = MetricaMeta.Personalizada,
+            Alvo = d.Alvo is > 0 ? d.Alvo.Value : 1, MoedaId = d.MoedaId, UsuarioId = d.UsuarioId, EquipeId = d.EquipeId, FunilId = d.FunilId,
+            Inicio = d.Inicio, Fim = d.Fim, Entidade = d.Entidade, Agregacao = d.Agregacao, CampoValor = d.CampoValor,
+            CampoData = d.CampoData, FiltrosJson = d.FiltrosJson, Cor = d.Cor,
+        };
+        // Sem moeda escolhida ainda, a prévia usa a moeda padrão em vez de recusar.
+        if (meta.MoedaId is null) meta.MoedaId = await MoedaPadraoIdAsync(ct);
+        await NormalizarEValidarAsync(meta, ct);
+        if (meta.UsuarioId is { } uid) meta.Usuario = await db.Usuarios.AsNoTracking().FirstOrDefaultAsync(u => u.Id == uid, ct);
+        if (meta.EquipeId is { } eid) meta.Equipe = await db.Equipes.AsNoTracking().FirstOrDefaultAsync(e => e.Id == eid, ct);
+        if (meta.FunilId is { } fid) meta.Funil = await db.Funis.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fid, ct);
+        return (await CalcularAsync([meta], DateTime.UtcNow, ct))[0];
+    }
+
+    public async Task<IReadOnlyList<CatalogoMetaEntidadeDto>> ObterCatalogoAsync(CancellationToken ct = default)
+    {
+        var etiqueta = new CampoCatalogoDto
+        {
+            Chave = RelatorioMotor.FiltroEtiqueta, Rotulo = "Etiqueta", Tipo = "id", Referencia = "Etiqueta", Operadores = ["eq", "ne"],
+        };
+        var personalizados = await db.Campos.AsNoTracking().Include(c => c.Opcoes)
+            .Where(c => !c.Nativo && c.Ativo).OrderBy(c => c.Ordem).ThenBy(c => c.Nome).ToListAsync(ct);
+        var resultado = new List<CatalogoMetaEntidadeDto>();
+        foreach (var chave in EntidadesMeta)
+        {
+            var motor = RelatorioMotor.Obter(chave);
+            var cat = motor.Catalogo();
+            var dto = new CatalogoMetaEntidadeDto
+            {
+                Chave = cat.Chave, Rotulo = cat.Rotulo, Agregacoes = cat.Agregacoes, CamposValor = cat.CamposValor,
+                CamposFiltro = [.. cat.CamposFiltro, etiqueta], CamposPeriodo = cat.CamposPeriodo, PeriodoCampoPadrao = cat.PeriodoCampoPadrao,
+                AceitaFunil = motor.AceitaFunilMeta,
+            };
+            if (Enum.TryParse<EntidadeAlvo>(chave, out var alvo))
+                foreach (var c in personalizados.Where(c => c.EntidadeAlvo == alvo))
+                {
+                    var id = RelatorioMotor.PrefixoCampoPersonalizado + c.Id;
+                    if (RelatorioMotor.TipoNumericoPersonalizado(c.Tipo))
+                        dto.CamposValor.Add(new CampoCatalogoDto { Chave = id, Rotulo = c.Nome, Tipo = "numero", Monetario = c.Tipo == TipoCampo.Moeda });
+                    if (c.Tipo is TipoCampo.Data or TipoCampo.DataHora)
+                        dto.CamposPeriodo.Add(new CampoCatalogoDto { Chave = id, Rotulo = c.Nome, Tipo = "data" });
+                    // Referência a outro cadastro fica de fora: o filtro precisaria de uma lista própria.
+                    if (c.Tipo != TipoCampo.Referencia && RelatorioMotor.TipoFiltroPersonalizado(c.Tipo) is { } tipo)
+                        dto.CamposFiltro.Add(new CampoCatalogoDto
+                        {
+                            Chave = id, Rotulo = c.Nome, Tipo = tipo, Operadores = [.. RelatorioMotor.OperadoresDoTipo(tipo)],
+                            Opcoes = c.Tipo == TipoCampo.Lista ? [.. c.Opcoes.OrderBy(o => o.Ordem).Select(o => new OpcaoRelDto { Valor = o.Id.ToString(), Rotulo = o.Rotulo })] : null,
+                        });
+                }
+            resultado.Add(dto);
         }
         return resultado;
     }

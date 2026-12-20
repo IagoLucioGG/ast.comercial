@@ -14,6 +14,7 @@ import CamposFormularios from './CamposFormularios.vue'
 import FormulariosExternosAdmin from './FormulariosExternosAdmin.vue'
 import ImportadorPloomes from './ImportadorPloomes.vue'
 import ImportacaoAdmin from './importacao/ImportacaoAdmin.vue'
+import DuplicadosAdmin from './duplicados/DuplicadosAdmin.vue'
 import ModelosDocumentoAdmin from './ModelosDocumentoAdmin.vue'
 import CargosAdmin from './CargosAdmin.vue'
 import DepartamentosAdmin from './DepartamentosAdmin.vue'
@@ -47,6 +48,7 @@ const componentes: Record<string, any> = {
   FormulariosExternos: FormulariosExternosAdmin,
   ImportadorPloomes,
   ImportacaoDados: ImportacaoAdmin,
+  Duplicados: DuplicadosAdmin,
   ModelosDocumentos: ModelosDocumentoAdmin,
   Cargos: CargosAdmin,
   Departamentos: DepartamentosAdmin,

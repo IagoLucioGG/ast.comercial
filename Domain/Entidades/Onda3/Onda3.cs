@@ -37,6 +37,8 @@ public class PermissaoPerfil : EntidadeBase
     public bool PodeReabrir { get; set; } = true;
     /// <summary>Negócios: pode remanejar para outro funil.</summary>
     public bool PodeRemanejar { get; set; } = true;
+    /// <summary>Clientes, contatos e negócios: pode mesclar dois registros duplicados (o que sai é inativado).</summary>
+    public bool PodeMesclar { get; set; }
 }
 
 // ===== Itens do negócio =====

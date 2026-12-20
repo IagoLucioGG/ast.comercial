@@ -9,13 +9,14 @@ namespace AST.Comercial.Application.Interfaces;
 /// <param name="GanharPerder">Negócios: pode ganhar e perder.</param>
 /// <param name="Reabrir">Negócios: pode reabrir.</param>
 /// <param name="Remanejar">Negócios: pode mover para outro funil.</param>
+/// <param name="Mesclar">Clientes, contatos e negócios: pode mesclar dois registros duplicados.</param>
 public sealed record PermissaoEfetiva(
     bool Ver, bool Criar, bool Editar, bool Excluir, EscopoVisibilidade Escopo,
     EscopoVisibilidade EscopoEditar = EscopoVisibilidade.Todos, EscopoVisibilidade EscopoExcluir = EscopoVisibilidade.Todos,
-    bool GanharPerder = true, bool Reabrir = true, bool Remanejar = true)
+    bool GanharPerder = true, bool Reabrir = true, bool Remanejar = true, bool Mesclar = false)
 {
     public static readonly PermissaoEfetiva Nenhuma = new(false, false, false, false, EscopoVisibilidade.Todos, GanharPerder: false, Reabrir: false, Remanejar: false);
-    public static readonly PermissaoEfetiva Total = new(true, true, true, true, EscopoVisibilidade.Todos);
+    public static readonly PermissaoEfetiva Total = new(true, true, true, true, EscopoVisibilidade.Todos, Mesclar: true);
 }
 
 /// <summary>Permissões gerais do perfil, que valem em qualquer entidade.</summary>

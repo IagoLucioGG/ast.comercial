@@ -68,4 +68,7 @@ public static class CatalogoEntidades
     ];
 
     public static bool Existe(string chave) => Todas.Any(e => e.Chave == chave);
+
+    /// <summary>Entidades cujo perfil tem a permissão "Mesclar" (duplicados).</summary>
+    public static bool PodeMesclar(string chave) => chave is Cliente or PessoaContato or Negocio;
 }

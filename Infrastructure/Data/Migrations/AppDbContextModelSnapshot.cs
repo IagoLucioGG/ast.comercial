@@ -677,6 +677,53 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.ToTable("Cargo");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.ChaveExternaMesclada", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ChaveOrigem")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("EntidadeAlvo")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("RegistroMantidoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("RegistroRemovidoId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EntidadeAlvo", "RegistroMantidoId");
+
+                    b.HasIndex("EmpresaId", "EntidadeAlvo", "ChaveOrigem");
+
+                    b.ToTable("ChaveExternaMesclada");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.ChecklistEtapa", b =>
                 {
                     b.Property<long>("Id")
@@ -2358,6 +2405,11 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasDefaultValue(true);
 
                     b.Property<bool>("PodeGerarPropostas")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("PodeMesclarNegocios")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
@@ -4115,6 +4167,11 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
+
+                    b.Property<bool>("PodeMesclar")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("PodeReabrir")
                         .ValueGeneratedOnAdd()

@@ -246,13 +246,14 @@ public class IntegracoesController(IIntegracaoServico servico, AppDbContext db, 
     {
         if (campo.Equals("ChaveExterna", StringComparison.OrdinalIgnoreCase))
         {
-            return entidade switch
+            var encontrado = entidade switch
             {
                 EntidadeAlvo.Cliente => (await db.Clientes.FirstOrDefaultAsync(c => c.ChaveExterna == valor && c.EmpresaId == empresaId, ct))?.Id,
                 EntidadeAlvo.Negocio => (await db.Negocios.FirstOrDefaultAsync(n => n.ChaveExterna == valor && n.EmpresaId == empresaId, ct))?.Id,
                 EntidadeAlvo.Produto => (await db.Produtos.FirstOrDefaultAsync(p => p.ChaveExterna == valor && p.EmpresaId == empresaId, ct))?.Id,
                 _ => null
             };
+            return encontrado ?? await AST.Comercial.Application.Mesclagem.ChavesExternasMescladas.ResolverAsync(db, entidade, valor, empresaId, ct);
         }
 
         return null;

@@ -16,7 +16,7 @@ export interface FunilReg {
   /** Formulário da aba Dados dos negócios e formulário rápido do "Novo negócio" (vazio = padrão / nenhum). */
   formularioId: number | null; formularioRapidoId: number | null
   /** Opções do funil: o que se pode fazer com os negócios dele e as visualizações da tela de negócios. */
-  podeGanhar: boolean; podePerder: boolean; podeGerarPropostas: boolean
+  podeGanhar: boolean; podePerder: boolean; podeGerarPropostas: boolean; podeMesclarNegocios: boolean
   permiteKanban: boolean; permiteTabela: boolean
 }
 
@@ -47,6 +47,7 @@ const formularioRapidoId = ref<number | null>(null)
 const podeGanhar = ref(true)
 const podePerder = ref(true)
 const podeGerarPropostas = ref(true)
+const podeMesclarNegocios = ref(true)
 const permiteKanban = ref(true)
 const permiteTabela = ref(true)
 const formulariosNegocio = ref<{ id: number; nome: string; padrao: boolean }[]>([])
@@ -97,7 +98,7 @@ const sujo = computed(() =>
   || !mesmaLista(perfis.value, props.funil.perfis) || !mesmaLista(funisDestino.value, props.funil.funisDestino)
   || formularioId.value !== props.funil.formularioId || formularioRapidoId.value !== props.funil.formularioRapidoId
   || podeGanhar.value !== props.funil.podeGanhar || podePerder.value !== props.funil.podePerder
-  || podeGerarPropostas.value !== props.funil.podeGerarPropostas
+  || podeGerarPropostas.value !== props.funil.podeGerarPropostas || podeMesclarNegocios.value !== props.funil.podeMesclarNegocios
   || permiteKanban.value !== props.funil.permiteKanban || permiteTabela.value !== props.funil.permiteTabela)
 
 function preencher() {
@@ -120,6 +121,7 @@ function preencher() {
   podeGanhar.value = props.funil.podeGanhar
   podePerder.value = props.funil.podePerder
   podeGerarPropostas.value = props.funil.podeGerarPropostas
+  podeMesclarNegocios.value = props.funil.podeMesclarNegocios
   permiteKanban.value = props.funil.permiteKanban
   permiteTabela.value = props.funil.permiteTabela
 }
@@ -154,7 +156,7 @@ async function salvarFunil() {
       UsuariosPermitidos: usuarios.value, EquipesPermitidas: equipes.value, PerfisPermitidos: perfis.value,
       Remanejamento: remanejamento.value, FunisDestino: remanejamento.value === 'Lista' ? funisDestino.value : [],
       FormularioId: formularioId.value, FormularioRapidoId: formularioRapidoId.value,
-      PodeGanhar: podeGanhar.value, PodePerder: podePerder.value, PodeGerarPropostas: podeGerarPropostas.value,
+      PodeGanhar: podeGanhar.value, PodePerder: podePerder.value, PodeGerarPropostas: podeGerarPropostas.value, PodeMesclarNegocios: podeMesclarNegocios.value,
       PermiteKanban: permiteKanban.value, PermiteTabela: permiteTabela.value,
     })
     toast.success('Funil salvo.')
@@ -260,7 +262,7 @@ watch(() => [props.funil.nome, props.funil.descricao, props.funil.proibirRetorno
   props.funil.exigirContato, props.funil.exigirItens, props.funil.exigirDadosCliente, props.funil.exigirMotivoPerda,
   props.funil.ganharUltima, props.funil.remanejamento, props.funil.usuarios.join(), props.funil.equipes.join(), props.funil.perfis.join(),
   props.funil.funisDestino.join(), props.funil.formularioId, props.funil.formularioRapidoId,
-  props.funil.podeGanhar, props.funil.podePerder, props.funil.podeGerarPropostas, props.funil.permiteKanban, props.funil.permiteTabela], preencher)
+  props.funil.podeGanhar, props.funil.podePerder, props.funil.podeGerarPropostas, props.funil.podeMesclarNegocios, props.funil.permiteKanban, props.funil.permiteTabela], preencher)
 onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso(); void carregarFormularios() })
 </script>
 
@@ -328,6 +330,10 @@ onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso(); vo
         <label class="fe-check">
           <input v-model="podeGerarPropostas" type="checkbox" />
           <span><strong>Permitir gerar propostas</strong><small>Desmarcado, some "Nova proposta" nos negócios deste funil e o sistema recusa criar proposta ligada a eles.</small></span>
+        </label>
+        <label class="fe-check">
+          <input v-model="podeMesclarNegocios" type="checkbox" />
+          <span><strong>Pode mesclar negócios deste funil</strong><small>Desmarcado, os negócios deste funil não podem ser mesclados com outros. Negócios de funis diferentes nunca se mesclam.</small></span>
         </label>
         <div class="fe-opcoes" role="group" aria-label="Visualizações do funil">
           <label class="fe-check"><input v-model="permiteKanban" type="checkbox" /><span><strong>Kanban</strong></span></label>

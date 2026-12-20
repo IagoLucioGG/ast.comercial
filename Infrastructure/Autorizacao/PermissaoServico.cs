@@ -44,7 +44,7 @@ public class PermissaoServico(AppDbContext db, IMemoryCache cache) : IPermissaoS
     }
 
     public static PermissaoEfetiva Converter(PermissaoPerfil p)
-        => new(p.PodeVer, p.PodeCriar, p.PodeEditar, p.PodeExcluir, p.Escopo, p.EscopoEditar, p.EscopoExcluir, p.PodeGanharPerder, p.PodeReabrir, p.PodeRemanejar);
+        => new(p.PodeVer, p.PodeCriar, p.PodeEditar, p.PodeExcluir, p.Escopo, p.EscopoEditar, p.EscopoExcluir, p.PodeGanharPerder, p.PodeReabrir, p.PodeRemanejar, p.PodeMesclar);
 
     public async Task<ContextoUsuario?> ObterContextoUsuarioAsync(long empresaId, long usuarioId, CancellationToken ct = default)
     {

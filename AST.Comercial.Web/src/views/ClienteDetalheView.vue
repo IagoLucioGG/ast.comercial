@@ -14,6 +14,7 @@ import TimelineEntidade from '@/components/detalhe/TimelineEntidade.vue'
 import DetalheEstado from '@/components/detalhe/DetalheEstado.vue'
 import ColaboradoresRegistro from '@/components/detalhe/ColaboradoresRegistro.vue'
 import AtividadeForm from '@/components/atividades/AtividadeForm.vue'
+import BotaoMesclar from '@/components/mesclagem/BotaoMesclar.vue'
 import { usePermissoes } from '@/composables/usePermissoes'
 import { carregarResumoClientes, haQuanto, valorCurto, type ResumoCliente } from '@/composables/resumoClientes'
 
@@ -176,6 +177,7 @@ onMounted(iniciar)
                 </button>
                 <a v-if="linkTelefone" class="cd-btn" :href="linkTelefone" :title="`Ligar para ${telefone}`"><i class="mdi mdi-phone-outline" aria-hidden="true"></i> Ligar</a>
                 <a v-if="linkEmail" class="cd-btn" :href="linkEmail" :title="`E-mail para ${email}`"><i class="mdi mdi-email-outline" aria-hidden="true"></i> E-mail</a>
+                <BotaoMesclar tipo="clientes" :registro-id="id" class="cd-btn" @mesclado="recarregar" />
               </div>
             </div>
             <div class="cd-meta">

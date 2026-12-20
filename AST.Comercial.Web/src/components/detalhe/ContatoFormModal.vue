@@ -5,6 +5,7 @@ import { campo, lista, mensagemErro, lit, type Registro } from '@/composables/us
 import { useToast } from '@/composables/useToast'
 import UiModal from '@/components/ui/UiModal.vue'
 import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
+import BotaoMesclar from '@/components/mesclagem/BotaoMesclar.vue'
 
 /**
  * Criar/editar pessoa de contato. Se `clienteId` vier preenchido o cliente é fixo;
@@ -150,6 +151,12 @@ async function salvar() {
         :registro-id="idContato()" :registro="contato ?? null" @obrigatorios-fixos="obrigatoriosFixos = $event" />
     </form>
     <template #rodape>
+      <span v-if="editando()" class="cf-mesclar">
+        <BotaoMesclar
+          tipo="contatos" :registro-id="idContato() ?? 0" :cliente-id="props.clienteId ?? campo<number>(contato, 'ClienteId') ?? null"
+          @mesclado="emit('salvo'); fechar()"
+        />
+      </span>
       <button class="cf-btn" type="button" :disabled="salvando" @click="fechar">Cancelar</button>
       <button class="cf-btn cf-primario" type="submit" form="form-contato" :disabled="salvando">{{ salvando ? 'Salvando...' : editando() ? 'Salvar' : 'Criar' }}</button>
     </template>
@@ -175,6 +182,7 @@ async function salvar() {
 .cf-btn { padding: 8px 16px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text-secondary); font-size: 13px; cursor: pointer; }
 .cf-btn:hover:not(:disabled) { background: var(--bg-elevated); }
 .cf-btn:disabled { opacity: .5; cursor: not-allowed; }
+.cf-mesclar { margin-right: auto; }
 .cf-primario { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 600; }
 .cf-primario:hover:not(:disabled) { background: var(--accent-hover); }
 @media (max-width: 560px) { .cf { grid-template-columns: 1fr; } }

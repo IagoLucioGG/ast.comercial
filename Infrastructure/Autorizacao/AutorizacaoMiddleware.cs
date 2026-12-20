@@ -156,6 +156,7 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
             AcaoPermissao.Excluir => p.Excluir && p.Ver,
             AcaoPermissao.GanharPerder => p.GanharPerder && p.Ver,
             AcaoPermissao.Reabrir => p.Reabrir && p.Ver,
+            AcaoPermissao.Mesclar => p.Mesclar && p.Editar && p.Ver,
             _ => false
         };
     }
@@ -168,6 +169,7 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
         AcaoPermissao.Excluir => "excluir",
         AcaoPermissao.GanharPerder => "ganhar ou perder",
         AcaoPermissao.Reabrir => "reabrir",
+        AcaoPermissao.Mesclar => "mesclar",
         _ => "acessar"
     };
 }

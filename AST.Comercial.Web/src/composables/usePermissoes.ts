@@ -1,8 +1,8 @@
 import { computed, ref } from 'vue'
 import { definirFusoConta } from './fusoConta'
 
-/** ganharPerder, reabrir e remanejar valem só para Negócio. */
-export type AcaoPermissao = 'ver' | 'criar' | 'editar' | 'excluir' | 'ganharPerder' | 'reabrir' | 'remanejar'
+/** ganharPerder, reabrir e remanejar valem só para Negócio; mesclar, para Cliente, Contato e Negócio. */
+export type AcaoPermissao = 'ver' | 'criar' | 'editar' | 'excluir' | 'ganharPerder' | 'reabrir' | 'remanejar' | 'mesclar'
 export type EscopoVisibilidade = 'Todos' | 'Equipe' | 'Proprios'
 
 /** Chaves do catálogo de entidades do servidor (Domain/Autorizacao/CatalogoEntidades.cs). */
@@ -24,6 +24,7 @@ export interface PermissaoEntidade {
   podeGanharPerder?: boolean
   podeReabrir?: boolean
   podeRemanejar?: boolean
+  podeMesclar?: boolean
 }
 
 /** Permissões gerais do perfil (valem em qualquer tela). O Administrador tem todas. */
@@ -161,6 +162,7 @@ export function usePermissoes() {
       case 'ganharPerder': return p.podeGanharPerder ?? p.podeEditar
       case 'reabrir': return p.podeReabrir ?? p.podeEditar
       case 'remanejar': return p.podeRemanejar ?? p.podeEditar
+      case 'mesclar': return (p.podeMesclar ?? false) && p.podeEditar
     }
   }
 

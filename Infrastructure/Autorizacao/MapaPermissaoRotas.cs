@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Http;
 namespace AST.Comercial.Infrastructure.Autorizacao;
 
 /// <summary>GanharPerder e Reabrir valem só para Negócios (ações próprias, separadas de Editar).</summary>
-public enum AcaoPermissao { Ver, Criar, Editar, Excluir, GanharPerder, Reabrir }
+public enum AcaoPermissao { Ver, Criar, Editar, Excluir, GanharPerder, Reabrir, Mesclar }
 
 public enum TipoRegra
 {
@@ -127,6 +127,13 @@ public static partial class MapaPermissaoRotas
         ["moedas"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["localidades"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["admincadastros"] = new(CatalogoEntidades.CadastroAuxiliar),
+    };
+
+    private static readonly Dictionary<string, string> ConjuntosMesclagem = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["clientes"] = CatalogoEntidades.Cliente,
+        ["contatos"] = CatalogoEntidades.PessoaContato,
+        ["negocios"] = CatalogoEntidades.Negocio,
     };
 
     /// <summary>Rotas "Conjunto@Sub" que são cadastros auxiliares (leitura livre; escrita = CadastroAuxiliar com a ação do verbo).</summary>
@@ -347,6 +354,11 @@ public static partial class MapaPermissaoRotas
                     : new RegraRota(TipoRegra.NaoMapeada);
             case "importar-modelo-ploomes":
                 return new RegraRota(TipoRegra.SomenteAdministrador);
+            // Mesclar duplicados (api/mesclagem/{clientes|contatos|negocios}/...): comparar, varrer e mesclar exigem "Mesclar" na entidade.
+            case "mesclagem":
+                return seg.Length > 2 && ConjuntosMesclagem.TryGetValue(seg[2], out var entidadeMesclagem)
+                    ? new RegraRota(TipoRegra.Entidade, AcaoPermissao.Mesclar, entidadeMesclagem)
+                    : new RegraRota(TipoRegra.NaoMapeada);
             // Prefixo e próximo número das propostas: todos leem (a tela mostra o código); só o administrador muda.
             // Catálogo de campos do editor de modelos (só nomes e tipos, sem dados): qualquer usuário.
             // Modelos que o usuário pode usar (filtrados por equipe e funil no controller): qualquer usuário.

@@ -18,8 +18,15 @@ namespace AST.Comercial.Infrastructure.Automacoes;
 /// </summary>
 public class MotorAutomacao(
     AppDbContext db, ILogger<MotorAutomacao> logger, ContextoExecucaoAutomacao contexto, IFilaAutomacaoPublicador publicador,
-    INegocioServico negocios, IColaboradorServico colaboradores, IValorCampoRegistroServico valoresCampo) : IMotorAutomacao
+    INegocioServico negocios, IColaboradorServico colaboradores, IValorCampoRegistroServico valoresCampo,
+    Email.IEnvioEmail email) : IMotorAutomacao
 {
+    /// <summary>
+    /// E-mails das ações "Enviar e-mail" do item em execução. Montados dentro da transação, mas só enviados depois do commit:
+    /// e-mail não se desfaz, então uma nova tentativa (por falha de outra ação) nunca reenvia o que já saiu.
+    /// </summary>
+    private readonly List<(int Indice, Email.MensagemEmail Mensagem)> emailsPendentes = [];
+
     /// <summary>Recusa das regras do sistema (funil, checklist, aprovação...): repetir não muda o resultado.</summary>
     private static bool EhRecusaDeRegra(Exception ex)
         => ex is Application.RegraNegocioException or Application.AcessoNegadoException or KeyNotFoundException;
@@ -78,18 +85,25 @@ public class MotorAutomacao(
             }
 
             // Tudo ou nada: se uma ação falhar, as anteriores são desfeitas (a nova tentativa não duplica tarefa).
+            emailsPendentes.Clear();
             await using (var transacao = await db.Database.BeginTransactionAsync(cancellationToken))
             {
                 foreach (var acao in automacao.Acoes.Where(a => a.Ativo).OrderBy(a => a.Ordem))
                 {
                     var resultado = await ExecutarAcaoAsync(acao, fila, cancellationToken);
                     detalhes.Add($"{acao.Tipo}: {resultado}");
+                    if (acao.Tipo == TipoAcao.EnviarEmail && emailsPendentes.Count > 0 && emailsPendentes[^1].Indice < 0)
+                        emailsPendentes[^1] = (detalhes.Count - 1, emailsPendentes[^1].Mensagem);
                 }
                 await transacao.CommitAsync(cancellationToken);
             }
 
-            execucao.Status = StatusExecucao.Sucesso;
+            // E-mails saem só depois do commit. Falha de envio aqui não repete a automação (repetir refaria as ações já gravadas).
+            var erroEmail = await EnviarEmailsPendentesAsync(detalhes, cancellationToken);
+            execucao.Status = erroEmail is null ? StatusExecucao.Sucesso : StatusExecucao.Falha;
+            execucao.Erro = erroEmail;
             execucao.Detalhes = JsonSerializer.Serialize(detalhes);
+            if (erroEmail is not null) await MarcarFalhaDefinitivaAsync(fila.Id, erroEmail, cancellationToken);
         }
         catch (Exception ex) when (EhRecusaDeRegra(ex))
         {
@@ -271,8 +285,9 @@ public class MotorAutomacao(
             case TipoAcao.RemoverEtiqueta: return await ExecutarRemoverEtiquetaAsync(config, fila, ct);
             case TipoAcao.CriarRegistroInteracao: return await ExecutarCriarRegistroInteracaoAsync(config, fila, ct);
             case TipoAcao.ExecutarWebhook: return await ExecutarWebhookAsync(config, ct);
+            case TipoAcao.EnviarEmail: return await ExecutarEnviarEmailAsync(config, fila, ct);
             default:
-                // EnviarEmail, NotificarUsuario, CriarContato, CriarProposta, ... não implementadas
+                // NotificarUsuario, CriarContato, CriarProposta, ... não implementadas
                 logger.LogWarning("Ação {Tipo} não implementada; ignorada (automação {Id})", acao.Tipo, acao.AutomacaoId);
                 return "ignorada (não implementada)";
         }
@@ -684,6 +699,100 @@ public class MotorAutomacao(
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException($"Webhook respondeu HTTP {(int)response.StatusCode}.");
         return $"OK (HTTP {(int)response.StatusCode})";
+    }
+
+    // ---------------- E-mail ----------------
+
+    private const int MaximoDestinatariosEmail = 10;
+
+    /// <summary>
+    /// Prepara o e-mail (destinatário, assunto e corpo com as variáveis do registro, valores escapados) e o deixa na fila de envio
+    /// do item; quem envia é <see cref="EnviarEmailsPendentesAsync"/>, depois do commit. Sem e-mail configurado no servidor, falha
+    /// (e a tentativa seguinte do item pode dar certo se a configuração for corrigida; nada saiu antes).
+    /// </summary>
+    private async Task<string> ExecutarEnviarEmailAsync(JsonElement config, FilaAutomacao fila, CancellationToken ct)
+    {
+        if (!email.Configurado)
+            throw new Email.EmailIndisponivelException("O envio de e-mail não está configurado no servidor (Email:Smtp:Host); a ação Enviar e-mail não foi executada.");
+
+        var dados = await Application.Documentos.CarregadorDadosDocumento.CarregarRegistroAsync(db, fila.EntidadeAlvo, fila.RegistroId, ct);
+        var para = await DestinatariosEmailAsync(config, dados, ct);
+        if (para.Count == 0) return "ignorada (sem destinatário válido)";
+        var copia = EnderecosValidos(config, "copia").Where(c => !para.Contains(c, StringComparer.OrdinalIgnoreCase)).ToList();
+
+        var assunto = Application.Documentos.ModeloMensagem.Texto(TextoDe(config, "assunto"), dados);
+        if (assunto.Length == 0) assunto = "Aviso do AST Comercial";
+        if (assunto.Length > 200) assunto = assunto[..200];
+        var (html, texto) = Application.Documentos.ModeloMensagem.Corpo(TextoDe(config, "corpo"), dados);
+
+        emailsPendentes.Add((-1, new Email.MensagemEmail(para, copia, assunto, html, texto, null, null, [])));
+        return $"OK (e-mail para {string.Join(", ", para)})";
+    }
+
+    private static string? TextoDe(JsonElement config, string chave)
+        => config.TryGetProperty(chave, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static IEnumerable<string> EnderecosValidos(JsonElement config, string chave)
+    {
+        if (!config.TryGetProperty(chave, out var lista) || lista.ValueKind != JsonValueKind.Array) return [];
+        return lista.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!.Trim())
+            .Where(Email.EnvioEmailSmtp.EnderecoValido);
+    }
+
+    private static string? EmailDoObjeto(Application.Documentos.DadosDocumento dados, string raiz)
+        => dados.Raizes.TryGetValue(raiz, out var r) && r.TentarObter("Email", out var v) ? v.Valor as string : null;
+
+    private async Task<List<string>> DestinatariosEmailAsync(JsonElement config, Application.Documentos.DadosDocumento dados, CancellationToken ct)
+    {
+        var candidatos = new List<string?>();
+        if (config.TryGetProperty("destinatario", out var d) && d.ValueKind == JsonValueKind.Object)
+        {
+            switch (TextoDe(d, "tipo"))
+            {
+                case "responsavel": candidatos.Add(EmailDoObjeto(dados, "usuario")); break;
+                case "cliente": candidatos.Add(EmailDoObjeto(dados, "cliente")); break;
+                case "contato": candidatos.Add(EmailDoObjeto(dados, "contato")); break;
+                case "usuario":
+                    if (d.TryGetProperty("usuarioId", out var u) && u.ValueKind == JsonValueKind.Number && u.TryGetInt64(out var usuarioId))
+                        candidatos.Add(await db.Usuarios.Where(x => x.Id == usuarioId && x.Tipo == TipoUsuario.Normal).Select(x => x.Email).FirstOrDefaultAsync(ct));
+                    break;
+                case "emails": candidatos.AddRange(EnderecosValidos(d, "emails")); break;
+            }
+        }
+        return candidatos.Select(x => x?.Trim()).Where(x => Email.EnvioEmailSmtp.EnderecoValido(x)).Select(x => x!)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(MaximoDestinatariosEmail).ToList();
+    }
+
+    /// <summary>Envia os e-mails do item (já com as ações gravadas). Devolve a mensagem de erro se algum não saiu.</summary>
+    private async Task<string?> EnviarEmailsPendentesAsync(List<string> detalhes, CancellationToken ct)
+    {
+        string? erro = null;
+        var pendentes = emailsPendentes.ToList();
+        emailsPendentes.Clear();
+        foreach (var (indice, mensagem) in pendentes)
+        {
+            try { await email.EnviarAsync(mensagem, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Falha ao enviar o e-mail da automação ({Assunto})", mensagem.Assunto);
+                var motivo = ex.Message.Length > 300 ? ex.Message[..300] : ex.Message;
+                if (indice >= 0 && indice < detalhes.Count) detalhes[indice] = $"EnviarEmail: falhou ({motivo})";
+                erro ??= Truncar($"As ações foram concluídas, mas o e-mail não foi enviado: {motivo}");
+            }
+        }
+        return erro;
+    }
+
+    /// <summary>Falha que não deve ser repetida pela fila (repetir refaria as ações já gravadas).</summary>
+    private async Task MarcarFalhaDefinitivaAsync(long filaId, string erro, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        var agora = DateTime.UtcNow;
+        await db.FilaAutomacao.Where(f => f.Id == filaId).ExecuteUpdateAsync(s => s
+            .SetProperty(f => f.Status, StatusFila.FalhaDefinitiva)
+            .SetProperty(f => f.UltimoErro, erro)
+            .SetProperty(f => f.FinalizadoEm, agora)
+            .SetProperty(f => f.ProximaTentativa, (DateTime?)null), ct);
     }
 
     private async Task<EntidadeBase?> BuscarEntidadeAsync(EntidadeAlvo tipo, long id, CancellationToken ct) => tipo switch

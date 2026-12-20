@@ -6,7 +6,7 @@ import { useToast } from '@/composables/useToast'
 import { odataTodos } from '@/services/api'
 import {
   automacaoApi, mensagensDoErro,
-  type Catalogo, type AcaoCatalogo, type AutomacaoDto, type AutomacaoEntrada, type CampoCatalogo,
+  type Catalogo, type AcaoCatalogo, type AutomacaoDto, type AutomacaoEntrada, type CampoCatalogo, type GrupoVariaveis,
 } from './automacaoApi'
 
 interface Condicao { campo: string; operador: string; valor: string }
@@ -44,6 +44,8 @@ const etiquetas = ref<Opcao[]>([])
 const tiposAtividade = ref<Opcao[]>([])
 const usuarios = ref<Opcao[]>([])
 const motivosPerda = ref<Opcao[]>([])
+/** Variáveis ($cliente.Nome...) que o assunto e a mensagem do e-mail aceitam neste cadastro. */
+const variaveis = ref<GrupoVariaveis[]>([])
 /** Campos personalizados do cadastro (EditarDados grava com as regras do campo). Valor no select: "@<id>". */
 const camposPersonalizados = ref<Opcao[]>([])
 const nomeEl = ref<HTMLInputElement | null>(null)
@@ -73,6 +75,7 @@ function novaAcao(tipo: string): AcaoLocal {
   const cfg: Record<string, string> = {}
   if (tipo === 'CriarTarefa') cfg.prazo = '0'
   if (tipo === 'ExecutarWebhook') cfg.metodo = 'POST'
+  if (tipo === 'EnviarEmail') cfg.destTipo = periodico.value || entidadeAlvo.value === 'Funil' ? 'emails' : 'responsavel'
   return { uid: ++seq, tipo, cfg, alteracoes: tipo === 'EditarDados' ? [{ campo: '', valor: '' }] : [], headersTexto: '' }
 }
 
@@ -91,6 +94,7 @@ async function carregarOpcoes() {
   ])
   status.value = s; etapas.value = e; etiquetas.value = t; tiposAtividade.value = ta
   usuarios.value = us; motivosPerda.value = mp; camposPersonalizados.value = cp
+  try { variaveis.value = await automacaoApi.variaveisEmail(entidadeAlvo.value) } catch { variaveis.value = [] }
 }
 
 function reiniciar() {
@@ -121,6 +125,13 @@ function preencher(a: AutomacaoDto) {
     for (const [k, v] of Object.entries(c)) {
       if (k === 'alteracoes' && Array.isArray(v)) {
         base.alteracoes = (v as { campo?: unknown; campoId?: unknown; valor?: unknown }[]).map((x) => ({ campo: x.campoId ? `@${x.campoId}` : String(x.campo ?? ''), valor: String(x.valor ?? '') }))
+      } else if (ac.tipo === 'EnviarEmail' && k === 'destinatario' && v && typeof v === 'object') {
+        const d = v as { tipo?: string; usuarioId?: unknown; emails?: unknown }
+        base.cfg.destTipo = d.tipo ?? 'responsavel'
+        if (d.usuarioId) base.cfg.destUsuarioId = String(d.usuarioId)
+        if (Array.isArray(d.emails)) base.cfg.destEmails = d.emails.join(', ')
+      } else if (ac.tipo === 'EnviarEmail' && k === 'copia' && Array.isArray(v)) {
+        base.cfg.copia = v.join(', ')
       } else if (k === 'headers' && v && typeof v === 'object') {
         base.headersTexto = Object.entries(v as Record<string, unknown>).map(([hk, hv]) => `${hk}: ${hv}`).join('\n')
       } else if (v !== null && v !== undefined) base.cfg[k] = String(v)
@@ -217,6 +228,66 @@ function opcoesRef(chave: string): Opcao[] {
   if (chave === 'motivoPerdaId') return motivosPerda.value
   return []
 }
+// --- Ação "Enviar e-mail" ---
+const DESTINOS = [
+  { valor: 'responsavel', rotulo: 'Responsável pelo registro', doRegistro: true },
+  { valor: 'cliente', rotulo: 'E-mail do cliente do registro', doRegistro: true },
+  { valor: 'contato', rotulo: 'E-mail do contato do registro', doRegistro: true },
+  { valor: 'usuario', rotulo: 'Um usuário fixo', doRegistro: false },
+  { valor: 'emails', rotulo: 'E-mails digitados', doRegistro: false },
+]
+/** Sem registro (gatilho periódico) ou no funil, só usuário fixo e e-mails digitados. */
+const destinosDisponiveis = computed(() => DESTINOS.filter((d) => !d.doRegistro || (!periodico.value && entidadeAlvo.value !== 'Funil')))
+const REGEX_EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/
+function listaEmails(t: string | undefined): string[] { return (t ?? '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean) }
+
+let ultimoCampo: { el: HTMLInputElement | HTMLTextAreaElement; a: AcaoLocal; campo: 'assunto' | 'corpo' } | null = null
+function lembrarCampo(e: FocusEvent, a: AcaoLocal, campo: 'assunto' | 'corpo') {
+  ultimoCampo = { el: e.target as HTMLInputElement | HTMLTextAreaElement, a, campo }
+}
+/** Insere a variável onde estava o cursor (assunto ou mensagem); sem foco anterior, no fim da mensagem. */
+async function inserirVariavel(a: AcaoLocal, caminho: string) {
+  const alvo = ultimoCampo && ultimoCampo.a === a ? ultimoCampo : null
+  const campo = alvo?.campo ?? 'corpo'
+  const atual = a.cfg[campo] ?? ''
+  const ini = alvo?.el.selectionStart ?? atual.length
+  const fim = alvo?.el.selectionEnd ?? atual.length
+  a.cfg[campo] = atual.slice(0, ini) + caminho + atual.slice(fim)
+  await nextTick()
+  alvo?.el.focus()
+  alvo?.el.setSelectionRange(ini + caminho.length, ini + caminho.length)
+}
+
+function montarEmail(a: AcaoLocal): Record<string, unknown> {
+  const tipo = a.cfg.destTipo || 'responsavel'
+  const destinatario = tipo === 'usuario' ? { tipo, usuarioId: Number(a.cfg.destUsuarioId) }
+    : tipo === 'emails' ? { tipo, emails: listaEmails(a.cfg.destEmails) } : { tipo }
+  const out: Record<string, unknown> = { destinatario, assunto: texto(a.cfg.assunto), corpo: a.cfg.corpo ?? '' }
+  const copia = listaEmails(a.cfg.copia)
+  if (copia.length) out.copia = copia
+  return out
+}
+
+function validarEmail(a: AcaoLocal, i: number): string[] {
+  const e: string[] = []
+  const p = `Ação ${i + 1} (Enviar e-mail)`
+  const tipo = a.cfg.destTipo || 'responsavel'
+  if (tipo === 'usuario' && !a.cfg.destUsuarioId) e.push(`${p}: escolha o usuário.`)
+  if (tipo === 'emails') {
+    const lista = listaEmails(a.cfg.destEmails)
+    if (!lista.length) e.push(`${p}: informe ao menos um e-mail.`)
+    else if (lista.some((x) => !REGEX_EMAIL.test(x))) e.push(`${p}: há e-mail inválido no destinatário.`)
+    else if (lista.length > 10) e.push(`${p}: use no máximo 10 e-mails.`)
+  }
+  if (periodico.value && DESTINOS.find((d) => d.valor === tipo)?.doRegistro) e.push(`${p}: sem registro, o e-mail só pode ir para um usuário ou e-mails digitados.`)
+  const copia = listaEmails(a.cfg.copia)
+  if (copia.some((x) => !REGEX_EMAIL.test(x))) e.push(`${p}: há e-mail inválido na cópia.`)
+  else if (copia.length > 10) e.push(`${p}: use no máximo 10 e-mails na cópia.`)
+  if (!texto(a.cfg.assunto)) e.push(`${p}: preencha o assunto.`)
+  if (!texto(a.cfg.corpo)) e.push(`${p}: preencha a mensagem.`)
+  return e
+}
+
 const metodosHttp = ['POST', 'GET', 'PUT', 'PATCH', 'DELETE']
 function rotuloParam(p: { chave: string; descricao?: string | null }) { return p.descricao || p.chave }
 function paramsSimples(a: AcaoLocal) {
@@ -227,6 +298,7 @@ function paramsSimples(a: AcaoLocal) {
 const texto = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim())
 
 function montarConfig(a: AcaoLocal): Record<string, unknown> {
+  if (a.tipo === 'EnviarEmail') return montarEmail(a)
   const out: Record<string, unknown> = {}
   for (const p of acaoCat(a.tipo)?.configuracao ?? []) {
     if (p.chave === 'alteracoes') {
@@ -263,6 +335,7 @@ function validar(): string[] {
   if (!acoes.value.length) e.push('Adicione ao menos uma ação.')
   acoes.value.forEach((a, i) => {
     const cat = acaoCat(a.tipo)
+    if (a.tipo === 'EnviarEmail') { e.push(...validarEmail(a, i)); return }
     for (const p of cat?.configuracao ?? []) {
       if (!p.obrigatorio) continue
       if (p.chave === 'alteracoes') { if (!a.alteracoes.some((x) => x.campo)) e.push(`Ação ${i + 1} (${cat?.nome}): informe ao menos uma alteração.`) }
@@ -347,7 +420,7 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
         <div v-if="periodico" class="linha">
           <label class="campo"><span>Horário (UTC) *</span><input v-model="horario" type="time" /></label>
           <p class="dica">Executa uma vez por dia, no horário informado (UTC). Intervalos personalizados e data de início ainda não são suportados pelo motor.
-            Sem registro associado, só as ações Criar tarefa, Registrar interação e Executar webhook são aceitas.</p>
+            Sem registro associado, só as ações Criar tarefa, Registrar interação, Executar webhook e Enviar e-mail (para usuário fixo ou e-mails digitados) são aceitas.</p>
         </div>
         <label class="check"><input v-model="impedirCascata" type="checkbox" />
           Impedir disparo por outras automações</label>
@@ -437,6 +510,40 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
                 <button type="button" class="ico perigo" :aria-label="`Remover alteração ${k + 1}`" @click="a.alteracoes.splice(k, 1)"><i class="mdi mdi-close"></i></button>
               </div>
               <button type="button" class="link" @click="a.alteracoes.push({ campo: '', valor: '' })"><i class="mdi mdi-plus"></i> Adicionar campo</button>
+            </div>
+
+            <!-- EnviarEmail: destinatário, cópia, assunto, corpo e as variáveis do registro -->
+            <div v-else-if="a.tipo === 'EnviarEmail'" class="cfg">
+              <label class="campo"><span>Enviar para *</span>
+                <select v-model="a.cfg.destTipo" :aria-label="`Destinatário da ação ${i + 1}`">
+                  <option v-for="d in destinosDisponiveis" :key="d.valor" :value="d.valor">{{ d.rotulo }}</option>
+                </select></label>
+              <label v-if="a.cfg.destTipo === 'usuario'" class="campo"><span>Usuário *</span>
+                <select v-model="a.cfg.destUsuarioId" :aria-label="`Usuário destinatário da ação ${i + 1}`">
+                  <option value="">Selecione...</option>
+                  <option v-for="o in usuarios" :key="o.id" :value="String(o.id)">{{ o.nome }}</option>
+                </select></label>
+              <label v-if="a.cfg.destTipo === 'emails'" class="campo"><span>E-mails * (separe por vírgula ou linha)</span>
+                <textarea v-model="a.cfg.destEmails" rows="2" placeholder="fulano@empresa.com.br, outro@empresa.com.br"></textarea></label>
+              <label class="campo"><span>Com cópia para (e-mails fixos, opcional)</span>
+                <input v-model="a.cfg.copia" placeholder="gestor@empresa.com.br" /></label>
+              <label class="campo"><span>Assunto *</span>
+                <input v-model="a.cfg.assunto" maxlength="200" placeholder="Ex.: Novo negócio: $negocio.Titulo"
+                  @focus="lembrarCampo($event, a, 'assunto')" /></label>
+              <label class="campo"><span>Mensagem *</span>
+                <textarea v-model="a.cfg.corpo" rows="6" maxlength="5000" placeholder="Olá $usuario.Nome, o negócio $negocio.Titulo de $cliente.Nome foi criado."
+                  @focus="lembrarCampo($event, a, 'corpo')"></textarea></label>
+              <p class="dica">Texto simples ou HTML simples. Os valores das variáveis entram sempre como texto. Variável sem valor fica vazia.</p>
+              <details v-if="variaveis.length" class="variaveis">
+                <summary>Variáveis disponíveis ({{ variaveis.reduce((s, g) => s + g.campos.length, 0) }})</summary>
+                <p class="dica">Clique para inserir no assunto ou na mensagem. Datas e valores aceitam formato, como $negocio.Valor|extenso.</p>
+                <div v-for="g in variaveis" :key="g.raiz" class="var-grupo">
+                  <strong>{{ g.rotulo }}</strong>
+                  <div class="var-lista">
+                    <button v-for="v in g.campos" :key="v.caminho" type="button" class="var" :title="v.caminho" @click="inserirVariavel(a, v.caminho)">{{ v.rotulo }}</button>
+                  </div>
+                </div>
+              </details>
             </div>
 
             <!-- Demais ações: formulário por parâmetro do catálogo -->
@@ -531,6 +638,12 @@ textarea { resize: vertical; }
 .acao { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-secondary); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .acao-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .cfg { display: flex; flex-direction: column; gap: 8px; }
+.variaveis { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--text-secondary); }
+.variaveis summary { cursor: pointer; }
+.var-grupo { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.var-lista { display: flex; flex-wrap: wrap; gap: 4px; max-height: 110px; overflow-y: auto; }
+.var { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 12px; color: var(--text-secondary); cursor: pointer; font-size: 11px; padding: 2px 8px; font-family: inherit; }
+.var:hover { background: var(--bg-elevated); color: var(--text-primary); }
 .add-acao select { flex: 1; }
 .ico { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-secondary); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .ico:hover:not(:disabled) { background: var(--bg-elevated); color: var(--text-primary); }

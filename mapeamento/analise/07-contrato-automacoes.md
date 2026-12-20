@@ -114,7 +114,9 @@ Campos novos (B3):
 | CriarRegistroInteracao | qualquer | `{ "descricao": "texto ≤1000" }` (grava no histórico de alterações) |
 | ExecutarWebhook | qualquer | `{ "url": "https://...", "metodo": "POST|GET|PUT|PATCH|DELETE", "headers": { "X": "v" }, "corpo": "string" }` — só http/https; hosts locais/privados são bloqueados; resposta não-2xx = falha (reprocessa) |
 
-**Não implementadas** (bloqueadas com 422): `EnviarEmail`, `NotificarUsuario`, `CriarContato`, `CriarProposta`, `AlterarResponsavel`, `CriarNegocio`, `GerarDocumento`.
+| EnviarEmail | qualquer | `{ "destinatario": { "tipo": "responsavel\|cliente\|contato\|usuario\|emails", "usuarioId": 5, "emails": ["a@b.com"] }, "copia": ["c@d.com"], "assunto": "Novo: $negocio.Titulo", "corpo": "Olá $cliente.Nome..." }` — assunto e corpo aceitam variáveis do registro (`GET /api/automacoes/variaveis-email?entidadeAlvo=`); valores entram escapados; o e-mail só sai depois do commit das ações (nova tentativa não reenvia); sem e-mail configurado = falha; sem destinatário válido = ignorada; no gatilho Periodicamente só `usuario` e `emails` |
+
+**Não implementadas** (bloqueadas com 422): `NotificarUsuario`, `CriarContato`, `CriarProposta`, `AlterarResponsavel`, `CriarNegocio`, `GerarDocumento`.
 
 ### 3.3 Operadores
 Implementados (12): `Igual, Diferente, Contem, NaoContem, Maior, Menor, MaiorOuIgual, MenorOuIgual, Vazio, NaoVazio, ComecaCom, TerminaCom`. `Vazio`/`NaoVazio` não usam `valor`; os demais exigem `valor`.

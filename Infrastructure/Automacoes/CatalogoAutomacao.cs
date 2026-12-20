@@ -65,7 +65,7 @@ public static partial class CatalogoAutomacao
         new(TipoGatilho.PropostaEnviada, "Proposta enviada", true, [EntidadeAlvo.Proposta], "Disparado ao compartilhar a proposta pela primeira vez."),
         new(TipoGatilho.PropostaVisualizada, "Proposta visualizada", true, [EntidadeAlvo.Proposta], "Disparado quando o cliente abre o link pela primeira vez."),
         new(TipoGatilho.Periodicamente, "Periodicamente", true, EntidadesAlvo,
-            "Executa uma vez por dia no horário informado (UTC), sem registro associado; só aceita as ações CriarTarefa, CriarRegistroInteracao e ExecutarWebhook."),
+            "Executa uma vez por dia no horário informado (UTC), sem registro associado; só aceita as ações CriarTarefa, CriarRegistroInteracao, ExecutarWebhook e EnviarEmail (este só para usuário ou e-mails fixos)."),
         new(TipoGatilho.CampoAlterado, "Campo alterado", false, [], "Ainda não há emissor do evento."),
         new(TipoGatilho.Vencido, "Vencido", false, [], "Ainda não há emissor do evento."),
         new(TipoGatilho.PropostaExpirada, "Proposta expirada", true, [EntidadeAlvo.Proposta], "Disparado quando a validade termina sem resposta do cliente (revisão atual)."),
@@ -74,7 +74,19 @@ public static partial class CatalogoAutomacao
     ];
 
     public static readonly TipoAcao[] AcoesSemRegistro =
-        [TipoAcao.CriarTarefa, TipoAcao.CriarRegistroInteracao, TipoAcao.ExecutarWebhook];
+        [TipoAcao.CriarTarefa, TipoAcao.CriarRegistroInteracao, TipoAcao.ExecutarWebhook, TipoAcao.EnviarEmail];
+
+    /// <summary>Destinatários de "Enviar e-mail" que vêm do registro (sem registro, só valem usuário e e-mails fixos).</summary>
+    public static readonly string[] DestinatariosEmail = ["responsavel", "cliente", "contato", "usuario", "emails"];
+
+    private const int MaximoEnderecosEmail = 10;
+
+    /// <summary>O destinatário da ação de e-mail depende do registro (responsável, cliente ou contato)?</summary>
+    public static bool EmailDependeDoRegistro(JsonElement? config)
+        => config is { ValueKind: JsonValueKind.Object } c
+           && c.TryGetProperty("destinatario", out var d) && d.ValueKind == JsonValueKind.Object
+           && d.TryGetProperty("tipo", out var t) && t.ValueKind == JsonValueKind.String
+           && t.GetString() is "responsavel" or "cliente" or "contato";
 
     public static readonly DefAcao[] Acoes =
     [
@@ -115,7 +127,13 @@ public static partial class CatalogoAutomacao
             new("headers", "objeto", false, "Cabeçalhos { nome: valor }."),
             new("corpo", "texto", false, "Corpo da requisição (string, enviado como JSON).")
         ]),
-        new(TipoAcao.EnviarEmail, "Enviar e-mail", false, null, []),
+        new(TipoAcao.EnviarEmail, "Enviar e-mail", true, null,
+        [
+            new("destinatario", "objeto", true, "{ tipo, usuarioId?, emails? }: tipo = responsavel, cliente, contato, usuario ou emails. Sem registro (gatilho periódico), só usuario e emails."),
+            new("copia", "lista", false, "E-mails fixos em cópia (até 10)."),
+            new("assunto", "texto", true, "Assunto (até 200); aceita variáveis do registro, como $cliente.Nome."),
+            new("corpo", "texto", true, "Mensagem (até 5000), texto ou HTML simples; aceita variáveis do registro.")
+        ]),
         new(TipoAcao.NotificarUsuario, "Notificar usuário", false, null, []),
         new(TipoAcao.CriarContato, "Criar contato", false, null, []),
         new(TipoAcao.CriarProposta, "Criar proposta", false, null, []),
@@ -287,6 +305,9 @@ public static partial class CatalogoAutomacao
                     erros.Add($"{prefixo}: 'descricao' é obrigatória.");
                 else if (d.GetString()!.Length > 1000) erros.Add($"{prefixo}: 'descricao' excede 1000 caracteres.");
                 break;
+            case TipoAcao.EnviarEmail:
+                ValidarEmail(c, entidade, prefixo, erros);
+                break;
             case TipoAcao.ExecutarWebhook:
             {
                 if (!c.TryGetProperty("url", out var u) || u.ValueKind != JsonValueKind.String)
@@ -310,6 +331,43 @@ public static partial class CatalogoAutomacao
             }
         }
         return erros;
+    }
+
+    private static void ValidarEmail(JsonElement c, EntidadeAlvo entidade, string prefixo, List<string> erros)
+    {
+        if (!c.TryGetProperty("destinatario", out var d) || d.ValueKind != JsonValueKind.Object)
+            erros.Add($"{prefixo}: informe o destinatário em 'destinatario'.");
+        else
+        {
+            var tipo = d.TryGetProperty("tipo", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+            if (tipo is null || !DestinatariosEmail.Contains(tipo))
+                erros.Add($"{prefixo}: o tipo do destinatário deve ser {string.Join(", ", DestinatariosEmail)}.");
+            else if (tipo == "usuario") ExigirId(d, "usuarioId", prefixo, erros);
+            else if (tipo == "emails") ValidarEnderecos(d, "emails", obrigatorio: true, prefixo, erros);
+            else if (entidade == EntidadeAlvo.Funil)
+                erros.Add($"{prefixo}: funil não tem {tipo}; escolha um usuário ou e-mails fixos.");
+        }
+        if (c.TryGetProperty("copia", out var cp) && cp.ValueKind != JsonValueKind.Null)
+            ValidarEnderecos(c, "copia", obrigatorio: false, prefixo, erros);
+
+        if (!c.TryGetProperty("assunto", out var a) || a.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(a.GetString()))
+            erros.Add($"{prefixo}: 'assunto' é obrigatório.");
+        else if (a.GetString()!.Length > 200) erros.Add($"{prefixo}: 'assunto' excede 200 caracteres.");
+        if (!c.TryGetProperty("corpo", out var b) || b.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(b.GetString()))
+            erros.Add($"{prefixo}: 'corpo' é obrigatório.");
+        else if (b.GetString()!.Length > 5000) erros.Add($"{prefixo}: 'corpo' excede 5000 caracteres.");
+    }
+
+    private static void ValidarEnderecos(JsonElement c, string chave, bool obrigatorio, string prefixo, List<string> erros)
+    {
+        if (!c.TryGetProperty(chave, out var lista) || lista.ValueKind != JsonValueKind.Array)
+        { erros.Add($"{prefixo}: '{chave}' deve ser uma lista de e-mails."); return; }
+        var itens = lista.EnumerateArray().ToList();
+        if (obrigatorio && itens.Count == 0) { erros.Add($"{prefixo}: informe ao menos um e-mail em '{chave}'."); return; }
+        if (itens.Count > MaximoEnderecosEmail) { erros.Add($"{prefixo}: use no máximo {MaximoEnderecosEmail} e-mails em '{chave}'."); return; }
+        foreach (var i in itens)
+            if (i.ValueKind != JsonValueKind.String || !Email.EnvioEmailSmtp.EnderecoValido(i.GetString()?.Trim()))
+            { erros.Add($"{prefixo}: e-mail inválido em '{chave}': {(i.ValueKind == JsonValueKind.String ? i.GetString() : i.ToString())}."); return; }
     }
 
     private static void IdOpcional(JsonElement c, string chave, string prefixo, List<string> erros)

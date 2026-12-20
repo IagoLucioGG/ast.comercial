@@ -21,7 +21,7 @@ const emit = defineEmits<{ 'update:modelValue': [v: boolean]; salvo: [] }>()
 const toast = useToast()
 
 interface FiltroForm { campo: string; operador: string; valor: string }
-interface AprovadorForm { tipo: 'usuario' | 'perfil'; usuarioId: number | null; perfil: string }
+interface AprovadorForm { tipo: 'usuario' | 'perfil'; usuarioId: number | null; perfil: string; notificar: boolean }
 interface NivelForm { descricao: string; aprovadores: AprovadorForm[] }
 
 const PERFIS = ['Administrador', 'Gerente', 'Vendedor', 'Visualizador']
@@ -46,6 +46,8 @@ const campos = computed(() => props.camposPorEntidade[entidade.value] ?? [])
 const nomeRegistros = computed(() => (entidade.value === 'Negocio' ? 'todos os negócios' : 'todas as propostas'))
 const tipo = ref<Fluxo['tipo']>('ControleAlcada')
 const mensagem = ref('')
+const notificarAprovadores = ref(false)
+const notificarSolicitante = ref(false)
 const ordem = ref(0)
 const ativo = ref(true)
 /** Grupos de condições: E dentro do grupo, OU entre os grupos. */
@@ -66,6 +68,8 @@ watch(() => props.modelValue, (aberto) => {
   entidade.value = f?.entidade ?? 'Proposta'
   tipo.value = f?.tipo ?? 'ControleAlcada'
   mensagem.value = f?.mensagem ?? ''
+  notificarAprovadores.value = f?.notificarAprovadores ?? false
+  notificarSolicitante.value = f?.notificarSolicitante ?? false
   ordem.value = f?.ordem ?? 0
   ativo.value = f?.ativo ?? true
   const porGrupo = new Map<number, FiltroForm[]>()
@@ -78,10 +82,10 @@ watch(() => props.modelValue, (aberto) => {
   niveis.value = (f?.niveis ?? []).map((n) => ({
     descricao: n.descricao ?? '',
     aprovadores: n.aprovadores.map((a) => (a.usuarioId
-      ? { tipo: 'usuario' as const, usuarioId: a.usuarioId, perfil: 'Gerente' }
-      : { tipo: 'perfil' as const, usuarioId: null, perfil: a.perfil ?? 'Gerente' })),
+      ? { tipo: 'usuario' as const, usuarioId: a.usuarioId, perfil: 'Gerente', notificar: a.notificar ?? true }
+      : { tipo: 'perfil' as const, usuarioId: null, perfil: a.perfil ?? 'Gerente', notificar: a.notificar ?? true })),
   }))
-  if (!f) niveis.value = [{ descricao: '', aprovadores: [{ tipo: 'usuario', usuarioId: null, perfil: 'Gerente' }] }]
+  if (!f) niveis.value = [{ descricao: '', aprovadores: [{ tipo: 'usuario', usuarioId: null, perfil: 'Gerente', notificar: true }] }]
 }, { immediate: true })
 
 function campoDe(chave: string): CampoFiltro | undefined { return campos.value.find((c) => c.campo === chave) }
@@ -110,7 +114,7 @@ function mudouCampo(f: FiltroForm) {
 }
 
 // ---- níveis e aprovadores ----
-function addNivel() { niveis.value.push({ descricao: '', aprovadores: [{ tipo: 'usuario', usuarioId: null, perfil: 'Gerente' }] }) }
+function addNivel() { niveis.value.push({ descricao: '', aprovadores: [{ tipo: 'usuario', usuarioId: null, perfil: 'Gerente', notificar: true }] }) }
 function removerNivel(i: number) { niveis.value.splice(i, 1) }
 function moverNivel(i: number, d: -1 | 1) {
   const j = i + d
@@ -120,7 +124,7 @@ function moverNivel(i: number, d: -1 | 1) {
   niveis.value[i] = b
   niveis.value[j] = a
 }
-function addAprovador(n: NivelForm) { n.aprovadores.push({ tipo: 'usuario', usuarioId: null, perfil: 'Gerente' }) }
+function addAprovador(n: NivelForm) { n.aprovadores.push({ tipo: 'usuario', usuarioId: null, perfil: 'Gerente', notificar: true }) }
 function removerAprovador(n: NivelForm, i: number) { n.aprovadores.splice(i, 1) }
 
 // ---- validação e envio ----
@@ -148,6 +152,8 @@ async function salvar() {
     entidade: entidade.value,
     tipo: tipo.value,
     mensagem: mensagem.value.trim() || null,
+    notificarAprovadores: notificarAprovadores.value,
+    notificarSolicitante: notificarAprovadores.value && notificarSolicitante.value,
     ordem: Number(ordem.value) || 0,
     ativo: ativo.value,
     filtros: grupos.value.flatMap((g, gi) => g.map((f) => ({
@@ -156,8 +162,8 @@ async function salvar() {
     niveis: niveis.value.map((n) => ({
       descricao: n.descricao.trim() || null,
       aprovadores: n.aprovadores.map((a) => (a.tipo === 'usuario'
-        ? { usuarioId: a.usuarioId, perfil: null }
-        : { usuarioId: null, perfil: a.perfil })),
+        ? { usuarioId: a.usuarioId, perfil: null, notificar: a.notificar }
+        : { usuarioId: null, perfil: a.perfil, notificar: a.notificar })),
     })),
   }
   salvando.value = true
@@ -206,8 +212,11 @@ async function salvar() {
         <div class="adm-campo largo">
           <label for="fa-msg">Mensagem ao solicitante (opcional)</label>
           <input id="fa-msg" v-model="mensagem" class="adm-input" maxlength="500" />
+          <span class="adm-ajuda">Aceita dados do registro, como $negocio.Titulo, $cliente.Nome, $negocio.Valor, $proposta.Codigo e $usuario.Nome (responsável).</span>
         </div>
         <label class="check largo"><input v-model="ativo" type="checkbox" /> Fluxo ativo</label>
+        <label class="check largo"><input v-model="notificarAprovadores" type="checkbox" /> Notificar aprovadores por e-mail</label>
+        <label v-if="notificarAprovadores" class="check largo"><input v-model="notificarSolicitante" type="checkbox" /> Avisar quem pediu quando for aprovado ou rejeitado</label>
       </div>
 
       <section class="bloco" aria-label="Condições">
@@ -267,7 +276,7 @@ async function salvar() {
             <button type="button" class="adm-icone" :disabled="ni === niveis.length - 1" :aria-label="`Descer nível ${ni + 1}`" @click="moverNivel(ni, 1)"><i class="mdi mdi-arrow-down"></i></button>
             <button type="button" class="adm-icone perigo" :aria-label="`Remover nível ${ni + 1}`" @click="removerNivel(ni)"><i class="mdi mdi-delete-outline"></i></button>
           </div>
-          <div v-for="(a, ai) in n.aprovadores" :key="ai" class="aprovador">
+          <div v-for="(a, ai) in n.aprovadores" :key="ai" class="aprovador" :class="{ 'com-aviso': notificarAprovadores }">
             <select v-model="a.tipo" class="adm-select tipo" :aria-label="`Tipo do aprovador ${ai + 1} do nível ${ni + 1}`">
               <option value="usuario">Usuário</option>
               <option value="perfil">Qualquer usuário do perfil</option>
@@ -279,6 +288,9 @@ async function salvar() {
             <select v-else v-model="a.perfil" class="adm-select" :aria-label="`Perfil aprovador ${ai + 1} do nível ${ni + 1}`">
               <option v-for="p in PERFIS" :key="p" :value="p">{{ p }}</option>
             </select>
+            <label v-if="notificarAprovadores" class="avisar" title="Recebe o e-mail de aviso">
+              <input v-model="a.notificar" type="checkbox" :aria-label="`Avisar o aprovador ${ai + 1} do nível ${ni + 1} por e-mail`" /> Avisar
+            </label>
             <button type="button" class="adm-icone perigo" aria-label="Remover aprovador" @click="removerAprovador(n, ai)"><i class="mdi mdi-close"></i></button>
           </div>
           <button type="button" class="link" @click="addAprovador(n)"><i class="mdi mdi-plus"></i> Outro aprovador</button>
@@ -311,6 +323,8 @@ async function salvar() {
 .nivel-cab { display: flex; align-items: center; gap: 6px; }
 .nivel-num { font-weight: 700; color: var(--accent); min-width: 28px; }
 .aprovador { display: grid; grid-template-columns: 200px 1fr 30px; gap: 8px; align-items: center; margin-left: 34px; }
+.aprovador.com-aviso { grid-template-columns: 200px 1fr auto 30px; }
+.avisar { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
 .link { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--text-secondary); font-size: 12px; cursor: pointer; font-family: inherit; }
 .link:hover { color: var(--accent); }
 .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -318,6 +332,6 @@ async function salvar() {
 @media (max-width: 640px) {
   .filtro { grid-template-columns: 1fr 30px; }
   .filtro .adm-select, .filtro .adm-input { grid-column: 1 / 2; }
-  .aprovador { grid-template-columns: 1fr 30px; margin-left: 0; }
+  .aprovador, .aprovador.com-aviso { grid-template-columns: 1fr 30px; margin-left: 0; }
 }
 </style>

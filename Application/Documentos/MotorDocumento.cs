@@ -37,6 +37,7 @@ public static partial class MotorDocumento
         ["item"] = ["item", "produtodaproposta", "itemdaproposta"],
         ["bloco"] = ["bloco", "secao", "grupo"],
         ["parcela"] = ["parcela"],
+        ["atividade"] = ["atividade", "tarefa"],
     };
     private static readonly Dictionary<string, string> RaizPorApelido =
         Raizes.SelectMany(kv => kv.Value.Select(a => (a, kv.Key))).ToDictionary(x => x.a, x => x.Key);

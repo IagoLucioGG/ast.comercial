@@ -74,6 +74,34 @@ public static partial class CatalogoCamposDocumento
         ];
     }
 
+    /// <summary>
+    /// Variáveis que valem nas mensagens (e-mail da automação, aviso da regra de aprovação) do cadastro informado:
+    /// os mesmos nomes do <see cref="CarregadorDadosDocumento.CarregarRegistroAsync"/>.
+    /// </summary>
+    public static async Task<List<GrupoCatalogoDto>> ListarParaMensagemAsync(AppDbContext db, EntidadeAlvo alvo, CancellationToken ct)
+    {
+        string[] raizes = alvo switch
+        {
+            EntidadeAlvo.Cliente => ["cliente", "usuario", "empresa", "hoje"],
+            EntidadeAlvo.PessoaContato => ["contato", "cliente", "usuario", "empresa", "hoje"],
+            EntidadeAlvo.Negocio => ["negocio", "cliente", "contato", "usuario", "empresa", "hoje"],
+            EntidadeAlvo.Atividade => ["atividade", "negocio", "cliente", "contato", "usuario", "empresa", "hoje"],
+            EntidadeAlvo.Proposta => ["proposta", "negocio", "cliente", "contato", "usuario", "empresa", "hoje"],
+            _ => ["empresa", "hoje"],
+        };
+        var todos = await ListarAsync(db, ct);
+        var grupos = raizes.Where(r => r != "atividade").Select(r => todos.First(g => g.Raiz == r)).ToList();
+        if (raizes.Contains("atividade"))
+        {
+            var campos = Refletidos(typeof(Atividade), "$atividade");
+            var personalizados = await db.Campos.AsNoTracking().Where(c => !c.Nativo && c.EntidadeAlvo == EntidadeAlvo.Atividade)
+                .OrderBy(c => c.Ordem).ThenBy(c => c.Nome).ToListAsync(ct);
+            campos.AddRange(personalizados.Select(c => new CampoCatalogoDto($"$atividade.{c.ObterApelido()}", c.Nome, Tipo(c.Tipo))));
+            grupos.Insert(0, new GrupoCatalogoDto("atividade", "Atividade", null, campos));
+        }
+        return grupos;
+    }
+
     private static List<CampoCatalogoDto> Fixos(string prefixo, params (string Nome, string Rotulo, string Tipo)[] campos)
         => campos.Select(c => new CampoCatalogoDto($"{prefixo}.{c.Nome}", c.Rotulo, c.Tipo)).ToList();
 

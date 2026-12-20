@@ -24,6 +24,7 @@ import FluxosAprovacaoAdmin from './aprovacoes/FluxosAprovacaoAdmin.vue'
 import ListasPrecoPainel from '@/components/produtos/ListasPrecoPainel.vue'
 import NumeracaoPropostasAdmin from './NumeracaoPropostasAdmin.vue'
 import SegurancaAdmin from './SegurancaAdmin.vue'
+import ModulosSistemaAdmin from './ModulosSistemaAdmin.vue'
 import {
   OrigensAdmin, RamosAdmin, PortesAdmin, StatusClienteAdmin,
   MotivosPerdaAdmin, StatusNegocioAdmin, FamiliasProdutoAdmin, GruposProdutoAdmin, TiposAtividadeAdmin, TiposInteracaoAdmin,
@@ -58,6 +59,7 @@ const componentes: Record<string, any> = {
   ListasPreco: ListasPrecoPainel,
   NumeracaoPropostas: NumeracaoPropostasAdmin,
   Seguranca: SegurancaAdmin,
+  ModulosSistema: ModulosSistemaAdmin,
   Origens: OrigensAdmin,
   Ramos: RamosAdmin,
   Portes: PortesAdmin,

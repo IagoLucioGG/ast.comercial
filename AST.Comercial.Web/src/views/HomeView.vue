@@ -73,8 +73,8 @@ const carregarFechados = () => {
     comApoio(perdidos, () => negociosPerdidos(status.value, p, r)),
   ])
 }
-const carregarAtividades = () => carregarBloco(atividades, () => atividadesPendentes(escopoAtiv.value, usuarioId.value))
-const carregarPropostas = () => carregarBloco(propostas, () => propostasAguardando(responsaveis.value))
+const carregarAtividades = () => (!permissoes.pode('Atividade', 'ver') ? Promise.resolve() : carregarBloco(atividades, () => atividadesPendentes(escopoAtiv.value, usuarioId.value)))
+const carregarPropostas = () => (!permissoes.pode('Proposta', 'ver') ? Promise.resolve() : carregarBloco(propostas, () => propostasAguardando(responsaveis.value)))
 const carregarRecentes = () => carregarBloco(recentes, () => negociosRecentes(escopoNeg.value, usuarioId.value))
 const carregarTotal = () => carregarBloco(total, totalNegocios)
 const carregarFunil = () => {
@@ -117,11 +117,11 @@ onMounted(iniciar)
 
 <template>
   <div class="resumo">
-    <BriefingDia @atividade-alterada="carregarAtividades" />
+    <BriefingDia v-if="ast.moduloAtivo.value" @atividade-alterada="carregarAtividades" />
     <header class="topo">
       <div>
         <h2>Resultados do período</h2>
-        <p class="recorte">Números {{ rotuloRecorte }}, conforme o recorte escolhido acima.</p>
+        <p v-if="ast.moduloAtivo.value" class="recorte">Números {{ rotuloRecorte }}, conforme o recorte escolhido acima.</p>
       </div>
       <label class="periodo">
         <span>Período</span>
@@ -155,7 +155,7 @@ onMounted(iniciar)
           {{ somaQtd(perdidos.dados.value) }} {{ somaQtd(perdidos.dados.value) === 1 ? 'perdido' : 'perdidos' }}</div>
       </CartaoIndicador>
 
-      <CartaoIndicador titulo="Propostas aguardando aprovação" icone="mdi-file-document-outline" to="/propostas"
+      <CartaoIndicador v-if="permissoes.pode('Proposta', 'ver')" titulo="Propostas aguardando aprovação" icone="mdi-file-document-outline" to="/propostas"
         :carregando="propostas.carregando.value" :erro="propostas.erro.value" @tentar="carregarPropostas">
         <div class="num">{{ somaQtd(propostas.dados.value) }}</div>
         <ValoresMoeda :totais="propostas.dados.value" :moedas="moedas" />
@@ -166,7 +166,7 @@ onMounted(iniciar)
       <FunilResumo :funis="apoio.dados.value.funis" :funil-id="funilId" :etapas="funil.dados.value" :moedas="moedas"
         :carregando="funil.carregando.value || apoio.carregando.value" :erro="funil.erro.value"
         @trocar="trocarFunil" @tentar="carregarFunil" />
-      <MinhasAtividades ref="ativRef" :escopo="escopoAtiv" :itens="atividades.dados.value" :carregando="atividades.carregando.value"
+      <MinhasAtividades v-if="permissoes.pode('Atividade', 'ver')" ref="ativRef" :escopo="escopoAtiv" :itens="atividades.dados.value" :carregando="atividades.carregando.value"
         :erro="atividades.erro.value" @concluir="concluir" @tentar="carregarAtividades" @escopo="trocarEscopoAtiv" />
       <NegociosRecentes class="largo" :itens="recentes.dados.value" :etapas="apoio.dados.value.etapas" :status="status"
         :moedas="moedas" :escopo="escopoNeg" :carregando="recentes.carregando.value" :erro="recentes.erro.value"

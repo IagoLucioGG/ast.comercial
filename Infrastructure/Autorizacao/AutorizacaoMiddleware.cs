@@ -31,7 +31,7 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
 
         // Vendas integradas ao ERP: o módulo Pedidos fica desativado para a empresa toda, inclusive para o Administrador.
         if (MapaPermissaoRotas.EhRotaDePedidos(caminho)
-            && !(await modulos.ObterAsync(db.EmpresaIdAtual, context.RequestAborted)).PedidosAtivos)
+            && (await modulos.ObterAsync(db.EmpresaIdAtual, context.RequestAborted)).VendasIntegradasErp)
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             await context.Response.WriteAsJsonAsync(new
@@ -40,6 +40,22 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
                 status = 404
             });
             return;
+        }
+
+        // Módulos: desligado na empresa vale para todos (inclusive o Administrador); desligado no perfil, para quem o usa.
+        // O Administrador não tem módulos desligados no perfil (a lista dele é sempre vazia).
+        if (MapaPermissaoRotas.ModuloDaRota(context.Request.Method, caminho) is { } modulo)
+        {
+            if (!(await modulos.ObterAsync(db.EmpresaIdAtual, context.RequestAborted)).Ativo(modulo))
+            {
+                await NegarModuloAsync(context, $"O módulo {ModulosSistema.Rotulo(modulo)} está desativado para a empresa.");
+                return;
+            }
+            if (db.ModulosDesativadosAtual.Contains(modulo))
+            {
+                await NegarModuloAsync(context, $"Seu perfil não tem acesso ao módulo {ModulosSistema.Rotulo(modulo)}.");
+                return;
+            }
         }
 
         // Administrador (e usuário de integração, tratado como Administrador da empresa) sempre passa.
@@ -107,6 +123,12 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
         PermissaoGeral.ConfigurarGrades => "criar abas e alterar colunas das grades",
         _ => "executar esta ação",
     };
+
+    private static async Task NegarModuloAsync(HttpContext context, string mensagem)
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(new { erro = mensagem, status = 403 });
+    }
 
     private static async Task NegarPermissaoGeralAsync(HttpContext context, PermissaoGeral geral)
     {

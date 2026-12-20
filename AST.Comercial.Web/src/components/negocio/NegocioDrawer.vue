@@ -75,7 +75,8 @@ async function carregar(id: number) {
   try {
     const [n, a] = await Promise.all([
       odataRequest<Record<string, unknown>>('GET', `Negocios(${id})${montarQuery({ $expand: 'Cliente($select=Id,Nome),Responsavel($select=Id,Nome),Etapa($select=Id,Nome)' })}`),
-      odataQuery<Record<string, unknown>>(`Atividades${montarQuery({
+      // Módulo Atividades desligado (ou sem permissão): não consulta.
+      !pode('Atividade', 'ver') ? Promise.resolve({ value: [] as Record<string, unknown>[] }) : odataQuery<Record<string, unknown>>(`Atividades${montarQuery({
         $filter: `NegocioId eq ${id}`, $orderby: 'CriadoEm desc', $top: 15,
         $select: 'Id,Titulo,Tipo,DataVencimento,Concluida,CriadoEm',
       })}`).catch(() => ({ value: [] })),
@@ -199,7 +200,7 @@ function abrirCompleto() {
         <p v-else class="nd-vazio">Nenhuma atividade registrada.</p>
       </section>
 
-      <button type="button" class="nd-ast" @click="perguntarAst"><i class="mdi mdi-creation" aria-hidden="true"></i> Perguntar ao Ast sobre este negócio</button>
+      <button v-if="ast.moduloAtivo.value" type="button" class="nd-ast" @click="perguntarAst"><i class="mdi mdi-creation" aria-hidden="true"></i> Perguntar ao Ast sobre este negócio</button>
     </div>
 
     <template #rodape>

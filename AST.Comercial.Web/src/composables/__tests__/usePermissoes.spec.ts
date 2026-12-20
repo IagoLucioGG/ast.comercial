@@ -88,6 +88,19 @@ describe('usePermissoes', () => {
     expect(p.pode('Pedido')).toBe(false)
   })
 
+  it('módulo desligado esconde as entidades dele, inclusive para o administrador', async () => {
+    const modulos = { pedidos: true, vendasIntegradasErp: false, nomeErp: null, atividades: false, propostas: false, ast: false }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(resposta(200, { ...vendedor, administrador: true, permissoes: [], modulos })))
+    const p = usePermissoes()
+    await p.carregar()
+    expect(p.moduloAtivo('atividades')).toBe(false)
+    expect(p.moduloAtivo('ast')).toBe(false)
+    expect(p.moduloAtivo('metas')).toBe(true) // ausente = ligado
+    expect(p.pode('Atividade', 'ver')).toBe(false)
+    expect(p.pode('Proposta', 'criar')).toBe(false)
+    expect(p.pode('Meta', 'ver')).toBe(true)
+  })
+
   it('chamadas simultâneas fazem uma requisição só', async () => {
     const fetch = vi.fn().mockResolvedValue(resposta(200, vendedor))
     vi.stubGlobal('fetch', fetch)

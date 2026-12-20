@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { odataQuery } from '@/services/api'
+import { usePermissoes } from '@/composables/usePermissoes'
 
 const props = defineProps<{ modoAst?: boolean; placeholder?: string }>()
 const emit = defineEmits<{ perguntar: [texto: string] }>()
@@ -68,7 +69,10 @@ async function buscar(t: string) {
       odataQuery<{ Id: number; Nome: string; Email?: string }>(`Clientes?$select=Id,Nome,Email&$filter=${f('Nome')}&$top=${MAX_POR_GRUPO}`),
       odataQuery<{ Id: number; Nome: string; ClienteId: number }>(`PessoasContato?$select=Id,Nome,ClienteId&$filter=${f('Nome')}&$top=${MAX_POR_GRUPO}`),
       odataQuery<{ Id: number; Titulo: string }>(`Negocios?$select=Id,Titulo&$filter=${f('Titulo')}&$top=${MAX_POR_GRUPO}`),
-      odataQuery<{ Id: number; Titulo?: string; Numero?: number }>(`Propostas?$select=Id,Titulo,Numero&$filter=${f('Titulo', ' and IsTemplate eq false and UltimaRevisao eq true')}&$top=${MAX_POR_GRUPO}`),
+      // Módulo Propostas desligado (ou sem permissão): a busca não consulta propostas.
+      usePermissoes().pode('Proposta', 'ver')
+        ? odataQuery<{ Id: number; Titulo?: string; Numero?: number }>(`Propostas?$select=Id,Titulo,Numero&$filter=${f('Titulo', ' and IsTemplate eq false and UltimaRevisao eq true')}&$top=${MAX_POR_GRUPO}`)
+        : Promise.resolve({ value: [] as { Id: number; Titulo?: string; Numero?: number }[] }),
     ])
     if (meu !== seq) return // resposta atrasada
     grupos.value = [

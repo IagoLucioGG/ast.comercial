@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AdminPainel from '@/components/admin/AdminPainel.vue'
+import { usePermissoes, type ModuloSistema } from '@/composables/usePermissoes'
 
 const route = useRoute()
 const router = useRouter()
@@ -13,6 +14,8 @@ interface AdminItem {
   /** Chave do mapa de componentes em AdminPainel.vue. */
   componente: string
   slug: string
+  /** Módulo do sistema: desligado para a empresa, o item some. */
+  modulo?: ModuloSistema
   /** Para a busca e a dica ao passar o mouse. */
   descricao: string
 }
@@ -25,7 +28,7 @@ interface AdminCategoria {
 
 // Organização espelhada na administração da Ploomes (Geral, Usuários, Propostas e vendas, Integrações),
 // com os cadastros auxiliares reunidos em "Opções pré-cadastradas".
-const categorias: AdminCategoria[] = [
+const todasCategorias: AdminCategoria[] = [
   {
     titulo: 'Geral',
     icon: 'mdi-cog-outline',
@@ -36,7 +39,8 @@ const categorias: AdminCategoria[] = [
       { icon: 'mdi-filter-outline', label: 'Funis', componente: 'Funis', slug: 'funis', descricao: 'Etapas, regras para ganhar e perder, checklists' },
       { icon: 'mdi-auto-fix', label: 'Automações', componente: 'Automacoes', slug: 'automacoes', descricao: 'Gatilhos, filtros e ações automáticas' },
       { icon: 'mdi-timer-sand', label: 'Automações em execução', componente: 'FilaProcessamento', slug: 'fila-automacoes', descricao: 'Fila de processamento: execuções das automações que estão pendentes ou falharam' },
-      { icon: 'mdi-creation', label: 'Ast (IA)', componente: 'Ast', slug: 'ast', descricao: 'Modelo, token e comportamento do assistente de IA' },
+      { icon: 'mdi-view-module-outline', label: 'Módulos do sistema', componente: 'ModulosSistema', slug: 'modulos', descricao: 'Ligar e desligar módulos para a empresa toda: atividades, propostas, pedidos, produtos, metas, relatórios, aprovações e Ast' },
+      { icon: 'mdi-creation', label: 'Ast (IA)', componente: 'Ast', slug: 'ast', modulo: 'ast', descricao: 'Modelo, token e comportamento do assistente de IA' },
     ],
   },
   {
@@ -57,9 +61,9 @@ const categorias: AdminCategoria[] = [
     icon: 'mdi-file-document-outline',
     items: [
       { icon: 'mdi-file-document-multiple-outline', label: 'Modelos de documento', componente: 'ModelosDocumentos', slug: 'modelos-documentos', descricao: 'Modelos de proposta e documentos' },
-      { icon: 'mdi-numeric', label: 'Numeração de propostas', componente: 'NumeracaoPropostas', slug: 'numeracao-propostas', descricao: 'Prefixo e próximo número de propostas e documentos (PRO-252-1)' },
-      { icon: 'mdi-shield-check-outline', label: 'Fluxos de aprovação', componente: 'FluxosAprovacao', slug: 'fluxos-aprovacao', descricao: 'Quem aprova propostas e em que condições (desconto, valor)' },
-      { icon: 'mdi-tag-multiple-outline', label: 'Listas de preço', componente: 'ListasPreco', slug: 'listas-preco', descricao: 'Preços por lista, moeda e vigência; a lista padrão sugere o preço no negócio' },
+      { icon: 'mdi-numeric', label: 'Numeração de propostas', componente: 'NumeracaoPropostas', slug: 'numeracao-propostas', modulo: 'propostas', descricao: 'Prefixo e próximo número de propostas e documentos (PRO-252-1)' },
+      { icon: 'mdi-shield-check-outline', label: 'Fluxos de aprovação', componente: 'FluxosAprovacao', slug: 'fluxos-aprovacao', modulo: 'aprovacoes', descricao: 'Quem aprova propostas e em que condições (desconto, valor)' },
+      { icon: 'mdi-tag-multiple-outline', label: 'Listas de preço', componente: 'ListasPreco', slug: 'listas-preco', modulo: 'produtos', descricao: 'Preços por lista, moeda e vigência; a lista padrão sugere o preço no negócio' },
     ],
   },
   {
@@ -92,12 +96,18 @@ const categorias: AdminCategoria[] = [
       { icon: 'mdi-calendar-check-outline', label: 'Tipos de atividade', componente: 'TiposAtividade', slug: 'tipos-atividade', descricao: 'Atividades: tarefa, ligação, reunião e os que você criar' },
       { icon: 'mdi-message-text-clock-outline', label: 'Tipos de interação', componente: 'TiposInteracao', slug: 'tipos-interacao', descricao: 'Histórico: ligação feita, visita, WhatsApp e os que você criar' },
       { icon: 'mdi-tag-multiple-outline', label: 'Etiquetas', componente: 'Etiquetas', slug: 'etiquetas', descricao: 'Marcadores coloridos dos registros' },
-      { icon: 'mdi-folder-outline', label: 'Famílias de produto', componente: 'FamiliasProduto', slug: 'familias-produto', descricao: 'Produtos: agrupamento principal' },
-      { icon: 'mdi-folder-multiple-outline', label: 'Grupos de produto', componente: 'GruposProduto', slug: 'grupos-produto', descricao: 'Produtos: subgrupos' },
+      { icon: 'mdi-folder-outline', label: 'Famílias de produto', componente: 'FamiliasProduto', slug: 'familias-produto', modulo: 'produtos', descricao: 'Produtos: agrupamento principal' },
+      { icon: 'mdi-folder-multiple-outline', label: 'Grupos de produto', componente: 'GruposProduto', slug: 'grupos-produto', modulo: 'produtos', descricao: 'Produtos: subgrupos' },
       { icon: 'mdi-currency-usd', label: 'Moedas', componente: 'Moedas', slug: 'moedas', descricao: 'Moedas aceitas e moeda padrão' },
     ],
   },
 ]
+
+// Módulo desligado para a empresa: os itens de configuração dele somem.
+const { moduloAtivo } = usePermissoes()
+const categorias = computed(() => todasCategorias
+  .map((c) => ({ ...c, items: c.items.filter((i) => !i.modulo || moduloAtivo(i.modulo)) }))
+  .filter((c) => c.items.length))
 
 // Links antigos continuam funcionando.
 const ALIAS: Record<string, string> = { papeis: 'perfis', permissoes: 'perfis' }
@@ -105,7 +115,7 @@ const ALIAS: Record<string, string> = { papeis: 'perfis', permissoes: 'perfis' }
 const painelInfo = computed(() => {
   const slug = painelAtivo.value ? (ALIAS[painelAtivo.value] ?? painelAtivo.value) : undefined
   if (!slug) return null
-  for (const cat of categorias) {
+  for (const cat of categorias.value) {
     const item = cat.items.find((i) => i.slug === slug)
     if (item) return { ...item, categoria: cat.titulo }
   }
@@ -117,8 +127,8 @@ const busca = ref('')
 const normalizar = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const termos = computed(() => normalizar(busca.value.trim()).split(/\s+/).filter(Boolean))
 const filtradas = computed(() => {
-  if (!termos.value.length) return categorias
-  return categorias
+  if (!termos.value.length) return categorias.value
+  return categorias.value
     .map((c) => ({
       ...c,
       items: c.items.filter((i) => {

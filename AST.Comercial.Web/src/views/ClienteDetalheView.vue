@@ -18,7 +18,7 @@ import BotaoMesclar from '@/components/mesclagem/BotaoMesclar.vue'
 import { usePermissoes } from '@/composables/usePermissoes'
 import { carregarResumoClientes, haQuanto, valorCurto, type ResumoCliente } from '@/composables/resumoClientes'
 
-const { pode } = usePermissoes()
+const { pode, moduloAtivo } = usePermissoes()
 
 const route = useRoute()
 const id = computed(() => Number(route.params.id))
@@ -32,7 +32,7 @@ const auxPronto = ref(false)
 const principais = ref<Registro[]>([])
 const opcoes = ref<Record<string, { id: number; nome: string }[]>>({})
 
-const abas: AbaConfig[] = [
+const todasAbas: AbaConfig[] = [
   { chave: 'dados', rotulo: 'Dados', icone: 'mdi-form-select' },
   { chave: 'contatos', rotulo: 'Contatos', icone: 'mdi-account-multiple-outline' },
   { chave: 'negocios', rotulo: 'Negócios', icone: 'mdi-handshake-outline' },
@@ -40,6 +40,8 @@ const abas: AbaConfig[] = [
   { chave: 'atividades', rotulo: 'Atividades', icone: 'mdi-calendar-check-outline' },
   { chave: 'historico', rotulo: 'Histórico', icone: 'mdi-history' },
 ]
+// Módulo desligado (empresa ou perfil) esconde a aba correspondente.
+const abas = computed(() => todasAbas.filter((a) => (a.chave !== 'propostas' || moduloAtivo('propostas')) && (a.chave !== 'atividades' || moduloAtivo('atividades'))))
 
 const camposPadrao = computed<CampoDef[]>(() => [
   { nome: 'Nome', rotulo: 'Nome', tipo: 'texto', obrigatorio: true },

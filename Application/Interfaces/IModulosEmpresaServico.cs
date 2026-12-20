@@ -1,10 +1,16 @@
 namespace AST.Comercial.Application.Interfaces;
 
 /// <summary>Módulos habilitados para a empresa, derivados da configuração dela.</summary>
-public sealed record ModulosEmpresa(bool VendasIntegradasErp, string? NomeErp)
+/// <param name="Desativados">Módulos que a empresa desligou (vale para todos, inclusive o Administrador).</param>
+public sealed record ModulosEmpresa(bool VendasIntegradasErp, string? NomeErp, string[]? Desativados = null)
 {
     /// <summary>Com as vendas integradas ao ERP, o pedido nasce no ERP e o módulo Pedidos fica desativado.</summary>
-    public bool PedidosAtivos => !VendasIntegradasErp;
+    public bool PedidosAtivos => Ativo(Domain.Autorizacao.ModulosSistema.Pedidos);
+
+    /// <summary>Módulo ligado para a empresa. Pedidos também respeita a regra do ERP.</summary>
+    public bool Ativo(string modulo)
+        => !(modulo == Domain.Autorizacao.ModulosSistema.Pedidos && VendasIntegradasErp)
+           && !(Desativados?.Contains(modulo) ?? false);
 }
 
 public interface IModulosEmpresaServico

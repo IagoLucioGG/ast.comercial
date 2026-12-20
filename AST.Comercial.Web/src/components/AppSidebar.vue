@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { usePermissoes } from '@/composables/usePermissoes'
+import { usePermissoes, type ModuloSistema } from '@/composables/usePermissoes'
 import { useAst } from '@/composables/useAst'
 import { useAuthStore } from '@/stores/auth'
 import { apiRequest, montarQuery, odataQuery } from '@/services/api'
@@ -12,10 +12,11 @@ const emit = defineEmits<{ toggle: []; navegou: [] }>()
 const route = useRoute()
 const auth = useAuthStore()
 const ast = useAst()
-const { pode, administrador } = usePermissoes()
+const { pode, administrador, moduloAtivo } = usePermissoes()
 
 // entidade: chave do catálogo de permissões (o item some sem permissão de Ver). somenteAdmin: só Administrador.
-interface ItemMenu { icon: string; label: string; to: string; entidade?: string; somenteAdmin?: boolean; contador?: 'negocios' | 'propostas' | 'atrasadas' }
+// modulo: módulo do sistema do item sem entidade no catálogo (some com o módulo desligado na empresa ou no perfil).
+interface ItemMenu { icon: string; label: string; to: string; entidade?: string; modulo?: ModuloSistema; somenteAdmin?: boolean; contador?: 'negocios' | 'propostas' | 'atrasadas' }
 
 const grupos: { titulo: string; itens: ItemMenu[] }[] = [
   {
@@ -34,7 +35,7 @@ const grupos: { titulo: string; itens: ItemMenu[] }[] = [
   {
     titulo: 'Gestão',
     itens: [
-      { icon: 'mdi-check-decagram-outline', label: 'Aprovações', to: '/aprovacoes' },
+      { icon: 'mdi-check-decagram-outline', label: 'Aprovações', to: '/aprovacoes', modulo: 'aprovacoes' },
       { icon: 'mdi-bullseye-arrow', label: 'Metas', to: '/metas', entidade: 'Meta' },
       { icon: 'mdi-chart-box-outline', label: 'Relatórios', to: '/relatorios', entidade: 'PainelRelatorio' },
       { icon: 'mdi-cog-outline', label: 'Configurações', to: '/admin', somenteAdmin: true },
@@ -43,7 +44,7 @@ const grupos: { titulo: string; itens: ItemMenu[] }[] = [
 ]
 
 const gruposVisiveis = computed(() => grupos
-  .map((g) => ({ ...g, itens: g.itens.filter((i) => (i.somenteAdmin ? administrador.value : !i.entidade || pode(i.entidade, 'ver'))) }))
+  .map((g) => ({ ...g, itens: g.itens.filter((i) => (i.somenteAdmin ? administrador.value : (!i.entidade || pode(i.entidade, 'ver')) && (!i.modulo || moduloAtivo(i.modulo)))) }))
   .filter((g) => g.itens.length))
 
 function ativo(to: string) {
@@ -117,7 +118,7 @@ function iniciais(nome: string) {
 onMounted(() => {
   carregarContadores()
   carregarMeta()
-  if (!ast.briefing.value && !ast.carregandoBriefing.value) ast.carregarBriefing()
+  if (!ast.briefing.value && !ast.carregandoBriefing.value && ast.moduloAtivo.value) ast.carregarBriefing()
 })
 </script>
 

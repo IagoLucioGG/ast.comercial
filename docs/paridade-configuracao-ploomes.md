@@ -41,9 +41,9 @@ Fonte: `templates-ptbr/app/Submodules/Pipeline/pipelinesWrapper/pipelinePage/pip
 | 1.18 | Executar automações do funil com o usuário de automação | ❌ | P3 | P |
 | 1.19 | **Checklist que exige campos preenchidos para avançar** (itens ligados a campos) | ✅ (item pode ser ligado a um campo do negócio, do sistema ou personalizado: conclui sozinho quando o campo é preenchido e segura avançar e ganhar) | P1 | M |
 | 1.20 | Nova venda ao ganhar / criar venda automaticamente ao ganhar | ❌ (Pedidos pausado; hoje a venda vai ao ERP) | P3 | M |
-| 1.21 | Nomenclatura do funil: nome da unidade no singular, plural e gênero ("Oportunidade", "Projeto"...) | ❌ | P3 | M |
-| 1.22 | Ícone e cor do funil | ❌ | P3 | P |
-| 1.23 | Cor e verbo dos botões de ganhar e perder ("Fechar", "Cancelar"...) | ❌ | P3 | P |
+| 1.21 | Nomenclatura do funil: nome da unidade no singular, plural e gênero ("Oportunidade", "Projeto"...) | ✅ (singular, plural e gênero por funil; textos da tela de negócios, detalhe, modais e botão do topo; o menu continua "Negócios") | P3 | M |
+| 1.22 | Ícone e cor do funil | ✅ (ícone e cor no seletor, no editor e no cabeçalho do negócio) | P3 | P |
+| 1.23 | Cor e verbo dos botões de ganhar e perder ("Fechar", "Cancelar"...) | ✅ (texto e cor de Ganhar/Perder por funil; os status Ganho/Perdido não mudam) | P3 | P |
 | 1.24 | Abrir janela do produto ao adicioná-lo; tela cheia para proposta, venda e documento | ❌ | P3 | P |
 | 1.25 | Prazo da etapa (`DiasParaExpirar`) gerando alerta ou automação "Vencido" | ✅ (`Negocio.EtapaDesde`; "N dias na etapa" e prazo vencido no card e no cabeçalho; gatilho "Vencido" uma vez por entrada na etapa) | P2 | P |
 
@@ -74,7 +74,7 @@ Fonte: `templates-ptbr/app/Modules/FormConfig/FieldConfig/fieldConfig.directive.
 | 2.18 | Largura em colunas (1 a 4) e "campo de duas colunas" | ✅ (aplicada em todos os formulários; uma coluna no celular) | P3 | P |
 | 2.19 | Texto informativo do campo (dica) exibido na tela | ✅ (dica abaixo do controle, também na criação e nos personalizados da aba Dados) | P3 | P |
 | 2.20 | Opções pré-cadastradas (listas de opções reutilizáveis entre campos) | ✅ (listas de opções compartilhadas; opção em uso é inativada, não apagada) | P2 | M |
-| 2.21 | Campo de produto ligado a um grupo de produtos; campo usável como filtro de produto | ❌ | P2 | P |
+| 2.21 | Campo de produto ligado a um grupo de produtos; campo usável como filtro de produto | ✅ (referência a Produto limitada a grupos; campo de produto "Usar como filtro de produto") | P2 | P |
 | 2.22 | Marcar como dado de pessoa física (LGPD) | ❌ | P3 | P |
 | 2.23 | Exibir booleano como interruptor | ✅ (`UiSwitch` com role="switch") | P3 | P |
 | 2.24 | Título do campo em outros idiomas | ❌ | P3 | M |
@@ -91,10 +91,10 @@ Fonte: `templates-ptbr/app/Modules/Administration/Users/Profiles/*` (perfil com 
 | 3.3 | **Escopo por ação**: o que pode ver, editar e excluir, cada um com Todos / responsável+equipe / responsável / Nenhum | ✅ (editar/excluir limitados ao escopo de ver; "Nenhum" = ação desmarcada) | P1 | M |
 | 3.4 | **Escopo aplicado em todas as entidades** (clientes, contatos, propostas, pedidos) | 🟡 (negócios, atividades, clientes, contatos e propostas; falta pedidos) | P1 | M |
 | 3.5 | **Colaboradores** no negócio e no cliente ("sob sua responsabilidade ou colaboração") | ✅ (ver, editar e excluir; contatos seguem os colaboradores do cliente) | P1 | M |
-| 3.6 | Incluir clientes e contatos quando estão em negócios de membros da equipe | ❌ | P2 | P |
+| 3.6 | Incluir clientes e contatos quando estão em negócios de membros da equipe | ✅ (opção do perfil: o escopo Equipe inclui clientes e contatos de negócios da equipe; Próprios não muda) | P2 | P |
 | 3.7 | Permissões de ação: pode ganhar/perder, pode reabrir, pode mesclar, pode criar | ✅ (ganhar/perder, reabrir, remanejar e mesclar; "Mesclar" por entidade, padrão igual a "Excluir") | P1 | P |
 | 3.8 | Permissões gerais: criar abas e alterar colunas, configurar marcadores, exportar (Excel/Power BI), importar planilha, ver atividades de todos | ✅ (exportar, importar, ver atividades de todos, configurar marcadores, criar abas e alterar colunas; exportar é CSV no navegador, barrado pelo cabeçalho `X-Exportacao`) | P2 | P |
-| 3.9 | Acesso por módulo (tarefas, e-mails, chat, relatórios...) | 🟡 (via "Ver" da entidade) | P2 | P |
+| 3.9 | Acesso por módulo (tarefas, e-mails, chat, relatórios...) | ✅ (por perfil: Atividades, Propostas, Pedidos, Produtos, Metas, Relatórios, Aprovações e Ast; menu, rotas e servidor) | P2 | P |
 | 3.10 | Usuário: foto, inativar e reativar, lista de inativos, transferir carteira ao inativar | ✅ (inativar/reativar e lista de inativos já existiam; ao inativar, transfere clientes, negócios e atividades abertos e propostas aguardando; falta foto) | P2 | M |
 | 3.11 | Campos personalizados em usuário e equipe | 🟡 (entidades aceitam; confirmar tela) | P3 | P |
 | 3.12 | Acesso do suporte (solicitação e política) | ❌ | P3 | M |
@@ -136,7 +136,7 @@ Fonte: `templates/app/Modules/Administration/General/systemSettings.component.ht
 | 6.4 | **Senha forte obrigatória, expiração, aviso e histórico de senhas** | ✅ (tamanho e tipos de caractere, validade com aviso, histórico; senha vencida bloqueia o servidor até trocar) | P1 | M |
 | 6.5 | **Autenticação em dois fatores (MFA)** | ✅ (TOTP com códigos de recuperação, bloqueio por tentativas, "Exigir de todos", admin redefine; sem QR code, só chave e link) | P1 | M |
 | 6.6 | Login por SSO (Microsoft) | ❌ | P3 | G |
-| 6.7 | Módulos do sistema: ligar e desligar módulos da empresa | 🟡 (só Pedidos, via ERP) | P2 | M |
+| 6.7 | Módulos do sistema: ligar e desligar módulos da empresa | ✅ (módulos da empresa em Configurações; valem para todos, inclusive admin; Pedidos segue o ERP) | P2 | M |
 | 6.8 | Personalização visual (cores, white label) | ❌ | P3 | M |
 | 6.9 | Salvar cópia dos e-mails enviados | ❌ (sem módulo de e-mail) | P3 | — |
 
@@ -155,15 +155,15 @@ Fonte: `templates/app/Modules/Administration/General/systemSettings.component.ht
 |---|---|---|---|---|
 | 8.1 | Grupos e famílias de produto | ✅ | | |
 | 8.2 | **Listas de preço** | ✅ (em Configurações > Propostas e vendas e na aba de Produtos; lista padrão vigente sugere o preço no negócio) | P1 | P |
-| 8.3 | Partes/kits de produto (com grupos "apenas um") | ❌ | P2 | G |
-| 8.4 | Campos de produto por grupo | ❌ | P2 | P |
+| 8.3 | Partes/kits de produto (com grupos "apenas um") | ✅ (kits com grupos "apenas um" e partes opcionais; preço do kit ou soma das partes, com lista de preço; ciclos recusados) | P2 | G |
+| 8.4 | Campos de produto por grupo | ✅ ("Vale para os grupos" no campo de produto; obrigatório só no grupo) | P2 | P |
 
 ## 9. Propostas, documentos e metas
 
 | # | Item | Situação | Prio | Tam |
 |---|---|---|---|---|
 | 9.1 | Modelos de documento com seções | ✅ | | |
-| 9.2 | Modelos separados por tipo (proposta, venda, documento) e formulário por modelo | 🟡 | P2 | M |
+| 9.2 | Modelos separados por tipo (proposta, venda, documento) e formulário por modelo | ✅ (modelo por tipo, com padrão da empresa e por funil por tipo; formulário de proposta por modelo, obrigatórios no servidor) | P2 | M |
 | 9.3 | Assinatura eletrônica (Clicksign, DocuSign, D4Sign) | ❌ | P3 | G |
 | 9.4 | **Meta do mês marcando R$ 0 realizado** com negócios ganhos (bug) | ✅ (negócio sem moeda conta na moeda padrão) | P1 | P |
 | 9.5 | Metas flexíveis: qualquer campo, agregação, filtro, cor (hoje 5 métricas fixas) | ✅ (meta personalizada: entidade, contagem/soma/média, campo de data, filtros e cor; as 5 métricas fixas continuam) | P2 | M |

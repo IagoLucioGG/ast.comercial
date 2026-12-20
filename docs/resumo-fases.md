@@ -22,7 +22,7 @@ Atualizado a cada bloco entregue. Commits só locais, na branch `feature/regras-
 | 7 | Fórmulas e regras de campo executadas, checklist com campos | 2.4, 2.5, 1.19 | ✅ | `da2a478`, `1d55539`, `2f9421f`, `528753a` |
 | 8 | Listas de preço no admin, visões compartilhadas, bug da meta | 8.2, 10.2, 9.4 | ✅ | `d794b94`, `49b7324` |
 | 9 | Regras de negócio e aprovação para negócio e venda | 4.2 | 🟡 negócio pronto; faltam venda (pedido) e documento | `c6cbb01` |
-| 10 | Senha forte e MFA | 6.4, 6.5 | ✅ (sem QR code: chave e link `otpauth://`) | `d030a4e` |
+| 10 | Senha forte e MFA | 6.4, 6.5 | ✅ (QR code desde o lote 3) | `d030a4e` |
 | 11 | Auditoria das ações de automação | 5.2 | ✅ (Enviar e-mail ligada) | `c51efc3`, `d030a4e` |
 
 ### O que cada bloco entregou
@@ -149,9 +149,25 @@ Mesmo formato: 5 frentes em worktrees, integradas na branch, com smoke no navega
 Na integração: o formulário externo passou a aplicar a etiqueta pelo mesmo caminho da tela (confere o "Vale
 para" e emite "Etiqueta adicionada"), e o cartão de status do editor de funil usava uma rota inexistente.
 
-Restante da Fase 2 (kits e campos de produto por grupo, campo de produto ligado a grupo, incluir clientes de
-negócios da equipe, acesso por módulo, módulos do sistema, modelos por tipo) e a Fase 3: escopo em
-`docs/paridade-configuracao-ploomes.md`, seção "Ordem sugerida".
+## Lote 3, 20/12/2026 (commit `8f9a484`): Fase 2 concluída
+
+- **Produtos (8.3, 8.4, 2.21).** Kits com partes em grupos ("apenas um" e opcionais); ao adicionar ao negócio ou à
+  proposta, escolhe as partes; preço do kit ou soma das partes pela lista de preço; partes no documento; ciclos
+  recusados. Campo de produto que vale só para alguns grupos; referência a produto limitada a grupos; campo de
+  produto como filtro na lista e na busca de produtos.
+- **Permissões e módulos (3.6, 3.9, 6.7).** Opção do perfil para o escopo Equipe incluir clientes e contatos de
+  negócios da equipe. Módulos por perfil e por empresa (Atividades, Propostas, Pedidos, Produtos, Metas,
+  Relatórios, Aprovações, Ast): somem do menu e das telas e o servidor responde 403.
+- **Modelos (9.2).** Modelo por tipo (Proposta, Documento), com padrão por tipo; formulário de proposta por modelo,
+  com os obrigatórios aplicados no servidor.
+- **Funil (1.21, 1.22, 1.23).** Nome da unidade (singular, plural, gênero), ícone, cor e texto e cor dos botões de
+  ganhar e perder por funil. A visão Tabela agora filtra pelo funil selecionado ("Todos os funis" opcional).
+- **Pendências técnicas.** Logout revoga a sessão atual; MFA com QR code (gerado no servidor, QRCoder); anexo
+  obrigatório exigido pelo servidor e enviado logo após criar o registro; "Registrar interação" à mão no
+  histórico de cliente, contato e negócio.
+
+Restante: o que depende de pedidos (pausado) e a Fase 3 que sobra (idioma, SSO, white label, assinatura
+eletrônica, sandbox, integrações prontas, tipos de campo raros). Escopo em `docs/paridade-configuracao-ploomes.md`.
 
 ## Propostas (trilha separada)
 
@@ -168,18 +184,15 @@ capturas) em `docs/revisao-ux-propostas.md`. P1 (tipo, código com prefixo, dest
 - `npm audit` do front aponta vulnerabilidades em vite, vue e monaco.
 - Produção: definir `DataProtection:Pasta` (persistente); sem isso, o segredo do MFA se perde a cada publicação.
 - Ligar a validade da senha vence na hora as contas antigas (a data da senha é a de criação da conta).
-- Logout não revoga o token (lê a claim `sub`, que o JwtBearer renomeia); os endpoints novos já leem certo.
-- MFA sem QR code (o front não tem biblioteca de QR).
 - "Valor único" é checado na aplicação, sem índice no banco; no cliente novo, o valor é gravado depois do cadastro.
 - O bloqueio de exportação depende do cabeçalho `X-Exportacao` enviado pela tela (o CSV é montado no navegador).
-- Na visão Tabela de negócios a lista não filtra pelo funil selecionado.
 - E-mail da automação pode se perder se o processo cair entre o commit e o envio.
 - Produção: definir `Arquivos:Pasta` (persistente, com backup) e aceitar corpo de até 26 MB no proxy; arquivos de
   campos ou registros excluídos não são apagados do disco.
-- Anexo obrigatório não é exigido pelo servidor; no cadastro novo, o arquivo só sobe depois de salvar.
+- No cadastro novo, se o envio de um anexo falhar, o registro fica salvo sem o arquivo (a tela avisa).
 - Formulário externo em iframe: a hospedagem do front não pode mandar `X-Frame-Options: DENY` em `/f/*`.
   Cliente ou contato reaproveitado pelo formulário não é atualizado.
-- Não há tela para registrar uma interação à mão (só pela automação).
+- A lista de ícones permitidos do funil existe no servidor e no front; precisam ficar iguais.
 - A varredura de duplicados fica em Configurações (só admin); o "Mesclar com…" vale para quem tem a permissão.
   Mesclar dispara "Removido" no registro que sai.
 - Filtro de itens de campo lê até 1.000 candidatos por busca.

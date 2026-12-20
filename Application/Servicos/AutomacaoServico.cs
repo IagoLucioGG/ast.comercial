@@ -183,6 +183,14 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         return new ListaPaginadaDto<ExecucaoAutomacaoDto> { Total = total, Itens = itens };
     }
 
+    public async Task<List<Documentos.GrupoCatalogoDto>> VariaveisEmailAsync(string? entidadeAlvo, CancellationToken ct = default)
+    {
+        var e = ParseEnum<EntidadeAlvo>(entidadeAlvo);
+        if (e is null || !CatalogoAutomacao.EntidadesAlvo.Contains(e.Value))
+            throw new ValidacaoAutomacaoException([$"entidadeAlvo inválida. Use: {string.Join(", ", CatalogoAutomacao.EntidadesAlvo)}."]);
+        return await Documentos.CatalogoCamposDocumento.ListarParaMensagemAsync(db, e.Value, ct);
+    }
+
     // ---------------- Internos ----------------
 
     private async Task CancelarPendentesAsync(long automacaoId, CancellationToken ct)
@@ -283,6 +291,8 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
                     erros.Add($"{p}: a ação {tipo} não é válida para a entidade {entidade}. Válida para: {string.Join(", ", def.Entidades)}.");
                 if (gatilho == TipoGatilho.Periodicamente && !CatalogoAutomacao.AcoesSemRegistro.Contains(tipo.Value))
                     erros.Add($"{p}: no gatilho Periodicamente (sem registro) só são permitidas: {string.Join(", ", CatalogoAutomacao.AcoesSemRegistro)}.");
+                if (gatilho == TipoGatilho.Periodicamente && tipo.Value == TipoAcao.EnviarEmail && CatalogoAutomacao.EmailDependeDoRegistro(a.Configuracao))
+                    erros.Add($"{p}: no gatilho Periodicamente (sem registro) o e-mail só pode ir para um usuário ou para e-mails fixos.");
             }
             var errosCfg = CatalogoAutomacao.ValidarConfiguracao(tipo.Value, entidade ?? EntidadeAlvo.Cliente, a.Configuracao, p);
             erros.AddRange(errosCfg);
@@ -313,6 +323,15 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
             case TipoAcao.AlterarResponsavel:
                 await Usuario("usuarioId");
                 break;
+            case TipoAcao.EnviarEmail:
+            {
+                // Destinatário "usuario": { destinatario: { tipo: "usuario", usuarioId } }
+                if (!c.TryGetProperty("destinatario", out var d) || d.ValueKind != JsonValueKind.Object
+                    || !d.TryGetProperty("usuarioId", out var u) || u.ValueKind != JsonValueKind.Number || !u.TryGetInt64(out var uid)) break;
+                if (!await db.Usuarios.AnyAsync(x => x.Id == uid && x.Tipo == TipoUsuario.Normal, ct))
+                    erros.Add($"{prefixo}: o usuário {uid} não existe ou está inativo.");
+                break;
+            }
             case TipoAcao.PerderNegocio:
             {
                 if (!c.TryGetProperty("motivoPerdaId", out var m) || m.ValueKind != JsonValueKind.Number || !m.TryGetInt64(out var id)) break;

@@ -24,6 +24,8 @@ public interface IFluxoAprovacaoServico
     Task<FluxoAprovacaoDto?> AtualizarFluxoAsync(long id, FluxoAprovacaoDto entrada, CancellationToken ct = default);
     /// <summary>Exclui de vez se nunca foi usado; com histórico de solicitações responde 422 (desative em vez de excluir).</summary>
     Task<bool> ExcluirFluxoAsync(long id, CancellationToken ct = default);
+    /// <summary>Cria "Cópia de ..." da regra (filtros, níveis e aprovadores), inativa. Nulo se a regra não existe.</summary>
+    Task<FluxoAprovacaoDto?> DuplicarFluxoAsync(long id, CancellationToken ct = default);
     IReadOnlyList<CampoFiltroAprovacaoDto> CamposFiltro();
     /// <summary>Campos de filtro do cadastro (Proposta ou Negocio); 422 para outro cadastro.</summary>
     IReadOnlyList<CampoFiltroAprovacaoDto> CamposFiltro(string? entidade);

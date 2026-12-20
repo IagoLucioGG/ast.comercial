@@ -66,6 +66,20 @@ async function alternarAtivo(f: Fluxo) {
   }
 }
 
+/** Cria "Cópia de ..." inativa; o administrador ajusta e ativa depois. */
+async function duplicar(f: Fluxo) {
+  ocupado.value = true
+  try {
+    await apiAprov('POST', `/api/fluxos-aprovacao/${f.id}/duplicar`)
+    toast.success('Cópia criada, inativa. Ajuste e ative quando estiver pronta.')
+    await carregar()
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Não foi possível duplicar o fluxo.')
+  } finally {
+    ocupado.value = false
+  }
+}
+
 function pedirExclusao(f: Fluxo) { excluindo.value = f; confirmaAberta.value = true }
 async function excluir() {
   if (!excluindo.value) return
@@ -133,6 +147,7 @@ onMounted(carregar)
             <td><UiBadge :tom="f.ativo ? 'sucesso' : 'neutro'">{{ f.ativo ? 'Ativo' : 'Inativo' }}</UiBadge></td>
             <td class="adm-acoes">
               <button type="button" class="adm-icone" :aria-label="`Editar ${f.nome}`" @click="editar(f)"><i class="mdi mdi-pencil-outline"></i></button>
+              <button type="button" class="adm-icone" :disabled="ocupado" :aria-label="`Duplicar ${f.nome}`" title="Duplicar" @click="duplicar(f)"><i class="mdi mdi-content-copy"></i></button>
               <button type="button" class="adm-icone" :disabled="ocupado" :aria-label="f.ativo ? `Desativar ${f.nome}` : `Ativar ${f.nome}`" @click="alternarAtivo(f)">
                 <i class="mdi" :class="f.ativo ? 'mdi-pause-circle-outline' : 'mdi-play-circle-outline'"></i>
               </button>

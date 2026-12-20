@@ -16,6 +16,8 @@ public class AprovadorNivelDto
     public string? UsuarioNome { get; set; }
     /// <summary>Administrador, Gerente, Vendedor ou Visualizador (qualquer usuário com o perfil aprova).</summary>
     public string? Perfil { get; set; }
+    /// <summary>Recebe o e-mail de aviso (vale só se a regra notifica aprovadores). Padrão: sim.</summary>
+    public bool Notificar { get; set; } = true;
 }
 
 public class NivelFluxoAprovacaoDto
@@ -33,7 +35,12 @@ public class FluxoAprovacaoDto
     public string Tipo { get; set; } = "ControleAlcada";
     /// <summary>Cadastro em que a regra vale: Proposta ou Negocio. Não muda depois de criado.</summary>
     public string Entidade { get; set; } = "Proposta";
+    /// <summary>Aviso ao usuário (até 500). Aceita variáveis do registro: $negocio.Titulo, $cliente.Nome, $proposta.Valor...</summary>
     public string? Mensagem { get; set; }
+    /// <summary>Envia e-mail aos aprovadores do nível (os marcados) ao pedir a aprovação e ao passar para o próximo nível.</summary>
+    public bool NotificarAprovadores { get; set; }
+    /// <summary>Avisa por e-mail quem pediu quando a solicitação é aprovada ou rejeitada.</summary>
+    public bool NotificarSolicitante { get; set; }
     public int Ordem { get; set; }
     /// <summary>Nulo na entrada: cria como ativo / mantém o valor atual.</summary>
     public bool? Ativo { get; set; }

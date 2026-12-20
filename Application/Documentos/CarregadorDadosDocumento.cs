@@ -168,6 +168,125 @@ public static partial class CarregadorDadosDocumento
         return dados;
     }
 
+    /// <summary>
+    /// Dados de um registro qualquer (cliente, contato, negócio, atividade ou proposta) para mensagens com variáveis
+    /// ($cliente.Nome, $negocio.Titulo, $usuario.Email...). O registro principal é lido mesmo se já estiver inativo
+    /// (gatilho "Removido"); sem registro (gatilho periódico) só valem $empresa e $hoje.
+    /// Os objetos que não se aplicam existem vazios, como no documento da proposta.
+    /// </summary>
+    public static async Task<DadosDocumento> CarregarRegistroAsync(AppDbContext db, EntidadeAlvo alvo, long? registroId, CancellationToken ct)
+    {
+        if (alvo == EntidadeAlvo.Proposta && registroId is { } propostaId && await CarregarAsync(db, propostaId, ct) is { } daProposta)
+            return daProposta;
+
+        var t = db.EmpresaIdAtual;
+        Cliente? cliente = null;
+        PessoaContato? contato = null;
+        Negocio? negocio = null;
+        Atividade? atividade = null;
+        long? responsavelId = null;
+
+        if (registroId is { } id)
+        {
+            switch (alvo)
+            {
+                case EntidadeAlvo.Cliente:
+                    cliente = await db.Clientes.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.EmpresaId == t, ct);
+                    responsavelId = cliente?.ResponsavelId;
+                    break;
+                case EntidadeAlvo.PessoaContato:
+                    contato = await db.PessoasContato.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.EmpresaId == t, ct);
+                    cliente = contato is null ? null
+                        : await db.Clientes.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == contato.ClienteId && x.EmpresaId == t, ct);
+                    responsavelId = cliente?.ResponsavelId;
+                    break;
+                case EntidadeAlvo.Negocio:
+                    negocio = await db.Negocios.IgnoreQueryFilters().AsNoTracking().Include(n => n.Etapa).Include(n => n.Funil)
+                        .FirstOrDefaultAsync(x => x.Id == id && x.EmpresaId == t, ct);
+                    if (negocio is not null)
+                    {
+                        cliente = await db.Clientes.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == negocio.ClienteId && x.EmpresaId == t, ct);
+                        contato = negocio.PessoaContatoId is { } pc
+                            ? await db.PessoasContato.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == pc && x.EmpresaId == t, ct) : null;
+                        responsavelId = negocio.ResponsavelId;
+                    }
+                    break;
+                case EntidadeAlvo.Atividade:
+                    atividade = await db.Atividades.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.EmpresaId == t, ct);
+                    if (atividade is not null)
+                    {
+                        cliente = atividade.ClienteId is { } ci
+                            ? await db.Clientes.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == ci && x.EmpresaId == t, ct) : null;
+                        contato = atividade.PessoaContatoId is { } pc
+                            ? await db.PessoasContato.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == pc && x.EmpresaId == t, ct) : null;
+                        negocio = atividade.NegocioId is { } ni
+                            ? await db.Negocios.IgnoreQueryFilters().AsNoTracking().Include(n => n.Etapa).Include(n => n.Funil)
+                                .FirstOrDefaultAsync(x => x.Id == ni && x.EmpresaId == t, ct) : null;
+                        responsavelId = atividade.ResponsavelId;
+                    }
+                    break;
+            }
+        }
+
+        var responsavel = responsavelId is { } rid
+            ? await db.Usuarios.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == rid && u.EmpresaId == t)
+                .Select(u => new { u.Nome, u.Email, u.FotoUrl, Cargo = u.Cargo != null ? u.Cargo.Nome : null, Departamento = u.Departamento != null ? u.Departamento.Nome : null })
+                .FirstOrDefaultAsync(ct)
+            : null;
+        var empresa = await db.Empresas.AsNoTracking().FirstOrDefaultAsync(e => e.Id == t, ct);
+
+        var registros = new Dictionary<EntidadeAlvo, List<long>>
+        {
+            [EntidadeAlvo.Cliente] = cliente is null ? [] : [cliente.Id],
+            [EntidadeAlvo.PessoaContato] = contato is null ? [] : [contato.Id],
+            [EntidadeAlvo.Negocio] = negocio is null ? [] : [negocio.Id],
+            [EntidadeAlvo.Atividade] = atividade is null ? [] : [atividade.Id],
+        };
+        var (personalizados, campos) = await PersonalizadosAsync(db, registros, ct);
+        void Extras(RegistroDocumento r, EntidadeAlvo a, long? rid2) => AdicionarPersonalizados(r, personalizados, campos, a, rid2);
+
+        var dados = new DadosDocumento();
+        var rc = DeEntidade(cliente, typeof(Cliente)).Definir("Documento", cliente?.Documento, TipoValor.Texto, "cnpj", "cpf", "cnpjcpf", "cpfcnpj");
+        Extras(rc, EntidadeAlvo.Cliente, cliente?.Id);
+        dados.Raizes["cliente"] = rc;
+
+        var rcont = DeEntidade(contato, typeof(PessoaContato)).Definir("Documento", contato?.Documento, TipoValor.Texto, "cpf");
+        Extras(rcont, EntidadeAlvo.PessoaContato, contato?.Id);
+        dados.Raizes["contato"] = rcont;
+
+        var rn = DeEntidade(negocio, typeof(Negocio))
+            .Definir("Titulo", negocio?.Titulo, TipoValor.Texto, "nome")
+            .Definir("Etapa", negocio?.Etapa?.Nome, TipoValor.Texto)
+            .Definir("Funil", negocio?.Funil?.Nome, TipoValor.Texto)
+            .Definir("PrevisaoFechamento", negocio?.PrevisaoFechamento, TipoValor.Data, "previsao", "previsaodefechamento");
+        Extras(rn, EntidadeAlvo.Negocio, negocio?.Id);
+        dados.Raizes["negocio"] = rn;
+
+        var ra = DeEntidade(atividade, typeof(Atividade));
+        Extras(ra, EntidadeAlvo.Atividade, atividade?.Id);
+        dados.Raizes["atividade"] = ra;
+
+        dados.Raizes["usuario"] = new RegistroDocumento()
+            .Definir("Nome", responsavel?.Nome, TipoValor.Texto)
+            .Definir("Email", responsavel?.Email, TipoValor.Texto, "e-mail")
+            .Definir("FotoUrl", responsavel?.FotoUrl, TipoValor.Texto, "foto")
+            .Definir("Cargo", responsavel?.Cargo, TipoValor.Texto)
+            .Definir("Departamento", responsavel?.Departamento, TipoValor.Texto);
+
+        dados.Raizes["empresa"] = new RegistroDocumento()
+            .Definir("Nome", empresa?.Nome, TipoValor.Texto, "nomefantasia")
+            .Definir("RazaoSocial", empresa?.RazaoSocial, TipoValor.Texto)
+            .Definir("Cnpj", empresa?.Cnpj, TipoValor.Texto, "documento")
+            .Definir("Telefone", empresa?.Telefone, TipoValor.Texto)
+            .Definir("Email", empresa?.Email, TipoValor.Texto)
+            .Definir("Endereco", empresa?.Endereco, TipoValor.Texto)
+            .Definir("Cidade", empresa?.Cidade, TipoValor.Texto)
+            .Definir("Estado", empresa?.Estado, TipoValor.Texto, "uf")
+            .Definir("Cep", empresa?.Cep, TipoValor.Texto)
+            .Definir("LogoUrl", empresa?.LogoUrl, TipoValor.Texto, "logo", "logotipo");
+        return dados;
+    }
+
     private static BlocoDocumento Bloco(string? nome, List<ItemProposta> itens, Dictionary<long, RegistroDocumento> porItem, Dictionary<long, decimal> totais)
     {
         var r = new RegistroDocumento()

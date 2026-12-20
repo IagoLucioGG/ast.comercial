@@ -124,6 +124,14 @@ public class AutomacoesApiController(IAutomacaoServico servico) : ControllerBase
         catch (ValidacaoAutomacaoException ex) { return Erro(422, ex.Message, ex.Erros); }
     }
 
+    /// <summary>Variáveis que o assunto e o corpo do e-mail aceitam para o cadastro (ex.: $cliente.Nome).</summary>
+    [HttpGet("variaveis-email")]
+    public async Task<ActionResult> VariaveisEmail([FromQuery] string? entidadeAlvo, CancellationToken ct)
+    {
+        try { return Ok(await servico.VariaveisEmailAsync(entidadeAlvo, ct)); }
+        catch (ValidacaoAutomacaoException ex) { return Erro(422, ex.Message, ex.Erros); }
+    }
+
     [HttpGet("catalogo")]
     public ActionResult Catalogo()
     {

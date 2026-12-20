@@ -19,7 +19,9 @@ namespace AST.Comercial.Application.Servicos;
 /// - Solicitação em andamento = Status Pendente/AprovadoNivel e Ativo. Ativo=false numa solicitação em andamento = Cancelada.
 /// - Cada decisão por nível é gravada em RegistrosAlteracao (Acao = "AprovacaoDecisao") porque a solicitação guarda só a última.
 /// </summary>
-public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador publicador) : IFluxoAprovacaoServico
+public partial class FluxoAprovacaoServico(
+    AppDbContext db, IFilaAutomacaoPublicador publicador, Infrastructure.Email.IEnvioEmail email,
+    Microsoft.Extensions.Configuration.IConfiguration configuracao, Microsoft.Extensions.Logging.ILogger<FluxoAprovacaoServico> logger) : IFluxoAprovacaoServico
 {
     private const string AcaoDecisao = "AprovacaoDecisao";
 
@@ -207,12 +209,31 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         return true;
     }
 
+    public async Task<FluxoAprovacaoDto?> DuplicarFluxoAsync(long id, CancellationToken ct = default)
+    {
+        var fluxos = await CarregarFluxosAsync([id], ct);
+        if (!fluxos.TryGetValue(id, out var origem) || !EntidadesComAprovacao.Contains(origem.EntidadeAlvo)) return null;
+        var nomes = await NomesUsuariosAsync(origem.Niveis.SelectMany(n => n.Aprovadores).Where(a => a.UsuarioId != null).Select(a => a.UsuarioId!.Value), ct);
+
+        // Copia o cadastro como está (sem revalidar: um aprovador que saiu da empresa não impede a cópia) e a deixa inativa.
+        var dto = ParaDto(origem, nomes);
+        var nome = $"Cópia de {origem.Nome}";
+        dto.Nome = nome.Length > 300 ? nome[..300] : nome;
+        var copia = new FluxoAprovacao { EmpresaId = db.EmpresaIdAtual, EntidadeAlvo = origem.EntidadeAlvo, Ativo = false };
+        AplicarEntrada(copia, dto, origem.Tipo, origem.EntidadeAlvo);
+        db.FluxosAprovacao.Add(copia);
+        await db.SaveChangesAsync(ct);
+        return await ObterFluxoAsync(copia.Id, ct);
+    }
+
     private static void AplicarEntrada(FluxoAprovacao fluxo, FluxoAprovacaoDto e, TipoFluxoAprovacao tipo, EntidadeAlvo alvo)
     {
         var campos = CamposDe(alvo);
         fluxo.Nome = e.Nome.Trim();
         fluxo.Tipo = tipo;
         fluxo.Mensagem = string.IsNullOrWhiteSpace(e.Mensagem) ? null : e.Mensagem.Trim();
+        fluxo.NotificarAprovadores = e.NotificarAprovadores;
+        fluxo.NotificarSolicitante = e.NotificarSolicitante;
         fluxo.Ordem = e.Ordem;
 
         var ordem = 0;
@@ -243,7 +264,8 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
                 {
                     EmpresaId = fluxo.EmpresaId,
                     UsuarioId = a.UsuarioId,
-                    Perfil = a.UsuarioId is null && !string.IsNullOrWhiteSpace(a.Perfil) ? Enum.Parse<PerfilUsuario>(a.Perfil.Trim(), true) : null
+                    Perfil = a.UsuarioId is null && !string.IsNullOrWhiteSpace(a.Perfil) ? Enum.Parse<PerfilUsuario>(a.Perfil.Trim(), true) : null,
+                    Notificar = a.Notificar
                 });
             fluxo.Niveis.Add(nivel);
         }
@@ -321,6 +343,8 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         Tipo = f.Tipo.ToString(),
         Entidade = f.EntidadeAlvo.ToString(),
         Mensagem = f.Mensagem,
+        NotificarAprovadores = f.NotificarAprovadores,
+        NotificarSolicitante = f.NotificarSolicitante,
         Ordem = f.Ordem,
         Ativo = f.Ativo,
         Filtros = f.Filtros.OrderBy(x => x.Grupo).ThenBy(x => x.Ordem).Select(x => new FiltroFluxoAprovacaoDto
@@ -338,7 +362,8 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
             {
                 UsuarioId = a.UsuarioId,
                 UsuarioNome = a.UsuarioId is { } u && nomes.TryGetValue(u, out var nome) ? nome : null,
-                Perfil = a.Perfil?.ToString()
+                Perfil = a.Perfil?.ToString(),
+                Notificar = a.Notificar
             }).ToList()
         }).ToList()
     };
@@ -668,6 +693,7 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         p.StatusAprovacao = StatusAprovacaoProposta.Pendente;
         p.AprovadorId = null;
         await db.SaveChangesAsync(ct);
+        await NotificarAprovadoresAsync(nova, ct);
         return nova;
     }
 
@@ -804,6 +830,10 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         });
         await db.SaveChangesAsync(ct);
 
+        // E-mails (falha só vai para o log): próximo nível avisa os aprovadores; decisão final avisa quem pediu.
+        if (sol.Status == StatusSolicitacaoAprovacao.AprovadoNivel) await NotificarAprovadoresAsync(sol, ct);
+        else await NotificarSolicitanteAsync(sol, aprovar, comentario, ct);
+
         if (sol.Status == StatusSolicitacaoAprovacao.AprovadoNivel || eventoEntidade is null) return;
         await publicador.PublicarEventoAsync(new EventoAutomacao
         {
@@ -825,7 +855,8 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         if (n is null) return null;
         var fluxo = await EncontrarFluxoAsync(n, ct);
         if (fluxo is null) return null;
-        var mensagem = string.IsNullOrWhiteSpace(fluxo.Mensagem) ? "" : $" {fluxo.Mensagem.Trim()}";
+        var texto = await MensagemDaRegraAsync(fluxo, EntidadeAlvo.Negocio, negocioId, ct);
+        var mensagem = texto is null ? "" : $" {texto}";
         switch (n.StatusAprovacao)
         {
             case StatusAprovacaoProposta.Aprovada:
@@ -873,6 +904,7 @@ public class FluxoAprovacaoServico(AppDbContext db, IFilaAutomacaoPublicador pub
         db.SolicitacoesAprovacao.Add(nova);
         n.StatusAprovacao = StatusAprovacaoProposta.Pendente;
         await db.SaveChangesAsync(ct);
+        await NotificarAprovadoresAsync(nova, ct);
         return (await MontarAsync([nova], ct))[0];
     }
 

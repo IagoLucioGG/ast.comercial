@@ -141,6 +141,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<long>("NivelAprovacaoId")
                         .HasColumnType("bigint");
 
+                    b.Property<bool>("Notificar")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Perfil")
                         .HasColumnType("text");
 
@@ -1863,6 +1866,12 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
+
+                    b.Property<bool>("NotificarAprovadores")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("NotificarSolicitante")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("Ordem")
                         .HasColumnType("integer");

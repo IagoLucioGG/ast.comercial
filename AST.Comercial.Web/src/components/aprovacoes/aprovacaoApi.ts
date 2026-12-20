@@ -75,7 +75,7 @@ export interface Solicitacao {
 }
 
 export interface FiltroFluxo { grupo: number; campoReferencia: string; operador: string; valor: string | null }
-export interface AprovadorFluxo { usuarioId: number | null; usuarioNome?: string | null; perfil: string | null }
+export interface AprovadorFluxo { usuarioId: number | null; usuarioNome?: string | null; perfil: string | null; /** Recebe o e-mail de aviso (vale se a regra notifica aprovadores). */ notificar?: boolean }
 export interface NivelFluxo { nivel?: number; descricao: string | null; aprovadores: AprovadorFluxo[] }
 export interface Fluxo {
   id: number | null
@@ -83,7 +83,12 @@ export interface Fluxo {
   tipo: 'Alerta' | 'Bloqueio' | 'ControleAlcada'
   /** Cadastro em que a regra vale (não muda depois de criada). */
   entidade: EntidadeAprovacao
+  /** Aviso ao usuário; aceita variáveis do registro ($negocio.Titulo, $cliente.Nome...). */
   mensagem: string | null
+  /** Avisa por e-mail os aprovadores do nível ao pedir a aprovação e ao passar de nível. */
+  notificarAprovadores?: boolean
+  /** Avisa por e-mail quem pediu quando a solicitação é aprovada ou rejeitada. */
+  notificarSolicitante?: boolean
   ordem: number
   ativo: boolean | null
   filtros: FiltroFluxo[]

@@ -7,6 +7,7 @@ import type { ItemMarcavel } from '@/components/shared/ListaMarcavel.vue'
 import TabelaEntidade, { type ColunaConfig, type CampoEstaticoConfig } from '@/components/shared/TabelaEntidade.vue'
 import EditorFormula from '@/components/shared/EditorFormula.vue'
 import BlocoFormula from '@/components/admin/BlocoFormula.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
 import FormulariosAdmin from '@/components/admin/FormulariosAdmin.vue'
 import { useToast } from '@/composables/useToast'
 
@@ -16,7 +17,7 @@ interface Campo {
   Id: number; Nome: string; Chave: string; Tipo: string; EntidadeAlvo: string
   Obrigatorio: boolean; Visivel: boolean; SomenteLeitura: boolean; Ordem: number; Ativo: boolean
   Descricao: string | null; TamanhoMinimo: number | null; TamanhoMaximo: number | null
-  ValorMinimo: number | null; ValorMaximo: number | null; Nativo: boolean; PermiteMultiplosValores: boolean
+  ValorMinimo: number | null; ValorMaximo: number | null; Nativo: boolean; PermiteMultiplosValores: boolean; ValorUnico?: boolean; ExibirComoInterruptor?: boolean
   EntidadeReferencia?: string | null
   VisivelParaUsuarios?: number[]; VisivelParaEquipes?: number[]; VisivelParaPerfis?: number[]
   EditavelPorUsuarios?: number[]; EditavelPorEquipes?: number[]; EditavelPorPerfis?: number[]
@@ -110,7 +111,7 @@ const modalAberto = ref(false)
 const modoEdicao = ref(false)
 const campoEditando = ref<Campo | null>(null)
 const ehNativo = computed(() => campoEditando.value?.Nativo ?? false)
-const form = ref({ Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, EntidadeReferencia: '', TamanhoMinimo: null as number | null, TamanhoMaximo: null as number | null, ValorMinimo: null as number | null, ValorMaximo: null as number | null, Mascara: '', Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '' })
+const form = ref({ Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, EntidadeReferencia: '', TamanhoMinimo: null as number | null, TamanhoMaximo: null as number | null, ValorMinimo: null as number | null, ValorMaximo: null as number | null, Mascara: '', ValorUnico: false, ExibirComoInterruptor: false, Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '' })
 const secoes = ref<Record<string, boolean>>({ basicas: true, avancadas: false, obrigatoriedade: false, edicao: false, visualizacao: false, regras: false })
 
 const formulaEditando = ref<string | null>(null)
@@ -164,6 +165,8 @@ async function sincronizarOpcoes(campoId: number) {
 /** Cálculo automático: só campos personalizados e tipos que a fórmula consegue preencher. */
 const aceitaCalculo = computed(() => !ehNativo.value && !['Lista', 'MultiLista', 'Imagem', 'Referencia'].includes(form.value.TipoCampo))
 const calculado = computed(() => aceitaCalculo.value && !!form.value.Formula?.trim())
+// "Valor único" vale para tipos comparáveis (o servidor confere de novo).
+const aceitaValorUnico = computed(() => ['Texto', 'Email', 'Cpf', 'Cnpj', 'Cep', 'Telefone', 'Numero', 'Decimal'].includes(form.value.TipoCampo))
 const TITULOS_FORMULA: Record<string, string> = {
   Formula: 'Cálculo automático', FormulaObrigatoriedade: 'Tornar obrigatório quando…',
   FormulaSomenteLeitura: 'Bloquear a edição quando…', FormulaVisibilidade: 'Ocultar este campo quando…',
@@ -218,7 +221,7 @@ function selecionarEntidade(e: string) {
 
 function abrirNovo() {
   modoEdicao.value = false; campoEditando.value = null
-  form.value = { Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, EntidadeReferencia: '', TamanhoMinimo: null, TamanhoMaximo: null, ValorMinimo: null, ValorMaximo: null, Mascara: '', Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '' }
+  form.value = { Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, EntidadeReferencia: '', TamanhoMinimo: null, TamanhoMaximo: null, ValorMinimo: null, ValorMaximo: null, Mascara: '', ValorUnico: false, ExibirComoInterruptor: false, Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '' }
   secoes.value = { basicas: true, avancadas: false, obrigatoriedade: false, edicao: false, visualizacao: false }
   erroCampo.value = ''
   opcoes.value = []
@@ -230,7 +233,7 @@ function abrirNovo() {
 
 function abrirEditar(campo: Campo) {
   modoEdicao.value = true; campoEditando.value = campo
-  form.value = { Nome: campo.Nome, Descricao: campo.Descricao ?? '', TipoCampo: campo.Tipo, Obrigatorio: campo.Obrigatorio, Visivel: campo.Visivel, SomenteLeitura: campo.SomenteLeitura, EntidadeReferencia: campo.EntidadeReferencia ?? '', TamanhoMinimo: campo.TamanhoMinimo, TamanhoMaximo: campo.TamanhoMaximo, ValorMinimo: campo.ValorMinimo, ValorMaximo: campo.ValorMaximo, Mascara: (campo as any).Mascara ?? '', Formula: (campo as any).Formula ?? '', FormulaVisibilidade: (campo as any).FormulaVisibilidade ?? '', FormulaObrigatoriedade: (campo as any).FormulaObrigatoriedade ?? '', FormulaSomenteLeitura: (campo as any).FormulaSomenteLeitura ?? '' }
+  form.value = { Nome: campo.Nome, Descricao: campo.Descricao ?? '', TipoCampo: campo.Tipo, Obrigatorio: campo.Obrigatorio, Visivel: campo.Visivel, SomenteLeitura: campo.SomenteLeitura, EntidadeReferencia: campo.EntidadeReferencia ?? '', TamanhoMinimo: campo.TamanhoMinimo, TamanhoMaximo: campo.TamanhoMaximo, ValorMinimo: campo.ValorMinimo, ValorMaximo: campo.ValorMaximo, Mascara: (campo as any).Mascara ?? '', ValorUnico: !!campo.ValorUnico, ExibirComoInterruptor: !!campo.ExibirComoInterruptor, Formula: (campo as any).Formula ?? '', FormulaVisibilidade: (campo as any).FormulaVisibilidade ?? '', FormulaObrigatoriedade: (campo as any).FormulaObrigatoriedade ?? '', FormulaSomenteLeitura: (campo as any).FormulaSomenteLeitura ?? '' }
   // Abre já as seções que têm fórmula, para a regra configurada ficar à vista.
   const f = form.value
   quem.value = quemDoCampo(campo)
@@ -260,7 +263,10 @@ async function salvar() {
   if (form.value.TamanhoMaximo != null) payload.TamanhoMaximo = form.value.TamanhoMaximo
   if (form.value.ValorMinimo != null) payload.ValorMinimo = form.value.ValorMinimo
   if (form.value.ValorMaximo != null) payload.ValorMaximo = form.value.ValorMaximo
-  if (form.value.Mascara) payload.Mascara = form.value.Mascara
+  // Máscara e opções vão sempre (null/false remove): apagar a máscara na tela também chega ao servidor.
+  payload.Mascara = form.value.TipoCampo === 'Texto' ? form.value.Mascara.trim() || null : null
+  payload.ValorUnico = aceitaValorUnico.value && !ehNativo.value && !calculado.value && form.value.ValorUnico
+  payload.ExibirComoInterruptor = form.value.TipoCampo === 'Booleano' && form.value.ExibirComoInterruptor
   // Fórmulas vão sempre (null remove): antes, apagar a fórmula na tela não chegava ao servidor.
   payload.Formula = aceitaCalculo.value ? form.value.Formula || null : null
   payload.FormulaVisibilidade = form.value.FormulaVisibilidade || null
@@ -452,7 +458,9 @@ onMounted(carregarContagens)
             <div v-if="secoes.avancadas" class="cf-sec-body">
               <div v-if="['Texto', 'TextoLongo'].includes(form.TipoCampo)" class="cf-row2"><div class="cf-field"><label>Tam. mínimo</label><input v-model.number="form.TamanhoMinimo" type="number" min="0" placeholder="Sem limite" /></div><div class="cf-field"><label>Tam. máximo</label><input v-model.number="form.TamanhoMaximo" type="number" min="0" placeholder="Sem limite" /></div></div>
               <div v-if="['Numero', 'Decimal', 'Moeda', 'Percentagem', 'Data', 'DataHora'].includes(form.TipoCampo)" class="cf-row2"><div class="cf-field"><label>Valor mínimo</label><input v-model.number="form.ValorMinimo" type="number" placeholder="Sem limite" /></div><div class="cf-field"><label>Valor máximo</label><input v-model.number="form.ValorMaximo" type="number" placeholder="Sem limite" /></div></div>
-              <div v-if="form.TipoCampo === 'Texto'" class="cf-field"><label>Máscara de entrada</label><input v-model="form.Mascara" placeholder="Ex: AAA-#### (placa), XX-###-YY" /></div>
+              <div v-if="form.TipoCampo === 'Texto'" class="cf-field"><label for="cf-mascara">Máscara de entrada</label><input id="cf-mascara" v-model="form.Mascara" maxlength="100" placeholder="Ex.: AAA-9999 (placa)" aria-describedby="cf-mascara-ajuda" /><small id="cf-mascara-ajuda" class="cf-field-desc">9 = dígito, A = letra, * = qualquer caractere. O resto é fixo. O valor precisa ter exatamente esse formato.</small></div>
+              <div v-if="aceitaValorUnico" class="cf-toggle"><div><span class="cf-tl">Valor único</span><span class="cf-td">{{ ehNativo ? 'Campos do sistema não aceitam' : calculado ? 'Campo calculado não aceita' : 'Dois registros não podem ter o mesmo valor' }}</span></div><UiSwitch aria-label="Valor único" :model-value="form.ValorUnico && !calculado" :disabled="ehNativo || calculado" @update:model-value="form.ValorUnico = $event" /></div>
+              <div v-if="form.TipoCampo === 'Booleano'" class="cf-toggle"><div><span class="cf-tl">Exibir como interruptor</span><span class="cf-td">Nos formulários, em vez de caixa de seleção</span></div><UiSwitch aria-label="Exibir como interruptor" v-model="form.ExibirComoInterruptor" /></div>
               <div v-if="aceitaCalculo" class="cf-field">
                 <label>Cálculo automático (fórmula)</label>
                 <small class="cf-field-desc">O sistema calcula o valor sozinho ao salvar o registro, a partir de outros campos. Ex.: comissão = <code>$registro.Valor * 0.05</code></small>
@@ -468,11 +476,11 @@ onMounted(carregarContagens)
               <p v-else-if="ehNativo" class="cf-field-desc">Campos nativos não têm cálculo automático. Crie um campo personalizado para calcular um valor.</p>
             </div>
             <button v-if="form.TipoCampo !== 'Booleano'" class="cf-sec-head cf-sec-orange" @click="secoes.obrigatoriedade = !secoes.obrigatoriedade"><span>Configurações de obrigatoriedade</span><i class="mdi" :class="secoes.obrigatoriedade ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
-            <div v-if="secoes.obrigatoriedade && form.TipoCampo !== 'Booleano'" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Obrigatório</span><span class="cf-td">{{ calculado ? 'Campo calculado: o valor vem da fórmula, não é exigido do usuário' : 'O campo deve ser preenchido para salvar' }}</span></div><label class="cf-sw"><input type="checkbox" :checked="form.Obrigatorio && !calculado" :disabled="calculado" @change="form.Obrigatorio = ($event.target as HTMLInputElement).checked" /><span></span></label></div><BlocoFormula v-if="!calculado" rotulo="Tornar obrigatório quando…" descricao="Com a regra verdadeira, o campo passa a ser exigido ao salvar o registro." exemplo="$registro.Valor > 10000" :formula="form.FormulaObrigatoriedade" @editar="abrirEditorFormula('FormulaObrigatoriedade')" @remover="form.FormulaObrigatoriedade = ''" /><QuemDoCampo v-if="!calculado" v-model="quem.obrigatorio" rotulo="Obrigatório para" todos="Todos os usuários" :usuarios="opcoesUsuarios" :equipes="opcoesEquipes" :perfis="opcoesPerfis" /></div>
+            <div v-if="secoes.obrigatoriedade && form.TipoCampo !== 'Booleano'" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Obrigatório</span><span class="cf-td">{{ calculado ? 'Campo calculado: o valor vem da fórmula, não é exigido do usuário' : 'O campo deve ser preenchido para salvar' }}</span></div><UiSwitch aria-label="Obrigatório" :model-value="form.Obrigatorio && !calculado" :disabled="calculado" @update:model-value="form.Obrigatorio = $event" /></div><BlocoFormula v-if="!calculado" rotulo="Tornar obrigatório quando…" descricao="Com a regra verdadeira, o campo passa a ser exigido ao salvar o registro." exemplo="$registro.Valor > 10000" :formula="form.FormulaObrigatoriedade" @editar="abrirEditorFormula('FormulaObrigatoriedade')" @remover="form.FormulaObrigatoriedade = ''" /><QuemDoCampo v-if="!calculado" v-model="quem.obrigatorio" rotulo="Obrigatório para" todos="Todos os usuários" :usuarios="opcoesUsuarios" :equipes="opcoesEquipes" :perfis="opcoesPerfis" /></div>
             <button class="cf-sec-head cf-sec-orange" @click="secoes.edicao = !secoes.edicao"><span>Configurações de edição e bloqueio</span><i class="mdi" :class="secoes.edicao ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
-            <div v-if="secoes.edicao" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Somente leitura</span><span class="cf-td">{{ calculado ? 'Campo calculado: sempre somente leitura' : 'O campo não pode ser editado' }}</span></div><label class="cf-sw"><input type="checkbox" :checked="form.SomenteLeitura || calculado" :disabled="calculado" @change="form.SomenteLeitura = ($event.target as HTMLInputElement).checked" /><span></span></label></div><BlocoFormula v-if="!calculado" rotulo="Bloquear a edição quando…" descricao="Com a regra verdadeira, ninguém consegue alterar o campo naquele registro." exemplo="$status.Nome === 'Ganho'" :formula="form.FormulaSomenteLeitura" @editar="abrirEditorFormula('FormulaSomenteLeitura')" @remover="form.FormulaSomenteLeitura = ''" /><QuemDoCampo v-if="!calculado" v-model="quem.edicao" rotulo="Quem pode editar" todos="Todos que podem editar o registro" :usuarios="opcoesUsuarios" :equipes="opcoesEquipes" :perfis="opcoesPerfis" /></div>
+            <div v-if="secoes.edicao" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Somente leitura</span><span class="cf-td">{{ calculado ? 'Campo calculado: sempre somente leitura' : 'O campo não pode ser editado' }}</span></div><UiSwitch aria-label="Somente leitura" :model-value="form.SomenteLeitura || calculado" :disabled="calculado" @update:model-value="form.SomenteLeitura = $event" /></div><BlocoFormula v-if="!calculado" rotulo="Bloquear a edição quando…" descricao="Com a regra verdadeira, ninguém consegue alterar o campo naquele registro." exemplo="$status.Nome === 'Ganho'" :formula="form.FormulaSomenteLeitura" @editar="abrirEditorFormula('FormulaSomenteLeitura')" @remover="form.FormulaSomenteLeitura = ''" /><QuemDoCampo v-if="!calculado" v-model="quem.edicao" rotulo="Quem pode editar" todos="Todos que podem editar o registro" :usuarios="opcoesUsuarios" :equipes="opcoesEquipes" :perfis="opcoesPerfis" /></div>
             <button class="cf-sec-head cf-sec-orange" @click="secoes.visualizacao = !secoes.visualizacao"><span>Configurações de visualização</span><i class="mdi" :class="secoes.visualizacao ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
-            <div v-if="secoes.visualizacao" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Visível</span><span class="cf-td">O campo aparece nos formulários</span></div><label class="cf-sw"><input type="checkbox" v-model="form.Visivel" /><span></span></label></div><BlocoFormula rotulo="Ocultar este campo quando…" descricao="Com a regra verdadeira, o campo some da tela do registro (e deixa de ser exigido)." exemplo="$etapa.Nome === 'Prospecção'" :formula="form.FormulaVisibilidade" @editar="abrirEditorFormula('FormulaVisibilidade')" @remover="form.FormulaVisibilidade = ''" /><QuemDoCampo v-if="!ehNativo" v-model="quem.visivel" rotulo="Quem pode ver" todos="Todos que veem o registro" :usuarios="opcoesUsuarios" :equipes="opcoesEquipes" :perfis="opcoesPerfis" /><p v-else class="cf-field-desc">Campos do sistema sempre aparecem para quem vê o registro. Para restringir a edição, use "Quem pode editar".</p></div>
+            <div v-if="secoes.visualizacao" class="cf-sec-body"><div class="cf-toggle"><div><span class="cf-tl">Visível</span><span class="cf-td">O campo aparece nos formulários</span></div><UiSwitch aria-label="Visível" v-model="form.Visivel" /></div><BlocoFormula rotulo="Ocultar este campo quando…" descricao="Com a regra verdadeira, o campo some da tela do registro (e deixa de ser exigido)." exemplo="$etapa.Nome === 'Prospecção'" :formula="form.FormulaVisibilidade" @editar="abrirEditorFormula('FormulaVisibilidade')" @remover="form.FormulaVisibilidade = ''" /><QuemDoCampo v-if="!ehNativo" v-model="quem.visivel" rotulo="Quem pode ver" todos="Todos que veem o registro" :usuarios="opcoesUsuarios" :equipes="opcoesEquipes" :perfis="opcoesPerfis" /><p v-else class="cf-field-desc">Campos do sistema sempre aparecem para quem vê o registro. Para restringir a edição, use "Quem pode editar".</p></div>
             <button class="cf-sec-head cf-sec-cyan" @click="secoes.regras = !secoes.regras"><span>Regras pelo valor de outro campo</span><i class="mdi" :class="secoes.regras ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
             <div v-if="secoes.regras" class="cf-sec-body">
               <RegrasDoCampo v-if="modoEdicao && campoEditando" :campo-id="campoEditando.Id" :entidade="campoEditando.EntidadeAlvo" />
@@ -571,12 +579,6 @@ onMounted(carregarContagens)
 .cf-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .cf-tl{font-size:13px;font-weight:500;color:var(--text-primary);display:block}
 .cf-td{font-size:11px;color:var(--text-muted);display:block}
-.cf-sw{position:relative;display:inline-block;width:42px;height:24px;flex-shrink:0;cursor:pointer}
-.cf-sw input{opacity:0;width:0;height:0;position:absolute}
-.cf-sw span{position:absolute;inset:0;background:var(--bg-elevated);border:1px solid var(--border);border-radius:24px;transition:.2s}
-.cf-sw span::before{content:'';position:absolute;height:18px;width:18px;left:2px;bottom:2px;background:var(--text-muted);border-radius:50%;transition:.2s}
-.cf-sw input:checked+span{background:var(--accent);border-color:var(--accent)}
-.cf-sw input:checked+span::before{transform:translateX(18px);background:#000}
 .cf-modal-foot{display:flex;align-items:center;gap:10px;padding:14px 24px;border-top:1px solid var(--border)}
 .cf-btn-del{width:36px;height:36px;border-radius:8px;border:1px solid rgba(239,68,68,.3);background:transparent;color:#ef4444;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:18px}
 .cf-btn-del:hover{background:rgba(239,68,68,.1)}

@@ -14,7 +14,15 @@ export interface CampoDef {
   /** Campo do tipo Referencia: cadastro apontado (Cliente, PessoaContato, Negocio, Produto, Usuario). */
   EntidadeReferencia?: string | null
   Opcoes?: OpcaoCampoDef[]
+  /** Texto informativo do campo (mostrado como dica abaixo do controle). */
+  Descricao?: string | null
+  /** Campo Texto: máscara de preenchimento (9 dígito, A letra, * qualquer). */
+  Mascara?: string | null
+  /** Campo Booleano: mostra um interruptor em vez de caixa de seleção. */
+  ExibirComoInterruptor?: boolean
 }
+
+const SELECT_CAMPO = 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,EntidadeReferencia,Descricao,Mascara,ExibirComoInterruptor'
 
 /** Valor de um campo de referência como o servidor devolve. */
 export interface ReferenciaValor { id: number; nome: string }
@@ -51,7 +59,7 @@ export function mesmoValor(a: ValorSimples | undefined, b: ValorSimples | undefi
 export function listarCamposDaEntidade(entidade: string): Promise<CampoDef[]> {
   const q = montarQuery({
     $filter: `EntidadeAlvo eq '${entidade}'`,
-    $select: 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,EntidadeReferencia',
+    $select: SELECT_CAMPO,
     $expand: 'Opcoes($select=Id,Rotulo,Ordem;$orderby=Ordem)',
     $orderby: 'Id',
   })
@@ -63,7 +71,7 @@ export async function carregarDefinicoes(ids: number[]): Promise<Record<number, 
   if (!ids.length) return {}
   const todos = await odataTodos<CampoDef>(`Campos${montarQuery({
     $filter: ids.map((i) => `Id eq ${i}`).join(' or '),
-    $select: 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,EntidadeReferencia',
+    $select: SELECT_CAMPO,
     $expand: 'Opcoes($select=Id,Rotulo,Ordem;$orderby=Ordem)',
     $orderby: 'Id',
   })}`)

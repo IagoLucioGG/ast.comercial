@@ -371,6 +371,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<long?>("EtapaFunilId")
                         .HasColumnType("bigint");
 
+                    b.Property<bool>("ExibirComoInterruptor")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Formula")
                         .HasColumnType("text");
 
@@ -439,6 +442,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.Property<JsonElement?>("ValorPadrao")
                         .HasColumnType("jsonb");
+
+                    b.Property<bool>("ValorUnico")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("Visivel")
                         .HasColumnType("boolean");

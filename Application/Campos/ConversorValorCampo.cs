@@ -103,6 +103,7 @@ public static class ConversorValorCampo
             throw new RegraNegocioException($"O campo \"{campo.Nome}\" deve ter pelo menos {min} caracteres.");
         if (campo.TamanhoMaximo is { } max && texto.Length > max)
             throw new RegraNegocioException($"O campo \"{campo.Nome}\" deve ter no máximo {max} caracteres.");
+        MascaraCampo.Validar(campo, texto);
         return texto;
     }
 

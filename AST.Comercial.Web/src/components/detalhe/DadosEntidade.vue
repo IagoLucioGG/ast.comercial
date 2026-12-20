@@ -135,8 +135,10 @@ async function carregarLayout() {
         if (!doGrupo.length) continue
         const dicas: Record<string, string> = {}
         const campos = doGrupo.map((c): CampoDef => {
-          if (c.CampoId)
+          if (c.CampoId) {
+            if (c.Dica) dicas[`c:${c.CampoId}`] = c.Dica
             return { nome: `c:${c.CampoId}`, rotulo: c.Rotulo ?? '', tipo: 'texto', campoId: c.CampoId, largura: c.LarguraColunas, somenteLeitura: c.SomenteLeitura, obrigatorio: c.Obrigatorio }
+          }
           if (c.Dica) dicas[c.NomeCampoFixo!] = c.Dica
           return { ...defDoNome(c.NomeCampoFixo!, c.Rotulo, c.SomenteLeitura, c.Obrigatorio), largura: c.LarguraColunas }
         })
@@ -210,12 +212,12 @@ const personalizadosVisiveis = computed(() => personalizados.value.filter((c) =>
 const persPorId = (id: number | undefined) => personalizados.value.find((p) => p.Id === id)
 /** Posicionado pelo formulário: obrigatório pelo campo/estado ou pelo próprio formulário (se o usuário pode editar). */
 const obrigNoForm = (p: Personalizado, c: CampoDef) => obrigPers(p) || (!!c.obrigatorio && !bloqPers(p) && !ocultoPers(p))
-const estiloLargura = (c: CampoDef, colunas: number) => (c.largura && c.largura > 1 ? { gridColumn: `span ${Math.min(c.largura, colunas)}` } : undefined)
+const estiloLargura = (c: CampoDef, colunas: number) => (c.largura && c.largura > 1 ? { '--dd-span': Math.min(c.largura, colunas) } : undefined)
 
 async function carregarPersonalizados() {
   const q = montarQuery({
     $filter: `EntidadeAlvo eq '${lit(props.entidade)}' and Nativo eq false and Visivel eq true`,
-    $select: 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,Descricao,SomenteLeitura,Formula,Visivel,Ordem,EntidadeReferencia',
+    $select: 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,Descricao,SomenteLeitura,Formula,Visivel,Ordem,EntidadeReferencia,Mascara,ExibirComoInterruptor',
     $expand: 'Opcoes($select=Id,Rotulo,Ordem;$orderby=Ordem)',
     $orderby: 'Ordem asc,Id asc',
   })
@@ -435,13 +437,13 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
         <i class="mdi" :class="colapsadas.has(s.id) ? 'mdi-chevron-right' : 'mdi-chevron-down'"></i> {{ s.nome }}
       </button>
       <h4 v-else-if="secoes.length > 1 || i === 0" class="dd-secao-titulo">{{ s.nome }}</h4>
-      <div v-if="s.id === null || !colapsadas.has(s.id)" class="dd-grade" :style="{ gridTemplateColumns: `repeat(${s.colunas}, minmax(0, 1fr))` }">
+      <div v-if="s.id === null || !colapsadas.has(s.id)" class="dd-grade" :style="{ '--dd-colunas': s.colunas }">
         <template v-for="c in s.campos.filter((x) => !ocultoNativo(x))" :key="c.nome">
         <div v-if="c.campoId" v-show="persPorId(c.campoId) && !ocultoPers(persPorId(c.campoId)!) && !escondidoPers(persPorId(c.campoId)!)" class="dd-campo" :style="estiloLargura(c, s.colunas)">
           <template v-if="persPorId(c.campoId)">
             <template v-if="editando && !bloqPers(persPorId(c.campoId)!)">
               <CampoDoFormulario
-                :campo="{ Id: c.campoId, NomeCampoFixo: null, CampoId: c.campoId, Rotulo: c.rotulo || persPorId(c.campoId)!.Nome, Placeholder: null, Dica: persPorId(c.campoId)!.Descricao ?? null, Obrigatorio: obrigNoForm(persPorId(c.campoId)!, c), SomenteLeitura: false }"
+                :campo="{ Id: c.campoId, NomeCampoFixo: null, CampoId: c.campoId, Rotulo: c.rotulo || persPorId(c.campoId)!.Nome, Placeholder: null, Dica: s.dicas[c.nome] || persPorId(c.campoId)!.Descricao || null, Obrigatorio: obrigNoForm(persPorId(c.campoId)!, c), SomenteLeitura: false }"
                 :def="persPorId(c.campoId)" :model-value="entradaPersonalizado(persPorId(c.campoId)!)"
                 @update:model-value="edicaoPersonalizados[String(c.campoId)] = $event as ValorSimples"
               />
@@ -479,7 +481,7 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
 
     <section v-if="personalizadosVisiveis.length" class="dd-secao">
       <h4 class="dd-secao-titulo">Campos personalizados</h4>
-      <div class="dd-grade" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
+      <div class="dd-grade" style="--dd-colunas: 2">
         <div v-for="c in personalizadosVisiveis" v-show="!escondidoPers(c)" :key="c.Id" class="dd-campo" :class="{ largo: c.Tipo === 'TextoLongo' || c.Tipo === 'Html' }">
           <template v-if="editando && !bloqPers(c)">
             <CampoDoFormulario
@@ -516,9 +518,14 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
 .dd-secao { margin-bottom: 18px; }
 .dd-secao-titulo { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--text-muted); }
 .dd-secao-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-secondary); color: var(--text-primary); font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }
-.dd-grade { display: grid; gap: 14px 18px; }
-.dd-campo { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.dd-grade { display: grid; grid-template-columns: repeat(var(--dd-colunas, 2), minmax(0, 1fr)); gap: 14px 18px; }
+.dd-campo { display: flex; flex-direction: column; gap: 5px; min-width: 0; grid-column: span var(--dd-span, 1); }
 .dd-campo.largo { grid-column: 1 / -1; }
+/* No celular a grade tem sempre uma coluna. */
+@media (max-width: 640px) {
+  .dd-grade { grid-template-columns: minmax(0, 1fr); }
+  .dd-campo { grid-column: auto; }
+}
 .dd-campo > label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--text-muted); }
 .dd-campo > label.obrig::after { content: ' *'; color: var(--danger); }
 .dd-valor { font-size: 14px; color: var(--text-primary); min-height: 20px; overflow-wrap: anywhere; white-space: pre-wrap; }

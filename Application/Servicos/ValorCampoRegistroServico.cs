@@ -90,6 +90,7 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
                 db.ValoresCampo.Add(vc);
             }
             ConversorValorCampo.Aplicar(vc, campo, valor, campo.Opcoes);
+            await UnicidadeCampo.ExigirAsync(db, campo, vc, registroId, ct);
             if (campo.Tipo == TipoCampo.Referencia)
             {
                 if (campo.EntidadeReferencia is not { } alvo)

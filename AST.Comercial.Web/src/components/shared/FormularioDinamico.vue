@@ -7,7 +7,7 @@ import { carregarDefinicoes, lerValores, salvarValores, type CampoDef, type Valo
 interface SecaoForm { Id: number; Nome: string; Ordem: number; Colunas: number; Colapsavel: boolean; IniciaColapsada: boolean }
 interface CampoForm {
   Id: number; NomeCampoFixo: string | null; CampoId: number | null; Rotulo: string | null; Placeholder: string | null; Dica: string | null
-  Ordem: number; Obrigatorio: boolean; Visivel: boolean; SomenteLeitura: boolean; SecaoFormularioId: number | null
+  Ordem: number; Obrigatorio: boolean; Visivel: boolean; SomenteLeitura: boolean; SecaoFormularioId: number | null; LarguraColunas?: number | null
 }
 
 const props = defineProps<{ entidade: string; endpoint: string; id?: number | null; titulo: string }>()
@@ -27,6 +27,10 @@ const modoEdicao = computed(() => !!registroId.value)
 
 /** Chave do valor no formulário: "c:<id>" para campo personalizado, o nome da propriedade para campo do sistema. */
 function chave(c: CampoForm): string { return c.CampoId ? `c:${c.CampoId}` : (c.NomeCampoFixo ?? '') }
+/** Largura em colunas do campo no formulário (1 a 4), limitada às colunas da grade. */
+function larguraDe(c: CampoForm, colunas: number) {
+  return c.LarguraColunas && c.LarguraColunas > 1 ? { '--fd-span': Math.min(c.LarguraColunas, colunas) } : undefined
+}
 function defDe(c: CampoForm): CampoDef | undefined { return c.CampoId ? defs.value[c.CampoId] : undefined }
 
 // Estado de cada campo para o usuário (servidor): obrigatório fixo ou por fórmula e permissão por campo.
@@ -222,7 +226,7 @@ onMounted(async () => { await carregarFormulario(); await Promise.all([carregarD
       <template v-else>
         <!-- Campos sem seção -->
         <div v-if="camposDaSecao(null).length" class="fd-grid">
-          <CampoDoFormulario v-for="c in camposDaSecao(null)" :key="c.Id" :data-campo="c.NomeCampoFixo" v-model="valores[chave(c)]" :campo="efetivo(c)" :def="defDe(c)" />
+          <CampoDoFormulario v-for="c in camposDaSecao(null)" :key="c.Id" :style="larguraDe(c, 2)" :data-campo="c.NomeCampoFixo" v-model="valores[chave(c)]" :campo="efetivo(c)" :def="defDe(c)" />
         </div>
         <!-- Seções -->
         <div v-for="s in secoes" :key="s.Id" class="fd-secao">
@@ -230,8 +234,8 @@ onMounted(async () => { await carregarFormulario(); await Promise.all([carregarD
             <i v-if="s.Colapsavel" class="mdi" :class="secoesColapsadas.has(s.Id) ? 'mdi-chevron-right' : 'mdi-chevron-down'"></i>
             <span>{{ s.Nome }}</span>
           </button>
-          <div v-if="!secoesColapsadas.has(s.Id)" class="fd-grid" :style="{ 'grid-template-columns': `repeat(${s.Colunas || 2}, 1fr)` }">
-            <CampoDoFormulario v-for="c in camposDaSecao(s.Id)" :key="c.Id" :data-campo="c.NomeCampoFixo" v-model="valores[chave(c)]" :campo="efetivo(c)" :def="defDe(c)" />
+          <div v-if="!secoesColapsadas.has(s.Id)" class="fd-grid" :style="{ '--fd-colunas': s.Colunas || 2 }">
+            <CampoDoFormulario v-for="c in camposDaSecao(s.Id)" :key="c.Id" :style="larguraDe(c, s.Colunas || 2)" :data-campo="c.NomeCampoFixo" v-model="valores[chave(c)]" :campo="efetivo(c)" :def="defDe(c)" />
           </div>
         </div>
       </template>
@@ -255,7 +259,9 @@ onMounted(async () => { await carregarFormulario(); await Promise.all([carregarD
 .fd-close{background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:20px}.fd-close:hover{color:var(--text-primary)}
 .fd-body{padding:24px;max-height:65vh;overflow-y:auto}
 .fd-loading{text-align:center;padding:40px;color:var(--text-muted)}
-.fd-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:8px}
+.fd-grid{display:grid;grid-template-columns:repeat(var(--fd-colunas,2),minmax(0,1fr));gap:16px;margin-bottom:8px}
+.fd-grid>*{grid-column:span var(--fd-span,1)}
+@media (max-width:640px){.fd-grid{grid-template-columns:minmax(0,1fr)}.fd-grid>*{grid-column:auto}}
 .fd-secao{margin-top:16px;border:1px solid var(--border);border-radius:10px;overflow:hidden}
 .fd-secao-head{display:flex;align-items:center;gap:8px;width:100%;padding:12px 16px;border:none;background:var(--bg-secondary);color:var(--text-primary);font-size:13px;font-weight:600;cursor:pointer;text-align:left}
 .fd-secao-head:hover{background:var(--bg-elevated)}

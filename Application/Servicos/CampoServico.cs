@@ -1,3 +1,4 @@
+using AST.Comercial.Application.Campos;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
@@ -22,6 +23,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
         if (entidade.Nome.Length == 0) throw new RegraNegocioException("Informe o nome do campo.");
         NormalizarFormulas(entidade);
         NormalizarTipo(entidade);
+        NormalizarOpcoesDeEntrada(entidade);
         await NormalizarPermissoesAsync(entidade, ct);
 
         // Chave legível (Negocio_Comissao): é o nome do campo nas fórmulas ($campos.Comissao) e não muda ao renomear.
@@ -41,6 +43,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
         if (entidade is null) return null;
         var (chave, entidadeAlvo, nativo, formulaAntes, tipoAntes) = (entidade.Chave, entidade.EntidadeAlvo, entidade.Nativo, entidade.Formula, entidade.Tipo);
         var referenciaAntes = entidade.EntidadeReferencia;
+        var valorUnicoAntes = entidade.ValorUnico;
         delta.Patch(entidade);
         // A chave identifica o campo nas fórmulas e nos valores gravados: não muda por PATCH.
         (entidade.Chave, entidade.EntidadeAlvo, entidade.Nativo) = (chave, entidadeAlvo, nativo);
@@ -55,7 +58,15 @@ public class CampoServico(AppDbContext db) : ICampoServico
         }
         NormalizarFormulas(entidade);
         NormalizarTipo(entidade);
+        NormalizarOpcoesDeEntrada(entidade);
         await NormalizarPermissoesAsync(entidade, ct);
+        // Ligar "Valor único" (ou mudar o tipo com ele ligado) num campo que já tem valores repetidos: recusa e diz quantos.
+        if (entidade.ValorUnico && (!valorUnicoAntes || entidade.Tipo != tipoAntes))
+        {
+            var (valores, registros) = await UnicidadeCampo.ContarRepetidosAsync(db, entidade, ct);
+            if (valores > 0)
+                throw new RegraNegocioException($"Não dá para ligar \"Valor único\": {valores} {(valores == 1 ? "valor se repete" : "valores se repetem")} em {registros} registros. Corrija os repetidos e tente de novo.");
+        }
         if (entidade.EntidadeReferencia != referenciaAntes && entidade.Tipo == tipoAntes
             && await db.ValoresCampo.AnyAsync(v => v.CampoId == id && v.Ativo, ct))
             throw new RegraNegocioException("Este campo já tem valores preenchidos e não pode apontar para outro cadastro. Crie um campo novo.");
@@ -122,6 +133,21 @@ public class CampoServico(AppDbContext db) : ICampoServico
             throw new RegraNegocioException("Alguma equipe informada nas permissões do campo não existe.");
         if (idsPerfis.Count > 0 && await db.PerfisAcesso.CountAsync(p => idsPerfis.Contains(p.Id), ct) != idsPerfis.Count)
             throw new RegraNegocioException("Algum perfil informado nas permissões do campo não existe.");
+    }
+
+    /// <summary>
+    /// Máscara só em campo Texto; interruptor só em Booleano; "Valor único" só em tipos comparáveis,
+    /// fora de campo do sistema (o valor fica na própria tabela) e de campo calculado.
+    /// </summary>
+    private static void NormalizarOpcoesDeEntrada(Campo c)
+    {
+        c.Mascara = string.IsNullOrWhiteSpace(c.Mascara) || c.Tipo != TipoCampo.Texto ? null : c.Mascara.Trim();
+        if (c.Tipo != TipoCampo.Booleano) c.ExibirComoInterruptor = false;
+        if (!c.ValorUnico) return;
+        if (c.Nativo) throw new RegraNegocioException("Campos do sistema não aceitam \"Valor único\".");
+        if (!UnicidadeCampo.TipoAceita(c.Tipo))
+            throw new RegraNegocioException("\"Valor único\" vale para texto, número, e-mail, CPF, CNPJ, CEP e telefone.");
+        if (c.Formula is not null) throw new RegraNegocioException("Campo calculado não pode ter \"Valor único\".");
     }
 
     /// <summary>Referência exige o cadastro apontado; nos outros tipos ele fica vazio. Lista múltipla é o tipo MultiLista.</summary>

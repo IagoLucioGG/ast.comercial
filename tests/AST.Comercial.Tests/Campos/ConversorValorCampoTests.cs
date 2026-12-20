@@ -7,6 +7,27 @@ namespace AST.Comercial.Tests.Campos;
 
 public class ConversorValorCampoTests
 {
+    [Theory]
+    [InlineData("AAA-9999", "ABC-1234", true)]
+    [InlineData("AAA-9999", "abc-1234", true)]
+    [InlineData("AAA-####", "ABC-1234", true)]
+    [InlineData("AAA-9999", "AB1-1234", false)]
+    [InlineData("AAA-9999", "ABC-123", false)]
+    [InlineData("AAA-9999", "ABC 1234", false)]
+    [InlineData("**-99", "1x-42", true)]
+    [InlineData("**-99", "1x-4a", false)]
+    public void Mascara_confere_posicao_a_posicao(string mascara, string valor, bool esperado)
+        => Assert.Equal(esperado, AST.Comercial.Application.Campos.MascaraCampo.Confere(mascara, valor));
+
+    [Fact]
+    public void Texto_fora_da_mascara_e_recusado_com_mensagem_clara()
+    {
+        var campo = new Campo { Nome = "Placa", Tipo = TipoCampo.Texto, Mascara = "AAA-9999" };
+        var erro = Assert.Throws<RegraNegocioException>(() => ConversorValorCampo.Aplicar(new ValorCampo(), campo, Json("\"ab-12\""), []));
+        Assert.Contains("formato AAA-9999 (ex.: AAA-0000)", erro.Message);
+        ConversorValorCampo.Aplicar(new ValorCampo(), campo, Json("\"ABC-1234\""), []);
+    }
+
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
     private static Campo Campo(TipoCampo tipo) => new() { Nome = "Código no ERP", Tipo = tipo };
 

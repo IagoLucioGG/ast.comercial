@@ -160,7 +160,7 @@ public static partial class MotorDocumento
         variaveis["$indice"] = e.Indice;
         // Variáveis que não existem neste ponto (ex.: $item fora da repetição) valem objeto vazio, não erro.
         foreach (var nome in Raizes.Keys) variaveis.TryAdd($"${nome}", new Dictionary<string, object?>());
-        var r2 = AvaliadorFormula.Avaliar(expressao, variaveis);
+        var r2 = AvaliadorFormula.Avaliar(expressao, variaveis, ctx.Dados.Fuso);
         if (!r2.Sucesso)
         {
             ctx.Avisos.Add($"Condição com erro (\"{Encurtar(expressao)}\"): {r2.Erro}");
@@ -268,7 +268,7 @@ public static partial class MotorDocumento
             LimparSemCampos(corpo, ctx);
             return corpo.ChildNodes.Select(n => ctx.Doc.Import(n, true)).ToList();
         }
-        var texto = FormatadorDocumento.Formatar(v, formato, ctx.Dados.SimboloMoeda);
+        var texto = FormatadorDocumento.Formatar(v, formato, ctx.Dados.SimboloMoeda, ctx.Dados.Fuso);
         var linhas = texto.Replace("\r\n", "\n").Split('\n');
         var nos = new List<INode>();
         for (var i = 0; i < linhas.Length; i++)
@@ -359,7 +359,7 @@ public static partial class MotorDocumento
             if (fm.Success && FormatadorDocumento.FormatoValido(fm.Groups[1].Value)) { formato = fm.Groups[1].Value; fim += fm.Length; }
 
             sb.Append(texto, pos, m.Index - pos);
-            sb.Append(valor is null || valor.Valor is RegistroDocumento ? "" : FormatadorDocumento.Formatar(valor, formato, ctx.Dados.SimboloMoeda));
+            sb.Append(valor is null || valor.Valor is RegistroDocumento ? "" : FormatadorDocumento.Formatar(valor, formato, ctx.Dados.SimboloMoeda, ctx.Dados.Fuso));
             pos = fim;
             mudou = true;
         }

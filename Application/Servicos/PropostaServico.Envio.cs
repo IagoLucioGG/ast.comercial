@@ -55,7 +55,7 @@ public partial class PropostaServico
 
         var (empresa, responsavelEmail, responsavelNome) = await RemetenteAsync(p, ct);
         var codigo = CodigoProposta.De(p);
-        var (html, texto) = CorpoEmail(mensagem, link, codigo, p.Titulo, empresa, p.DataExpiracao, responsavelNome);
+        var (html, texto) = CorpoEmail(mensagem, link, codigo, p.Titulo, empresa, p.DataExpiracao, responsavelNome, await FusoDaPropostaAsync(p, ct));
         try
         {
             await email.EnviarAsync(new MensagemEmail(para, copia, assunto, html, texto,
@@ -192,12 +192,12 @@ public partial class PropostaServico
     }
 
     /// <summary>Corpo do e-mail: a mensagem (texto, escapado), o botão do link e o rodapé com o código e a validade.</summary>
-    private static (string Html, string Texto) CorpoEmail(string mensagem, string link, string codigo, string? titulo, string empresa, DateTime? validade, string? responsavel)
+    private static (string Html, string Texto) CorpoEmail(string mensagem, string link, string codigo, string? titulo, string empresa, DateTime? validade, string? responsavel, TimeZoneInfo fuso)
     {
         var enc = (string s) => WebUtility.HtmlEncode(s);
         var paragrafos = mensagem.Replace("\r\n", "\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries)
             .Select(par => $"<p style=\"margin:0 0 14px\">{enc(par).Replace("\n", "<br>")}</p>");
-        var validadeTexto = validade is { } v ? $" · válida até {TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(v, DateTimeKind.Utc), FusoBrasil).ToString("dd/MM/yyyy")}" : "";
+        var validadeTexto = validade is { } v ? $" · válida até {TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(v, DateTimeKind.Utc), fuso).ToString("dd/MM/yyyy")}" : "";
         var html = new StringBuilder()
             .Append("<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1f2933;max-width:600px\">")
             .Append(string.Concat(paragrafos))
@@ -210,12 +210,10 @@ public partial class PropostaServico
         return (html, texto);
     }
 
-    private static readonly TimeZoneInfo FusoBrasil = ObterFusoBrasil();
-    private static TimeZoneInfo ObterFusoBrasil()
-    {
-        try { return TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"); }
-        catch { return TimeZoneInfo.Utc; }
-    }
+    /// <summary>Fuso da conta dona da proposta (vale também no link público, que não tem usuário logado).</summary>
+    private Task<TimeZoneInfo> FusoDaPropostaAsync(Proposta p, CancellationToken ct)
+        => Infrastructure.Fusos.FusoHorarioEmpresa.ObterAsync(db, p.EmpresaId, ct);
+
 
     /// <summary>
     /// Abertura do link público: conta uma vez a cada 30 minutos por navegador e origem; a primeira de todas dispara

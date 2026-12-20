@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Autorizacao;
 using Microsoft.AspNetCore.Http;
 
@@ -24,8 +25,10 @@ public enum TipoRegra
 }
 
 public sealed record RegraRota(
-    TipoRegra Tipo, AcaoPermissao Acao = AcaoPermissao.Ver, string? Entidade = null, string[]? LeituraAlternativa = null)
+    TipoRegra Tipo, AcaoPermissao Acao = AcaoPermissao.Ver, string? Entidade = null, string[]? LeituraAlternativa = null,
+    PermissaoGeral? Geral = null)
 {
+    // Geral: permissão geral do perfil exigida além da regra do tipo (ex.: importar planilha, configurar etiquetas).
     public static readonly RegraRota Livre = new(TipoRegra.Livre);
 }
 
@@ -225,7 +228,9 @@ public static partial class MapaPermissaoRotas
         }
 
         // Visualizações salvas: preferências do próprio usuário.
-        if (conjuntoNome.Equals("Visualizacoes", StringComparison.OrdinalIgnoreCase)) return RegraRota.Livre;
+        // Criar, alterar e excluir abas e colunas exige a permissão geral "Criar abas e alterar colunas das grades".
+        if (conjuntoNome.Equals("Visualizacoes", StringComparison.OrdinalIgnoreCase))
+            return acao == AcaoPermissao.Ver ? RegraRota.Livre : new RegraRota(TipoRegra.Livre, Geral: PermissaoGeral.ConfigurarGrades);
         // Solicitações de aprovação: o serviço confere se o usuário é o aprovador do nível.
         if (conjuntoNome.Equals("SolicitacoesAprovacao", StringComparison.OrdinalIgnoreCase)) return RegraRota.Livre;
         if (conjuntoNome.Equals("FluxosAprovacao", StringComparison.OrdinalIgnoreCase) && sub is not null &&
@@ -262,7 +267,18 @@ public static partial class MapaPermissaoRotas
         else if (sub is not null)
             conjunto = conjunto with { Filho = true }; // Conjunto@Algo: dado filho/derivado do conjunto
 
-        return Aplicar(acao, conjunto);
+        return ComGeral(Aplicar(acao, conjunto), conjuntoNome, metodo);
+    }
+
+    /// <summary>Importar planilhas e configurar etiquetas (marcadores) exigem, na escrita, a permissão geral do perfil.</summary>
+    private static RegraRota ComGeral(RegraRota regra, string conjuntoNome, string metodo)
+    {
+        if (AcaoDoVerbo(metodo) is null or AcaoPermissao.Ver) return regra;
+        if (conjuntoNome.Equals("importacoes", StringComparison.OrdinalIgnoreCase) || conjuntoNome.Equals("importacao", StringComparison.OrdinalIgnoreCase))
+            return regra with { Geral = PermissaoGeral.Importar };
+        if (conjuntoNome.Equals("etiquetas", StringComparison.OrdinalIgnoreCase))
+            return regra with { Geral = PermissaoGeral.ConfigurarEtiquetas };
+        return regra;
     }
 
     private static long? ChaveDe(string segmento)
@@ -319,6 +335,7 @@ public static partial class MapaPermissaoRotas
             case "publico":      // anônimo
             case "permissoes":   // o controller decide (matriz e PUT = Administrador; catálogo e "minhas" = qualquer usuário)
             case "aprovacoes":   // caixa de aprovações: o serviço confere o aprovador
+            case "fusos-horario": // lista de fusos para a tela de Configurações (dado público, sem registros)
             case "ast":          // copiloto: consulta só pelo escopo do usuário; configuração = Administrador (no controller)
                 return RegraRota.Livre;
             // Consulta de CNPJ (BrasilAPI) para o cadastro de cliente: exige poder ver clientes.
@@ -366,6 +383,10 @@ public static partial class MapaPermissaoRotas
         if (extras.Length > 1 && long.TryParse(extras[0], out _) && acao != AcaoPermissao.Ver)
             acao = AcaoPermissao.Editar;
 
-        return Aplicar(acao, conjunto);
+        // Carteira do usuário (api/usuarios/{id}/carteira): só quem edita usuários vê as quantidades.
+        if (recurso == "usuarios" && acao == AcaoPermissao.Ver && extras.Length > 1 && extras[1].Equals("carteira", StringComparison.OrdinalIgnoreCase))
+            return new RegraRota(TipoRegra.Entidade, AcaoPermissao.Editar, CatalogoEntidades.Usuario);
+
+        return ComGeral(Aplicar(acao, conjunto), recurso, metodo);
     }
 }

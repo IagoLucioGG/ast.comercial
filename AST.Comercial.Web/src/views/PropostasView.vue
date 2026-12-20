@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import TabelaEntidade, { type ColunaConfig } from '@/components/shared/TabelaEntidade.vue'
 import NovaPropostaModal from '@/components/propostas/NovaPropostaModal.vue'
 import { numeroDaProposta, vencimentoProposta } from '@/composables/usePropostaApi'
+import { fusoDaConta } from '@/composables/fusoConta'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,7 +21,7 @@ const colunas: ColunaConfig[] = [
   { campo: 'DataExpiracao', label: 'Validade', camposExtras: ['StatusResposta'],
     formatar: (r) => {
       if (!r.DataExpiracao) return ''
-      const data = new Date(r.DataExpiracao).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+      const data = new Date(r.DataExpiracao).toLocaleDateString('pt-BR', { timeZone: fusoDaConta() })
       const aviso = (r.StatusResposta ?? 'Aguardando') === 'Aguardando' ? vencimentoProposta(r.DataExpiracao) : null
       return aviso ? `${data} · ${aviso.texto}` : data
     } },

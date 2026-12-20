@@ -23,4 +23,16 @@ public class PerfilAcesso : EntidadeBase
 
     /// <summary>Perfil padrão criado pelo sistema.</summary>
     public bool Padrao { get; set; }
+
+    // Permissões gerais do perfil (valem em qualquer entidade). Todas ligadas por padrão. O Administrador sempre tem tudo.
+    /// <summary>Exportar as grades para CSV.</summary>
+    public bool PodeExportar { get; set; } = true;
+    /// <summary>Importar planilhas.</summary>
+    public bool PodeImportar { get; set; } = true;
+    /// <summary>Ver atividades de todos os usuários. Desligada, o escopo de atividades nunca passa de Equipe.</summary>
+    public bool VerAtividadesDeTodos { get; set; } = true;
+    /// <summary>Criar, editar e excluir marcadores (etiquetas).</summary>
+    public bool PodeConfigurarEtiquetas { get; set; } = true;
+    /// <summary>Criar abas e alterar colunas das grades.</summary>
+    public bool PodeConfigurarGrades { get; set; } = true;
 }

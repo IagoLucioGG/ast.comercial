@@ -1,3 +1,4 @@
+using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Entidades;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -32,6 +33,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     /// <summary>Perfil de acesso do usuário da requisição (define a matriz de permissões).</summary>
     public long? PerfilAcessoIdAtual { get; set; }
 
+    /// <summary>Permissões gerais do perfil da requisição (exportar, importar, etiquetas, grades). Padrão: tudo liberado.</summary>
+    public PermissoesGerais PermissoesGeraisAtual { get; set; } = PermissoesGerais.Todas;
     /// <summary>Escopo de visibilidade do usuário sobre Negócios (ResponsavelId).</summary>
     public EscopoVisibilidade EscopoNegocio { get; set; } = EscopoVisibilidade.Todos;
 

@@ -3,6 +3,9 @@ import { odataTodos } from '@/services/api'
 import { carregarMoedas } from './moedas'
 import { LIMITE_EXPORTACAO, gerarCsv, montarTabelaCsv, nomeArquivoCsv, type ColunaCsv } from './csv'
 
+/** Marca a busca como exportação: o servidor recusa (403) quando o perfil não pode exportar. */
+const CABECALHO_EXPORTACAO = { 'X-Exportacao': 'csv' }
+
 export interface PedidoExportacao {
   entidade: string
   endpoint: string
@@ -25,7 +28,7 @@ export async function exportarCsv(pedido: PedidoExportacao): Promise<ResultadoEx
   if (pedido.expand) partes.push(`$expand=${pedido.expand}`)
 
   // Um registro além do limite basta para saber que truncou (odataTodos pagina de 100 em 100).
-  const todos = await odataTodos<unknown>(`${pedido.endpoint}?${partes.join('&')}`, LIMITE_EXPORTACAO + 100)
+  const todos = await odataTodos<unknown>(`${pedido.endpoint}?${partes.join('&')}`, LIMITE_EXPORTACAO + 100, CABECALHO_EXPORTACAO)
   const truncado = todos.length > LIMITE_EXPORTACAO
   const itens = truncado ? todos.slice(0, LIMITE_EXPORTACAO) : todos
 

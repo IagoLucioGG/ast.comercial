@@ -19,7 +19,7 @@ public partial class PropostaServico
         if (p is null) return null;
         PaginaPdf pagina;
         if (p.DocumentoGeradoEm is not null && !string.IsNullOrWhiteSpace(p.CodigoFontePreview))
-            pagina = PaginaSalva(p);
+            pagina = PaginaSalva(p, await FusoDaPropostaAsync(p, ct));
         else
         {
             var modelo = await GeradorDocumento.ModeloParaAsync(db, p, null, ct)
@@ -50,17 +50,17 @@ public partial class PropostaServico
         if (p is null) return null;
         PaginaPdf pagina;
         if (p.DocumentoGeradoEm is not null && !string.IsNullOrWhiteSpace(p.CodigoFontePreview))
-            pagina = PaginaSalva(p);
+            pagina = PaginaSalva(p, await FusoDaPropostaAsync(p, ct));
         else if (MontarDocumento(p) is { } antigo)
             // Documento anterior ao gerador (importado): só o corpo, com o layout padrão.
-            pagina = new PaginaPdf(ComComprovante(ComposicaoDocumento.Montar(null, antigo, null, GeradorDocumento.LayoutDe(p), CodigoProposta.De(p)), p), null, null, GeradorDocumento.LayoutDe(p));
+            pagina = new PaginaPdf(ComComprovante(ComposicaoDocumento.Montar(null, antigo, null, GeradorDocumento.LayoutDe(p), CodigoProposta.De(p)), p, await FusoDaPropostaAsync(p, ct)), null, null, GeradorDocumento.LayoutDe(p));
         else
             return null;
         return new ArquivoPdf(await pdf.GerarAsync(pagina, ct), NomeArquivo(p));
     }
 
-    private static PaginaPdf PaginaSalva(Proposta p)
-        => new(ComComprovante(SanitizarHtml(p.CodigoFontePreview!), p),
+    private static PaginaPdf PaginaSalva(Proposta p, TimeZoneInfo fuso)
+        => new(ComComprovante(SanitizarHtml(p.CodigoFontePreview!), p, fuso),
             string.IsNullOrWhiteSpace(p.CodigoFonteHeader) ? null : SanitizarHtml(p.CodigoFonteHeader),
             string.IsNullOrWhiteSpace(p.CodigoFonteFooter) ? null : SanitizarHtml(p.CodigoFonteFooter),
             GeradorDocumento.LayoutDe(p));
@@ -68,11 +68,11 @@ public partial class PropostaServico
     /// <summary>
     /// Proposta aceita: página final com o comprovante (quem, quando, de onde, o hash do documento aceito e a assinatura).
     /// </summary>
-    public static string ComComprovante(string html, Proposta p)
+    public static string ComComprovante(string html, Proposta p, TimeZoneInfo fuso)
     {
         if (p.StatusResposta != StatusRespostaProposta.Aceita) return html;
         string E(string? s) => System.Net.WebUtility.HtmlEncode(s ?? "—");
-        var quando = p.RespondidaEm is { } em ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(em, DateTimeKind.Utc), FusoBrasil).ToString("dd/MM/yyyy HH:mm:ss") + " (horário de Brasília)" : null;
+        var quando = p.RespondidaEm is { } em ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(em, DateTimeKind.Utc), fuso).ToString("dd/MM/yyyy HH:mm:ss") + $" ({Infrastructure.Fusos.FusoHorarioEmpresa.Descricao(fuso)})" : null;
         var assinatura = p.AssinaturaAceite is { } a && AssinaturaValida(a)
             ? $"<p style=\"margin:16px 0 4px\">Assinatura:</p><img src=\"{a}\" alt=\"Assinatura de {E(p.RespondidaPorNome)}\" style=\"max-width:320px;max-height:140px;border-bottom:1px solid #9ca3af\">"
             : "";

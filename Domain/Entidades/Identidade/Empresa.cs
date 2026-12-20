@@ -45,6 +45,11 @@ public class Empresa : EntidadeBase
 
     /// <summary>Todos os usuários precisam ter verificação em duas etapas (TOTP).</summary>
     public bool MfaObrigatorio { get; set; }
+    /// <summary>
+    /// Fuso horário da conta (id IANA, ex.: America/Sao_Paulo). Define o "hoje" das fórmulas, os horários dos
+    /// documentos e e-mails, o briefing do Ast e o horário do gatilho "Periodicamente" das automações.
+    /// </summary>
+    public string FusoHorario { get; set; } = "America/Sao_Paulo";
 
     public ICollection<Usuario> Usuarios { get; set; } = [];
     public ICollection<ValorCampo> OutrasPropriedades { get; set; } = [];

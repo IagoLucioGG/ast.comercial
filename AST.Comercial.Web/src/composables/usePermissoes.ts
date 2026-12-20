@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { definirFusoConta } from './fusoConta'
 
 /** ganharPerder, reabrir e remanejar valem só para Negócio. */
 export type AcaoPermissao = 'ver' | 'criar' | 'editar' | 'excluir' | 'ganharPerder' | 'reabrir' | 'remanejar'
@@ -25,6 +26,16 @@ export interface PermissaoEntidade {
   podeRemanejar?: boolean
 }
 
+/** Permissões gerais do perfil (valem em qualquer tela). O Administrador tem todas. */
+export interface PermissoesGeraisPerfil {
+  exportar: boolean
+  importar: boolean
+  verAtividadesDeTodos: boolean
+  configurarEtiquetas: boolean
+  configurarGrades: boolean
+}
+export type PermissaoGeralChave = keyof PermissoesGeraisPerfil
+
 /** Módulos da empresa. Com as vendas integradas ao ERP, Pedidos fica desativado para todos os perfis. */
 interface ModulosEmpresa {
   pedidos: boolean
@@ -42,6 +53,9 @@ interface MinhasPermissoes {
   administrador: boolean
   permissoes: PermissaoEntidade[]
   modulos?: ModulosEmpresa
+  gerais?: PermissoesGeraisPerfil
+  /** Fuso da conta (id IANA). */
+  fusoHorario?: string
   /** Usuários que dividem alguma equipe com o usuário logado (inclui ele). */
   equipe?: number[]
 }
@@ -93,6 +107,7 @@ function carregar(forcar = false): Promise<void> {
   emAndamento = buscarMinhas()
     .then((r) => {
       dados.value = r
+      definirFusoConta(r.fusoHorario)
       falhou.value = false
     })
     .catch(() => {
@@ -108,6 +123,7 @@ function carregar(forcar = false): Promise<void> {
 
 function limpar() {
   dados.value = null
+  definirFusoConta(null)
   falhou.value = false
 }
 
@@ -149,6 +165,15 @@ export function usePermissoes() {
   }
 
   /**
+   * Permissão geral do perfil (exportar, importar, etiquetas, abas e colunas). Sem dados carregados vale true:
+   * o servidor é quem recusa (403).
+   */
+  function podeGeral(chave: PermissaoGeralChave): boolean {
+    if (!dados.value || dados.value.administrador) return true
+    return dados.value.gerais?.[chave] !== false
+  }
+
+  /**
    * Quais registros o perfil alcança na ação. O servidor confere o registro (403);
    * aqui serve para esconder botões quando dá para saber de antemão.
    */
@@ -165,5 +190,5 @@ export function usePermissoes() {
 
   const equipe = computed<number[]>(() => dados.value?.equipe ?? (dados.value?.usuarioId ? [dados.value.usuarioId] : []))
 
-  return { carregar, limpar, pode, escopo, carregado, carregando, falhou, administrador, perfil, perfilNome, vendasIntegradas, nomeErp, equipe }
+  return { carregar, limpar, pode, podeGeral, escopo, carregado, carregando, falhou, administrador, perfil, perfilNome, vendasIntegradas, nomeErp, equipe }
 }

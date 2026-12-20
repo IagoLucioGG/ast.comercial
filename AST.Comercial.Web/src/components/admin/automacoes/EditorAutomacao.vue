@@ -4,6 +4,7 @@ import UiSlideOver from '@/components/ui/UiSlideOver.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import { useToast } from '@/composables/useToast'
 import { odataTodos } from '@/services/api'
+import { fusoDaConta, FUSO_PADRAO } from '@/composables/fusoConta'
 import {
   automacaoApi, mensagensDoErro,
   type Catalogo, type AcaoCatalogo, type AutomacaoDto, type AutomacaoEntrada, type CampoCatalogo, type GrupoVariaveis,
@@ -36,6 +37,8 @@ const gatilho = ref('')
 const impedirCascata = ref(false)
 const ativo = ref(true)
 const horario = ref('')
+/** O horário é o do relógio da conta: Brasília no padrão, ou o fuso definido em Configurações > Dados da empresa. */
+const nomeFuso = () => (fusoDaConta() === FUSO_PADRAO ? 'horário de Brasília' : `fuso ${fusoDaConta()}`)
 const blocos = ref<Bloco[]>([])
 const acoes = ref<AcaoLocal[]>([])
 const entidadeAlvo = ref('')
@@ -441,8 +444,8 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
         </p>
         <p v-if="gatilhoSel?.observacao" class="dica">{{ gatilhoSel.observacao }}</p>
         <div v-if="periodico" class="linha">
-          <label class="campo"><span>Horário (UTC) *</span><input v-model="horario" type="time" /></label>
-          <p class="dica">Executa uma vez por dia, no horário informado (UTC). Intervalos personalizados e data de início ainda não são suportados pelo motor.
+          <label class="campo"><span>Horário ({{ nomeFuso() }}) *</span><input v-model="horario" type="time" /></label>
+          <p class="dica">Executa uma vez por dia, no horário informado, no relógio da conta ({{ nomeFuso() }}). Intervalos personalizados e data de início ainda não são suportados pelo motor.
             Sem registro associado, só as ações Criar tarefa, Registrar interação, Executar webhook e Enviar e-mail (para usuário fixo ou e-mails digitados) são aceitas.</p>
         </div>
         <label class="check"><input v-model="impedirCascata" type="checkbox" />

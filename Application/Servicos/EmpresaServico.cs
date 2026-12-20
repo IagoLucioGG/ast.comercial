@@ -26,6 +26,8 @@ public class EmpresaServico(AppDbContext db, IModulosEmpresaServico modulos) : I
         var (idOriginal, empresaIdOriginal, criadoEm, ativo, chave) =
             (empresa.Id, empresa.EmpresaId, empresa.CriadoEm, empresa.Ativo, empresa.ChaveExterna);
 
+        var fusoAntes = empresa.FusoHorario;
+
         delta.Patch(empresa);
 
         // Campos de controle não podem ser alterados pelo cliente.
@@ -48,6 +50,10 @@ public class EmpresaServico(AppDbContext db, IModulosEmpresaServico modulos) : I
         empresa.Cep = Limpar(empresa.Cep, 15, "CEP");
         empresa.LogoUrl = Limpar(empresa.LogoUrl, 500, "Logo");
         empresa.NomeErp = Limpar(empresa.NomeErp, 60, "Nome do ERP");
+        var fusoNormalizado = Infrastructure.Fusos.FusoHorarioEmpresa.Normalizar(
+            string.IsNullOrWhiteSpace(empresa.FusoHorario) ? Infrastructure.Fusos.FusoHorarioEmpresa.Padrao : empresa.FusoHorario);
+        if (fusoNormalizado is null) throw new RegraNegocioException("Fuso horário inválido.");
+        empresa.FusoHorario = fusoNormalizado;
         if (empresa.Email is not null && !empresa.Email.Contains('@'))
             throw new RegraNegocioException("E-mail da empresa inválido.");
         if (empresa.LogoUrl is not null && !(empresa.LogoUrl.StartsWith("https://") || empresa.LogoUrl.StartsWith("http://") || empresa.LogoUrl.StartsWith('/')))
@@ -56,9 +62,27 @@ public class EmpresaServico(AppDbContext db, IModulosEmpresaServico modulos) : I
         PoliticaSenha.De(empresa).ValidarConfiguracao();
 
         empresa.AtualizadoEm = DateTime.UtcNow;
+        if (!string.Equals(fusoAntes, empresa.FusoHorario, StringComparison.Ordinal))
+            await RecalcularAutomacoesPeriodicasAsync(empresa, ct);
         await db.SaveChangesAsync(ct);
+        Infrastructure.Fusos.FusoHorarioEmpresa.Invalidar(empresa.Id);
         modulos.Invalidar(empresa.Id); // a mudança de "vendas integradas ao ERP" vale já na próxima requisição
         return empresa;
+    }
+
+    /// <summary>
+    /// O horário do gatilho "Periodicamente" é o relógio da conta: ao trocar o fuso, o mesmo HH:mm cai em outro instante
+    /// e a próxima execução precisa ser recalculada.
+    /// </summary>
+    private async Task RecalcularAutomacoesPeriodicasAsync(Empresa empresa, CancellationToken ct)
+    {
+        var fuso = Infrastructure.Fusos.FusoHorarioEmpresa.Resolver(empresa.FusoHorario);
+        var automacoes = await db.Automacoes.IgnoreQueryFilters()
+            .Where(a => a.EmpresaId == empresa.Id && a.Ativo && !a.Excluida
+                && a.Gatilho == TipoGatilho.Periodicamente && a.HorarioExecucao != null)
+            .ToListAsync(ct);
+        foreach (var a in automacoes)
+            a.ProximaExecucao = Infrastructure.Fusos.FusoHorarioEmpresa.ProximaOcorrencia(a.HorarioExecucao!.Value, fuso);
     }
 
     private static string? Limpar(string? valor, int max, string campo)

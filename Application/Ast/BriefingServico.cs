@@ -26,7 +26,7 @@ public interface IBriefingServico
 /// Briefing do dia montado só com regras sobre os dados (não depende do modelo de IA).
 /// Respeita a visibilidade do usuário (filtros globais) e o recorte meus/equipe/todos.
 /// </summary>
-public class BriefingServico(AppDbContext db, IIndicadoresNegocioServico indicadores) : IBriefingServico
+public class BriefingServico(AppDbContext db, IIndicadoresNegocioServico indicadores, IFusoHorarioServico fusoHorario) : IBriefingServico
 {
     private const int LimiteNegocios = 300;
 
@@ -35,8 +35,9 @@ public class BriefingServico(AppDbContext db, IIndicadoresNegocioServico indicad
         var recorte = escopo?.Trim().ToLowerInvariant() is "equipe" or "todos" ? escopo.Trim().ToLowerInvariant() : "meus";
         var responsaveis = await ContextoAst.ResponsaveisDoEscopoAsync(db, recorte, ct);
         var agora = DateTime.UtcNow;
-        var hojeIni = ContextoAst.InicioDoDiaUtc();
-        var amanhaIni = ContextoAst.InicioDoDiaUtc(1);
+        var fuso = await fusoHorario.AtualAsync(ct);
+        var hojeIni = ContextoAst.InicioDoDiaUtc(fuso);
+        var amanhaIni = ContextoAst.InicioDoDiaUtc(fuso, 1);
 
         var qNeg = db.Negocios.AsNoTracking().Abertos();
         if (responsaveis is not null) qNeg = qNeg.Where(n => n.ResponsavelId != null && responsaveis.Contains(n.ResponsavelId.Value));
@@ -83,16 +84,16 @@ public class BriefingServico(AppDbContext db, IIndicadoresNegocioServico indicad
         // ---- radar ----
         var radar = new List<ItemRadarDto>();
         radar.AddRange(atrasadas.Select(a => new ItemRadarDto("atividade_atrasada", a.Titulo,
-            Detalhe($"Venceu em {ContextoAst.ParaLocal(a.DataVencimento!.Value):dd/MM}", a.Negocio),
+            Detalhe($"Venceu em {ContextoAst.ParaLocal(a.DataVencimento!.Value, fuso):dd/MM}", a.Negocio),
             a.NegocioId is { } nid ? $"/negocios/{nid}" : "/atividades", "risco", a.DataVencimento, a.Id)));
         radar.AddRange(emRisco.Take(5).Select(x => new ItemRadarDto("negocio_risco", x.a.Titulo,
             $"{x.a.Cliente} · saúde {x.i!.Saude}% · {x.i.Motivos.FirstOrDefault()}", $"/negocios/{x.a.Id}", "risco", null)));
         radar.AddRange(hoje.Select(a => new ItemRadarDto("atividade_hoje", a.Titulo,
-            Detalhe($"Hoje às {ContextoAst.ParaLocal(a.DataVencimento!.Value):HH:mm}", a.Negocio),
+            Detalhe($"Hoje às {ContextoAst.ParaLocal(a.DataVencimento!.Value, fuso):HH:mm}", a.Negocio),
             a.NegocioId is { } nid ? $"/negocios/{nid}" : "/atividades", "atencao", a.DataVencimento, a.Id)));
         radar.AddRange(propostas.Select(p => new ItemRadarDto("proposta_vencendo",
             p.Titulo ?? $"Proposta #{p.Numero ?? p.Id}",
-            $"{p.Cliente} · {ContextoAst.Moeda(p.Valor)} · vence {ContextoAst.ParaLocal(p.DataExpiracao!.Value):dd/MM}",
+            $"{p.Cliente} · {ContextoAst.Moeda(p.Valor)} · vence {ContextoAst.ParaLocal(p.DataExpiracao!.Value, fuso):dd/MM}",
             $"/propostas/{p.Id}", "atencao", p.DataExpiracao)));
 
         // ---- clientes em destaque: maior valor em aberto ----

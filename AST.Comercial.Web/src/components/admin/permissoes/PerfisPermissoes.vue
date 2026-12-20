@@ -6,8 +6,8 @@ import { useToast } from '@/composables/useToast'
 import { usePermissoes } from '@/composables/usePermissoes'
 import '../comum/admin-comum.css'
 import {
-  ESCOPOS, amplitude, carregarCatalogo, carregarMatriz, salvarMatriz, listarPerfis, criarPerfil, atualizarPerfil, excluirPerfil,
-  type EntidadeCatalogo, type LinhaPermissao, type EscopoChave, type PerfilAcesso,
+  ESCOPOS, amplitude, carregarCatalogo, carregarMatriz, salvarMatriz, listarPerfis, criarPerfil, atualizarPerfil, excluirPerfil, salvarGerais,
+  type EntidadeCatalogo, type LinhaPermissao, type EscopoChave, type PerfilAcesso, type PermissoesGerais,
 } from './permissoesApi'
 
 type CampoAcao = 'podeVer' | 'podeCriar' | 'podeEditar' | 'podeExcluir' | 'podeGanharPerder' | 'podeReabrir' | 'podeRemanejar'
@@ -247,6 +247,32 @@ async function confirmarExcluir() {
   }
 }
 
+// ---- permissões gerais (valem em qualquer entidade; salvam na hora, separadas da matriz)
+const GERAIS: { chave: keyof PermissoesGerais; rotulo: string; ajuda: string }[] = [
+  { chave: 'exportar', rotulo: 'Exportar grades', ajuda: 'Baixar CSV das listas.' },
+  { chave: 'importar', rotulo: 'Importar planilhas', ajuda: 'Usar a importação de dados.' },
+  { chave: 'verAtividadesDeTodos', rotulo: 'Ver atividades de todos', ajuda: 'Desligada, o escopo de atividades não passa de "Da equipe".' },
+  { chave: 'configurarEtiquetas', rotulo: 'Configurar marcadores (etiquetas)', ajuda: 'Criar, editar e excluir etiquetas. Aplicá-las nos registros segue a matriz.' },
+  { chave: 'configurarGrades', rotulo: 'Criar abas e alterar colunas das grades', ajuda: 'Abas salvas e escolha de colunas das listas.' },
+]
+const salvandoGerais = ref(false)
+
+async function alternarGeral(chave: keyof PermissoesGerais, valor: boolean) {
+  const alvo = perfilAtivo.value
+  if (!alvo || alvo.administrador || salvandoGerais.value) return
+  salvandoGerais.value = true
+  try {
+    const atualizado = await salvarGerais(alvo.id, { ...alvo.gerais, [chave]: valor })
+    const i = perfis.value.findIndex((p) => p.id === alvo.id)
+    if (i >= 0) perfis.value[i] = atualizado
+    void permissoesProprias.carregar(true)
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Não foi possível salvar a permissão.')
+  } finally {
+    salvandoGerais.value = false
+  }
+}
+
 const ACOES = [['podeVer', 'Ver'], ['podeCriar', 'Criar'], ['podeEditar', 'Editar'], ['podeExcluir', 'Excluir']] as const
 const ESCOPOS_COLUNAS = [['escopo', 'Ver quais', 'podeVer'], ['escopoEditar', 'Editar quais', 'podeEditar'], ['escopoExcluir', 'Excluir quais', 'podeExcluir']] as const
 
@@ -304,6 +330,18 @@ onMounted(carregar)
               <button v-if="!perfilAtivo.administrador" type="button" class="adm-btn perigo" @click="abrirExcluir"><i class="mdi mdi-delete-outline" aria-hidden="true"></i> Excluir</button>
             </div>
           </header>
+
+          <fieldset class="perm-gerais" :disabled="somenteLeitura || salvandoGerais">
+            <legend>Permissões gerais</legend>
+            <label v-for="g in GERAIS" :key="g.chave" class="perm-geral">
+              <input
+                type="checkbox"
+                :checked="somenteLeitura || perfilAtivo.gerais?.[g.chave] !== false"
+                @change="alternarGeral(g.chave, ($event.target as HTMLInputElement).checked)"
+              />
+              <span><strong>{{ g.rotulo }}</strong><small>{{ g.ajuda }}</small></span>
+            </label>
+          </fieldset>
 
           <div v-if="carregandoMatriz" class="adm-vazio" role="status">Carregando matriz…</div>
           <div v-else class="adm-tabela-wrap">
@@ -452,6 +490,12 @@ onMounted(carregar)
 .perm-cabecalho { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .perm-cabecalho h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; }
 .perm-acoes-perfil { display: flex; gap: 6px; flex-wrap: wrap; }
+.perm-gerais { border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px 18px; }
+.perm-gerais legend { padding: 0 6px; font-size: 12px; color: var(--text-muted); }
+.perm-geral { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.perm-geral input { margin-top: 2px; }
+.perm-geral strong { display: block; font-size: 13px; font-weight: 500; color: var(--text-primary); }
+.perm-geral small { display: block; font-size: 12px; color: var(--text-muted); margin-top: 1px; }
 .perm-descricao { margin: 4px 0 0; font-size: 13px; color: var(--text-secondary); }
 .perm-tabela { table-layout: auto; }
 .perm-col { width: 64px; text-align: center; }

@@ -25,7 +25,7 @@ public interface IAssistenteAst
 /// O Ast: recebe a pergunta, conversa com o modelo configurado e executa as ferramentas de consulta
 /// pedidas por ele, até ter uma resposta final. Só lê dados; nunca altera nada.
 /// </summary>
-public class AssistenteAst(AppDbContext db, IClienteLlm llm, IIndicadoresNegocioServico indicadores) : IAssistenteAst
+public class AssistenteAst(AppDbContext db, IClienteLlm llm, IIndicadoresNegocioServico indicadores, IFusoHorarioServico fusoHorario) : IAssistenteAst
 {
     public const int MaxRodadas = 6;
     public const int MaxChamadasPorRodada = 8;
@@ -102,7 +102,7 @@ public class AssistenteAst(AppDbContext db, IClienteLlm llm, IIndicadoresNegocio
         }
         mensagens.Add(MensagemLlm.Usuario(pergunta));
 
-        var ferramentas = new FerramentasAst(db, indicadores);
+        var ferramentas = new FerramentasAst(db, indicadores, await fusoHorario.AtualAsync(ct));
         var usadas = new List<string>();
         for (var rodada = 0; rodada < MaxRodadas; rodada++)
         {
@@ -165,14 +165,16 @@ public class AssistenteAst(AppDbContext db, IClienteLlm llm, IIndicadoresNegocio
 
     private async Task<string> PromptSistemaAsync(CancellationToken ct)
     {
-        var agora = ContextoAst.AgoraLocal();
+        var fuso = await fusoHorario.AtualAsync(ct);
+        var agora = ContextoAst.AgoraLocal(fuso);
+        var nomeFuso = Infrastructure.Fusos.FusoHorarioEmpresa.Descricao(fuso);
         var nome = db.UsuarioNomeAtual ?? "usuário";
         var perfil = db.PerfilAtual?.ToString() ?? "Usuário";
         var empresa = await db.Empresas.AsNoTracking().Where(e => e.Id == db.EmpresaIdAtual).Select(e => e.Nome).FirstOrDefaultAsync(ct);
         return $"""
             Você é o Ast, o copiloto de vendas do AST Comercial, um CRM.
             Empresa: {empresa ?? "-"}. Usuário: {nome} (perfil {perfil}).
-            Agora: {agora.ToString("dddd, dd/MM/yyyy HH:mm", ContextoAst.PtBr)} (horário de Brasília).
+            Agora: {agora.ToString("dddd, dd/MM/yyyy HH:mm", ContextoAst.PtBr)} ({nomeFuso}).
 
             Regras:
             - Responda em português do Brasil, curto e direto, como um colega de vendas experiente. Use listas quando ajudar.

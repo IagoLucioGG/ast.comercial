@@ -318,13 +318,13 @@ onMounted(() => { carregarAbas(); carregarSchema() })
     <div class="tabs-bar">
       <div class="tabs-bar-header">
         <button class="tab" :class="{ active: abaAtiva === null }" @click="verTodos">Todos</button>
-        <button class="tab tab-add" @click="abrirModalNova" title="Nova aba" aria-label="Nova aba"><i class="mdi mdi-plus" aria-hidden="true"></i></button>
+        <button v-if="permissoes.podeGeral('configurarGrades')" class="tab tab-add" @click="abrirModalNova" title="Nova aba" aria-label="Nova aba"><i class="mdi mdi-plus" aria-hidden="true"></i></button>
       </div>
       <div v-for="aba in abas" :key="aba.Id" class="tab-wrapper">
         <button class="tab" :class="{ active: abaAtiva === aba.Id }" @click="selecionarAba(aba)">
           {{ aba.Nome }}
           <i v-if="travadaParaMim(aba)" class="mdi mdi-lock-outline tab-trava" title="Aba compartilhada: só quem criou altera" aria-label="Só quem criou altera"></i>
-          <span class="tab-menu-trigger" role="button" :aria-label="`Ações da aba ${aba.Nome}`" @click.stop="toggleMenuAba(aba.Id, $event)"><i class="mdi mdi-dots-vertical"></i></span>
+          <span v-if="permissoes.podeGeral('configurarGrades')" class="tab-menu-trigger" role="button" :aria-label="`Ações da aba ${aba.Nome}`" @click.stop="toggleMenuAba(aba.Id, $event)"><i class="mdi mdi-dots-vertical"></i></span>
         </button>
         <div v-if="menuAbaAberta === aba.Id" class="tab-dropdown">
           <p class="tab-dropdown-title">Ações da aba</p>

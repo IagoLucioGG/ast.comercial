@@ -26,6 +26,7 @@ public class EmpresaConfiguracao : IEntityTypeConfiguration<Empresa>
 
         builder.Property(e => e.SenhaTamanhoMinimo).HasDefaultValue(8);
         builder.Property(e => e.SenhaAvisoDias).HasDefaultValue(7);
+        builder.Property(e => e.FusoHorario).IsRequired().HasMaxLength(64).HasDefaultValue("America/Sao_Paulo");
         builder.HasIndex(e => e.Cnpj).IsUnique();
     }
 }

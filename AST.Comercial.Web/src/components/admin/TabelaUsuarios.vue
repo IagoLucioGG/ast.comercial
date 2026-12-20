@@ -174,15 +174,58 @@ async function salvar() {
 const alvoStatus = ref<Usuario | null>(null)
 const statusAberto = ref(false)
 const mudandoStatus = ref(false)
-function pedirStatus(u: Usuario) {
-  if (u.Ativo) { alvoStatus.value = u; statusAberto.value = true } else { void aplicarStatus(u, true) }
+
+// Ao desativar, a carteira do usuário (o que ele tem em andamento) pode ir para outro usuário ativo.
+interface Carteira { clientes: number; negociosAbertos: number; atividadesAbertas: number; propostasAbertas: number }
+const carteira = ref<Carteira | null>(null)
+const destinoCarteira = ref<number | ''>('')
+const transferir = ref({ clientes: true, negocios: true, atividades: true, propostas: true })
+const destinosCarteira = computed(() => usuarios.value.filter((u) => u.Ativo && u.Id !== alvoStatus.value?.Id))
+const tiposCarteira = computed(() => {
+  const c = carteira.value
+  if (!c) return []
+  return [
+    { chave: 'clientes' as const, rotulo: 'Clientes', qtd: c.clientes },
+    { chave: 'negocios' as const, rotulo: 'Negócios abertos', qtd: c.negociosAbertos },
+    { chave: 'atividades' as const, rotulo: 'Atividades abertas', qtd: c.atividadesAbertas },
+    { chave: 'propostas' as const, rotulo: 'Propostas abertas', qtd: c.propostasAbertas },
+  ].filter((t) => t.qtd > 0)
+})
+const aTransferir = computed(() => tiposCarteira.value.filter((t) => transferir.value[t.chave]))
+
+async function pedirStatus(u: Usuario) {
+  if (!u.Ativo) { void aplicarStatus(u, true); return }
+  alvoStatus.value = u
+  carteira.value = null
+  destinoCarteira.value = ''
+  transferir.value = { clientes: true, negocios: true, atividades: true, propostas: true }
+  statusAberto.value = true
+  try {
+    carteira.value = await apiRequest<Carteira>('GET', `/api/usuarios/${u.Id}/carteira`)
+  } catch {
+    carteira.value = null // sem as quantidades, desativa sem oferecer a transferência
+  }
 }
 async function aplicarStatus(u: Usuario, ativo: boolean) {
   if (mudandoStatus.value) return
+  if (!ativo && aTransferir.value.length > 0 && destinoCarteira.value === '') {
+    toast.warning('Escolha quem recebe a carteira ou desmarque os itens.')
+    return
+  }
   mudandoStatus.value = true
   try {
+    if (!ativo && aTransferir.value.length > 0) {
+      const t = transferir.value
+      const marcado = (chave: keyof typeof t, qtd: number) => t[chave] && qtd > 0
+      const c = carteira.value!
+      await apiRequest('POST', `/api/usuarios/${u.Id}/transferir-carteira`, {
+        destinoId: Number(destinoCarteira.value),
+        clientes: marcado('clientes', c.clientes), negocios: marcado('negocios', c.negociosAbertos),
+        atividades: marcado('atividades', c.atividadesAbertas), propostas: marcado('propostas', c.propostasAbertas),
+      })
+    }
     await odataRequest('PATCH', `Usuarios(${u.Id})`, { Ativo: ativo })
-    toast.success(ativo ? 'Usuário ativado.' : 'Usuário desativado.')
+    toast.success(ativo ? 'Usuário ativado.' : (aTransferir.value.length ? 'Usuário desativado e carteira transferida.' : 'Usuário desativado.'))
     statusAberto.value = false
     await carregar()
   } catch (e) {
@@ -345,6 +388,21 @@ async function copiarSenha() {
 
     <UiModal v-model="statusAberto" titulo="Desativar usuário" largura="440px">
       <p class="txt">Desativar <strong>{{ alvoStatus?.Nome }}</strong>? O usuário perde o acesso e sai das listas de seleção. Dá para reativar depois.</p>
+      <fieldset v-if="tiposCarteira.length" class="carteira">
+        <legend>Transferir a carteira</legend>
+        <p class="txt">Este usuário é responsável por itens em andamento. Escolha o que passa para outro usuário ativo.</p>
+        <label v-for="t in tiposCarteira" :key="t.chave" class="carteira-item">
+          <input v-model="transferir[t.chave]" type="checkbox" />
+          <span>{{ t.rotulo }} ({{ t.qtd }})</span>
+        </label>
+        <div class="adm-campo">
+          <label for="us-destino">Quem recebe</label>
+          <select id="us-destino" v-model="destinoCarteira" class="adm-select" :disabled="!aTransferir.length">
+            <option value="">(escolha)</option>
+            <option v-for="d in destinosCarteira" :key="d.Id" :value="d.Id">{{ d.Nome }}</option>
+          </select>
+        </div>
+      </fieldset>
       <template #rodape>
         <button class="adm-btn" @click="statusAberto = false">Cancelar</button>
         <button class="adm-btn perigo" :disabled="mudandoStatus" @click="alvoStatus && aplicarStatus(alvoStatus, false)">{{ mudandoStatus ? 'Desativando...' : 'Desativar' }}</button>
@@ -380,6 +438,10 @@ async function copiarSenha() {
 </template>
 
 <style scoped>
+.carteira { margin: 14px 0 0; border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.carteira legend { padding: 0 6px; font-size: 12px; color: var(--text-muted); }
+.carteira-item { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.carteira-item input { accent-color: var(--accent); }
 .txt { font-size: 14px; color: var(--text-secondary); line-height: 1.5; }
 .linha-senha { display: flex; gap: 6px; align-items: center; }
 .mfa-on { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #22c55e; }

@@ -53,7 +53,11 @@ public static partial class CarregadorDadosDocumento
         var (personalizados, campos) = await PersonalizadosAsync(db, registros, ct);
         void Extras(RegistroDocumento r, EntidadeAlvo alvo, long? registroId) => AdicionarPersonalizados(r, personalizados, campos, alvo, registroId);
 
-        var dados = new DadosDocumento { SimboloMoeda = moeda?.Simbolo ?? (moeda?.Codigo is "BRL" or null ? "R$" : moeda.Codigo) };
+        var dados = new DadosDocumento
+        {
+            SimboloMoeda = moeda?.Simbolo ?? (moeda?.Codigo is "BRL" or null ? "R$" : moeda.Codigo),
+            Fuso = await Infrastructure.Fusos.FusoHorarioEmpresa.ObterAsync(db, p.EmpresaId, ct),
+        };
         var totais = itens.ToDictionary(i => i.Id, TotalItem);
         var subtotal = totais.Values.Sum();
 

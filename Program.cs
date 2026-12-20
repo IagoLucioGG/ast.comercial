@@ -116,6 +116,8 @@ builder.Services.AddHttpClient<AST.Comercial.Application.Clientes.ICnpjConsulta,
 });
 builder.Services.AddScoped<IPedidoServico, PedidoServico>();
 builder.Services.AddScoped<IValorCampoRegistroServico, ValorCampoRegistroServico>();
+builder.Services.AddScoped<ICarteiraUsuarioServico, CarteiraUsuarioServico>();
+builder.Services.AddScoped<IFusoHorarioServico, AST.Comercial.Infrastructure.Fusos.FusoHorarioServico>();
 builder.Services.AddScoped<IModulosEmpresaServico, AST.Comercial.Infrastructure.Autorizacao.ModulosEmpresaServico>();
 builder.Services.AddScoped<IMoedaServico, MoedaServico>();
 builder.Services.AddSingleton<AST.Comercial.Application.Importacoes.ExecutorImportacao>();

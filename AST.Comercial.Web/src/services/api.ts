@@ -247,11 +247,11 @@ export function montarQuery(opcoes: Record<string, string | number | boolean | u
  * Aceita tanto a resposta OData ({ value: [...] }) quanto as rotas "@" que devolvem array puro.
  * `maximo` limita o total de itens (padrão 2000) para evitar carregar tabelas enormes por engano.
  */
-export async function odataTodos<T>(path: string, maximo = 2000): Promise<T[]> {
+export async function odataTodos<T>(path: string, maximo = 2000, cabecalhos?: Record<string, string>): Promise<T[]> {
   const sep = path.includes('?') ? '&' : '?'
   const itens: T[] = []
   for (let skip = 0; skip < maximo; skip += 100) {
-    const r = await odataRequest<unknown>('GET', `${path}${sep}$top=100&$skip=${skip}`)
+    const r = await odataRequest<unknown>('GET', `${path}${sep}$top=100&$skip=${skip}`, undefined, cabecalhos)
     const pagina: T[] = Array.isArray(r) ? (r as T[]) : (((r as { value?: T[] } | null)?.value) ?? [])
     itens.push(...pagina)
     if (pagina.length < 100) break

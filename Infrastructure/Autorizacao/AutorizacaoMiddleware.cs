@@ -49,7 +49,19 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
             return;
         }
 
+        // Exportação: o front marca as buscas que alimentam o CSV com este cabeçalho. Perfil sem "Exportar" é recusado.
+        if (context.Request.Headers.ContainsKey(CabecalhoExportacao) && !db.PermissoesGeraisAtual.Exportar)
+        {
+            await NegarPermissaoGeralAsync(context, PermissaoGeral.Exportar);
+            return;
+        }
+
         var regra = MapaPermissaoRotas.Resolver(context.Request.Method, caminho, context.Request.Query, db.UsuarioIdAtual);
+        if (regra.Geral is { } geral && !db.PermissoesGeraisAtual.Tem(geral))
+        {
+            await NegarPermissaoGeralAsync(context, geral);
+            return;
+        }
         if (regra.Tipo == TipoRegra.Livre)
         {
             await next(context);
@@ -81,6 +93,25 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
 
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         await context.Response.WriteAsJsonAsync(new { erro = mensagem, status = 403 });
+    }
+
+    /// <summary>Cabeçalho que marca uma busca feita para exportar a grade (CSV).</summary>
+    public const string CabecalhoExportacao = "X-Exportacao";
+
+    private static string DescricaoDaPermissaoGeral(PermissaoGeral g) => g switch
+    {
+        PermissaoGeral.Exportar => "exportar",
+        PermissaoGeral.Importar => "importar planilhas",
+        PermissaoGeral.VerAtividadesDeTodos => "ver atividades de todos",
+        PermissaoGeral.ConfigurarEtiquetas => "configurar marcadores",
+        PermissaoGeral.ConfigurarGrades => "criar abas e alterar colunas das grades",
+        _ => "executar esta ação",
+    };
+
+    private static async Task NegarPermissaoGeralAsync(HttpContext context, PermissaoGeral geral)
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(new { erro = $"Seu perfil não tem permissão para {DescricaoDaPermissaoGeral(geral)}.", status = 403 });
     }
 
     private static bool Permitido(

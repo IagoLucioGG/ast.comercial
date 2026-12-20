@@ -95,6 +95,8 @@ builder.Services.AddScoped<IEquipeServico, EquipeServico>();
 builder.Services.AddScoped<IDepartamentoServico, DepartamentoServico>();
 builder.Services.AddScoped<ICargoServico, CargoServico>();
 builder.Services.AddScoped<IFormularioServico, FormularioServico>();
+builder.Services.AddScoped<IFormularioExternoServico, FormularioExternoServico>();
+builder.Services.AddScoped<IFormularioExternoPublicoServico, FormularioExternoPublicoServico>();
 builder.Services.AddScoped<IFluxoAprovacaoServico, FluxoAprovacaoServico>();
 builder.Services.AddScoped<IIntegracaoServico, IntegracaoServico>();
 builder.Services.AddScoped<IIntegracaoEventoPublicador, AST.Comercial.Infrastructure.Integracoes.IntegracaoEventoPublicador>();

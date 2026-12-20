@@ -577,6 +577,63 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.ToTable("CampoFormulario");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.CampoFormularioExterno", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("CampoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Entidade")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("FormularioExternoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("NomeCampoFixo")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<bool>("Obrigatorio")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Rotulo")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampoId");
+
+                    b.HasIndex("FormularioExternoId");
+
+                    b.ToTable("CampoFormularioExterno");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.Cargo", b =>
                 {
                     b.Property<long>("Id")
@@ -1175,6 +1232,61 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Empresa");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.EnvioFormularioExterno", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<long>("ClienteId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ClienteNome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("ClienteNovo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("FormularioExternoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("NegocioId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("NegocioTitulo")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<long?>("PessoaContatoId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FormularioExternoId", "CriadoEm");
+
+                    b.ToTable("EnvioFormularioExterno");
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.EnvioProposta", b =>
@@ -2053,6 +2165,100 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Formulario");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.FormularioExterno", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<int>("ContadorRodizio")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Duplicados")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("EtapaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("EtiquetaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("FunilId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Introducao")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("MensagemAgradecimento")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<long?>("ResponsavelId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Titulo")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("UrlRedirecionamento")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.PrimitiveCollection<List<long>>("UsuariosRodizio")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId");
+
+                    b.HasIndex("EtapaId");
+
+                    b.HasIndex("EtiquetaId");
+
+                    b.HasIndex("FunilId");
+
+                    b.HasIndex("ResponsavelId");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.ToTable("FormularioExterno");
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.Funil", b =>
@@ -5519,6 +5725,24 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Navigation("SecaoFormulario");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.CampoFormularioExterno", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.Campo", "Campo")
+                        .WithMany()
+                        .HasForeignKey("CampoId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("AST.Comercial.Domain.Entidades.FormularioExterno", "FormularioExterno")
+                        .WithMany("Campos")
+                        .HasForeignKey("FormularioExternoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Campo");
+
+                    b.Navigation("FormularioExterno");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.ChecklistEtapa", b =>
                 {
                     b.HasOne("AST.Comercial.Domain.Entidades.EtapaFunil", "EtapaFunil")
@@ -5650,6 +5874,17 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Navigation("DepartamentoPai");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.EnvioFormularioExterno", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.FormularioExterno", "FormularioExterno")
+                        .WithMany()
+                        .HasForeignKey("FormularioExternoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("FormularioExterno");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.EnvioProposta", b =>
                 {
                     b.HasOne("AST.Comercial.Domain.Entidades.Proposta", "Proposta")
@@ -5747,6 +5982,31 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Integracao");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.FormularioExterno", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.EtapaFunil", null)
+                        .WithMany()
+                        .HasForeignKey("EtapaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AST.Comercial.Domain.Entidades.Etiqueta", null)
+                        .WithMany()
+                        .HasForeignKey("EtiquetaId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("AST.Comercial.Domain.Entidades.Funil", null)
+                        .WithMany()
+                        .HasForeignKey("FunilId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AST.Comercial.Domain.Entidades.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("ResponsavelId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.GraficoRelatorio", b =>
@@ -6516,6 +6776,11 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Navigation("Campos");
 
                     b.Navigation("Secoes");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.FormularioExterno", b =>
+                {
+                    b.Navigation("Campos");
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.Funil", b =>

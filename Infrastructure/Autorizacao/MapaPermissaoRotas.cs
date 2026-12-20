@@ -108,6 +108,7 @@ public static partial class MapaPermissaoRotas
         ["formularios"] = new(CatalogoEntidades.Formulario, LeituraLivre: true),
         ["secoesformulario"] = new(CatalogoEntidades.Formulario, LeituraLivre: true, Filho: true),
         ["camposformulario"] = new(CatalogoEntidades.Formulario, LeituraLivre: true, Filho: true),
+        ["formularios-externos"] = new(CatalogoEntidades.Formulario),
         ["modelosdocumento"] = new(CatalogoEntidades.ModeloDocumento, AltProposta),
         ["secoesmodelo"] = new(CatalogoEntidades.ModeloDocumento, AltProposta, Filho: true),
         ["fluxosaprovacao"] = new(CatalogoEntidades.FluxoAprovacao),

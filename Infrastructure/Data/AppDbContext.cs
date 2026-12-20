@@ -150,6 +150,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ValorCampo> ValoresCampo => Set<ValorCampo>();
     public DbSet<ConfiguracaoCampo> ConfiguracoesCampo => Set<ConfiguracaoCampo>();
     public DbSet<Formulario> Formularios => Set<Formulario>();
+    public DbSet<FormularioExterno> FormulariosExternos => Set<FormularioExterno>();
+    public DbSet<CampoFormularioExterno> CamposFormularioExterno => Set<CampoFormularioExterno>();
+    public DbSet<EnvioFormularioExterno> EnviosFormularioExterno => Set<EnvioFormularioExterno>();
     public DbSet<SecaoFormulario> SecoesFormulario => Set<SecaoFormulario>();
     public DbSet<CampoFormulario> CamposFormulario => Set<CampoFormulario>();
     public DbSet<ModeloDocumento> ModelosDocumento => Set<ModeloDocumento>();

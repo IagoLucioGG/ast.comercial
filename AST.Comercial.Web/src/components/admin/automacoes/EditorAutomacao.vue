@@ -20,7 +20,9 @@ interface AcaoLocal {
 }
 interface Opcao { id: number; nome: string }
 
-const props = defineProps<{ modelValue: boolean; automacaoId: number | null; entidade: string; catalogo: Catalogo }>()
+/** modelo: preenchimento inicial de uma automação nova (ex.: "Etapa mudou" já filtrada por uma etapa). */
+export interface ModeloAutomacao { nome?: string; gatilho?: string; condicoes?: Condicao[] }
+const props = defineProps<{ modelValue: boolean; automacaoId: number | null; entidade: string; catalogo: Catalogo; modelo?: ModeloAutomacao | null }>()
 const emit = defineEmits<{ 'update:modelValue': [v: boolean]; salvo: [a: AutomacaoDto] }>()
 const toast = useToast()
 
@@ -84,8 +86,23 @@ async function carregarOpcoes() {
     } catch { return [] }
   }
   const filtroCampos = encodeURIComponent(`EntidadeAlvo eq '${entidadeAlvo.value}' and Nativo eq false and Ativo eq true and Formula eq null`)
+  // Etapas com o nome do funil ("Funil › Etapa"): vários funis podem ter etapas com o mesmo nome.
+  const lerEtapas = async (): Promise<Opcao[]> => {
+    try {
+      const [fs, es] = await Promise.all([
+        odataTodos<Record<string, unknown>>('Negocios@Funis?$orderby=Id'),
+        odataTodos<Record<string, unknown>>('Negocios@Etapas?$orderby=Id'),
+      ])
+      const nomesFunil = new Map(fs.map((f) => [Number(f.id ?? f.Id), String(f.nome ?? f.Nome ?? '')]))
+      return es.map((x) => {
+        const funil = nomesFunil.get(Number(x.funilId ?? x.FunilId))
+        const nomeEtapa = String(x.nome ?? x.Nome ?? '')
+        return { id: Number(x.id ?? x.Id), nome: funil ? `${funil} › ${nomeEtapa}` : nomeEtapa }
+      })
+    } catch { return [] }
+  }
   const [s, e, t, ta, us, mp, cp] = await Promise.all([
-    ler('Negocios@Status?$orderby=Id'), ler('Negocios@Etapas?$orderby=Id'), ler('Etiquetas?$orderby=Id'), ler('Atividades@Tipos'),
+    ler('Negocios@Status?$orderby=Id'), lerEtapas(), ler('Etiquetas?$orderby=Id'), ler('Atividades@Tipos'),
     ler('Usuarios?$select=Id,Nome&$orderby=Nome'), ler('Negocios@MotivosPerda?$orderby=Id'),
     ler(`Campos?$filter=${filtroCampos}&$select=Id,Nome&$orderby=Nome`),
   ])
@@ -101,6 +118,12 @@ function reiniciar() {
   blocos.value = [{ uid: ++seq, condicoes: [] }]
   acoes.value = []
   novaAcaoTipo.value = ''
+  const m = props.automacaoId ? null : props.modelo
+  if (m) {
+    nome.value = m.nome ?? ''
+    gatilho.value = m.gatilho ?? ''
+    if (m.condicoes?.length) blocos.value = [{ uid: ++seq, condicoes: m.condicoes.map((c) => ({ ...c })) }]
+  }
 }
 
 function preencher(a: AutomacaoDto) {
@@ -392,6 +415,10 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
                     <option v-for="op in campoCat(c.campo)?.opcoes ?? []" :key="op" :value="op">{{ op }}</option>
                   </select>
                   <input v-else-if="tipoInput(c) === 'data'" v-model="c.valor" type="date" :aria-label="`Valor da condição ${ci + 1}`" />
+                  <select v-else-if="c.campo === 'EtapaId' && entidadeAlvo === 'Negocio' && etapas.length" v-model="c.valor" :aria-label="`Etapa da condição ${ci + 1}`">
+                    <option value="">Selecione...</option>
+                    <option v-for="o in etapas" :key="o.id" :value="String(o.id)">{{ o.nome }}</option>
+                  </select>
                   <input v-else-if="tipoInput(c) === 'numero'" v-model="c.valor" type="number" step="any" :aria-label="`Valor da condição ${ci + 1}`" />
                   <input v-else v-model="c.valor" :aria-label="`Valor da condição ${ci + 1}`" placeholder="Valor" />
                 </template>

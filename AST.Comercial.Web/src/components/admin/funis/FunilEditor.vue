@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { apiRequest, montarQuery, odataRequest } from '@/services/api'
 import { campo, lista, mensagemErro, type Registro } from '@/composables/useEntidadeDetalhe'
 import { useToast } from '@/composables/useToast'
@@ -14,6 +15,9 @@ export interface FunilReg {
   remanejamento: 'Todos' | 'Nenhum' | 'Lista'; funisDestino: number[]
   /** Formulário da aba Dados dos negócios e formulário rápido do "Novo negócio" (vazio = padrão / nenhum). */
   formularioId: number | null; formularioRapidoId: number | null
+  /** Opções do funil: o que se pode fazer com os negócios dele e as visualizações da tela de negócios. */
+  podeGanhar: boolean; podePerder: boolean; podeGerarPropostas: boolean
+  permiteKanban: boolean; permiteTabela: boolean
 }
 
 /** todosFunis: os demais funis, para a escolha dos destinos do remanejamento. */
@@ -23,6 +27,7 @@ const emit = defineEmits<{ alterado: []; arquivado: [] }>()
 interface Etapa { id: number; nome: string; ordem: number; dias: number | null; salvando: boolean }
 
 const toast = useToast()
+const router = useRouter()
 const nome = ref('')
 const descricao = ref('')
 const proibirRetorno = ref(false)
@@ -39,6 +44,11 @@ const remanejamento = ref<FunilReg['remanejamento']>('Todos')
 const funisDestino = ref<number[]>([])
 const formularioId = ref<number | null>(null)
 const formularioRapidoId = ref<number | null>(null)
+const podeGanhar = ref(true)
+const podePerder = ref(true)
+const podeGerarPropostas = ref(true)
+const permiteKanban = ref(true)
+const permiteTabela = ref(true)
 const formulariosNegocio = ref<{ id: number; nome: string; padrao: boolean }[]>([])
 
 // Opções das listas de acesso (carregadas ao abrir o editor).
@@ -85,7 +95,10 @@ const sujo = computed(() =>
   || ganharUltima.value !== props.funil.ganharUltima || remanejamento.value !== props.funil.remanejamento
   || !mesmaLista(usuarios.value, props.funil.usuarios) || !mesmaLista(equipes.value, props.funil.equipes)
   || !mesmaLista(perfis.value, props.funil.perfis) || !mesmaLista(funisDestino.value, props.funil.funisDestino)
-  || formularioId.value !== props.funil.formularioId || formularioRapidoId.value !== props.funil.formularioRapidoId)
+  || formularioId.value !== props.funil.formularioId || formularioRapidoId.value !== props.funil.formularioRapidoId
+  || podeGanhar.value !== props.funil.podeGanhar || podePerder.value !== props.funil.podePerder
+  || podeGerarPropostas.value !== props.funil.podeGerarPropostas
+  || permiteKanban.value !== props.funil.permiteKanban || permiteTabela.value !== props.funil.permiteTabela)
 
 function preencher() {
   nome.value = props.funil.nome
@@ -104,6 +117,11 @@ function preencher() {
   funisDestino.value = [...props.funil.funisDestino]
   formularioId.value = props.funil.formularioId
   formularioRapidoId.value = props.funil.formularioRapidoId
+  podeGanhar.value = props.funil.podeGanhar
+  podePerder.value = props.funil.podePerder
+  podeGerarPropostas.value = props.funil.podeGerarPropostas
+  permiteKanban.value = props.funil.permiteKanban
+  permiteTabela.value = props.funil.permiteTabela
 }
 
 async function carregarEtapas() {
@@ -126,6 +144,7 @@ async function salvarFunil() {
   const n = nome.value.trim()
   if (!n) { toast.error('Informe o nome do funil.'); return }
   if (remanejamento.value === 'Lista' && !funisDestino.value.length) { toast.error('Escolha ao menos um funil de destino para o remanejamento.'); return }
+  if (!permiteKanban.value && !permiteTabela.value) { toast.error('Marque ao menos uma visualização (Kanban ou Tabela).'); return }
   salvandoFunil.value = true
   try {
     await odataRequest('PATCH', `Funis(${props.funil.id})`, {
@@ -135,6 +154,8 @@ async function salvarFunil() {
       UsuariosPermitidos: usuarios.value, EquipesPermitidas: equipes.value, PerfisPermitidos: perfis.value,
       Remanejamento: remanejamento.value, FunisDestino: remanejamento.value === 'Lista' ? funisDestino.value : [],
       FormularioId: formularioId.value, FormularioRapidoId: formularioRapidoId.value,
+      PodeGanhar: podeGanhar.value, PodePerder: podePerder.value, PodeGerarPropostas: podeGerarPropostas.value,
+      PermiteKanban: permiteKanban.value, PermiteTabela: permiteTabela.value,
     })
     toast.success('Funil salvo.')
     emit('alterado')
@@ -226,6 +247,11 @@ async function moverEtapa(idx: number, delta: -1 | 1) {
   }
 }
 
+/** Abre as automações de negócio já filtradas por esta etapa (a lista usa o campo EtapaId do gatilho "Etapa mudou"). */
+function configurarAutomacoes(et: Etapa) {
+  router.push({ name: 'admin-painel', params: { painel: 'automacoes' }, query: { etapaId: String(et.id), etapa: et.nome } })
+}
+
 function alternarChecklist(id: number) { expandida.value = expandida.value === id ? null : id }
 
 watch(() => props.funil.id, () => { expandida.value = null; preencher(); carregarEtapas() })
@@ -233,7 +259,8 @@ watch(() => props.funil.id, () => { expandida.value = null; preencher(); carrega
 watch(() => [props.funil.nome, props.funil.descricao, props.funil.proibirRetorno, props.funil.exigirTodas,
   props.funil.exigirContato, props.funil.exigirItens, props.funil.exigirDadosCliente, props.funil.exigirMotivoPerda,
   props.funil.ganharUltima, props.funil.remanejamento, props.funil.usuarios.join(), props.funil.equipes.join(), props.funil.perfis.join(),
-  props.funil.funisDestino.join(), props.funil.formularioId, props.funil.formularioRapidoId], preencher)
+  props.funil.funisDestino.join(), props.funil.formularioId, props.funil.formularioRapidoId,
+  props.funil.podeGanhar, props.funil.podePerder, props.funil.podeGerarPropostas, props.funil.permiteKanban, props.funil.permiteTabela], preencher)
 onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso(); void carregarFormularios() })
 </script>
 
@@ -265,6 +292,10 @@ onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso(); vo
       <fieldset class="fe-regras">
         <legend>Para ganhar um negócio (ideal quando a venda segue para o ERP)</legend>
         <label class="fe-check">
+          <input v-model="podeGanhar" type="checkbox" />
+          <span><strong>Permitir ganhar negócios neste funil</strong><small>Desmarcado, o botão Ganhar some e o sistema recusa ganhar, inclusive pelas automações.</small></span>
+        </label>
+        <label class="fe-check">
           <input v-model="exigirContato" type="checkbox" />
           <span><strong>Exigir contato principal</strong><small>O negócio precisa ter a pessoa de contato definida.</small></span>
         </label>
@@ -284,9 +315,25 @@ onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso(); vo
       <fieldset class="fe-regras">
         <legend>Para perder um negócio</legend>
         <label class="fe-check">
+          <input v-model="podePerder" type="checkbox" />
+          <span><strong>Permitir perder negócios neste funil</strong><small>Desmarcado, o botão Perder some e o sistema recusa perder, inclusive pelas automações.</small></span>
+        </label>
+        <label class="fe-check">
           <input v-model="exigirMotivoPerda" type="checkbox" />
           <span><strong>Exigir motivo da perda</strong><small>O negócio só é marcado como perdido com um motivo escolhido.</small></span>
         </label>
+      </fieldset>
+      <fieldset class="fe-regras">
+        <legend>Propostas e visualizações</legend>
+        <label class="fe-check">
+          <input v-model="podeGerarPropostas" type="checkbox" />
+          <span><strong>Permitir gerar propostas</strong><small>Desmarcado, some "Nova proposta" nos negócios deste funil e o sistema recusa criar proposta ligada a eles.</small></span>
+        </label>
+        <div class="fe-opcoes" role="group" aria-label="Visualizações do funil">
+          <label class="fe-check"><input v-model="permiteKanban" type="checkbox" /><span><strong>Kanban</strong></span></label>
+          <label class="fe-check"><input v-model="permiteTabela" type="checkbox" /><span><strong>Tabela</strong></span></label>
+        </div>
+        <p class="fe-ajuda">Visualizações disponíveis na tela de negócios. Marque ao menos uma.</p>
       </fieldset>
       <fieldset class="fe-regras">
         <legend>Quem pode ver este funil</legend>
@@ -347,11 +394,12 @@ onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso(); vo
             <div class="fe-linha">
               <span class="fe-num" aria-hidden="true">{{ idx + 1 }}</span>
               <input v-model="et.nome" class="fe-in fe-nome" type="text" maxlength="200" :disabled="et.salvando" :aria-label="`Nome da etapa ${idx + 1}`" @change="salvarEtapa(et)" />
-              <label class="fe-dias" :title="'Dias para o negócio expirar nesta etapa (opcional)'">
+              <label class="fe-dias" :title="'Prazo da etapa: depois desses dias o negócio aparece como vencido e dispara o gatilho Vencido (vazio ou 0 = sem prazo)'">
                 <span>Expira em</span>
                 <input v-model.number="et.dias" class="fe-in fe-dias-in" type="number" min="0" step="1" placeholder="—" :disabled="et.salvando" :aria-label="`Dias para expirar na etapa ${et.nome}`" @change="salvarEtapa(et)" />
                 <span>dias</span>
               </label>
+              <button type="button" class="fe-ic" :aria-label="`Configurar automações da etapa ${et.nome}`" title="Configurar automações" @click="configurarAutomacoes(et)"><i class="mdi mdi-auto-fix" aria-hidden="true"></i></button>
               <button type="button" class="fe-ic" :class="{ on: expandida === et.id }" :aria-expanded="expandida === et.id" :aria-label="`Checklists da etapa ${et.nome}`" title="Checklists da etapa" @click="alternarChecklist(et.id)"><i class="mdi mdi-checkbox-marked-outline" aria-hidden="true"></i></button>
               <button type="button" class="fe-ic" :disabled="idx === 0 || et.salvando" :aria-label="`Mover ${et.nome} para cima`" title="Subir" @click="moverEtapa(idx, -1)"><i class="mdi mdi-arrow-up" aria-hidden="true"></i></button>
               <button type="button" class="fe-ic" :disabled="idx === etapas.length - 1 || et.salvando" :aria-label="`Mover ${et.nome} para baixo`" title="Descer" @click="moverEtapa(idx, 1)"><i class="mdi mdi-arrow-down" aria-hidden="true"></i></button>

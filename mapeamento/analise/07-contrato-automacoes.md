@@ -98,8 +98,9 @@ Campos novos (B3):
 | PropostaAprovada | Proposta | aprovação interna ou aceite público |
 | PropostaEnviada | Proposta | ao compartilhar pela 1ª vez |
 | Periodicamente | qualquer entidade | 1x/dia no `horarioExecucao` (UTC); roda **sem registro** → só aceita as ações `CriarTarefa`, `CriarRegistroInteracao`, `ExecutarWebhook` |
+| Vencido | Negocio | Negócio aberto que passou do prazo da etapa (`EtapaFunil.DiasParaExpirar` contado desde `Negocio.EtapaDesde`). Sai 1x por entrada na etapa (varredor a cada 10 min); filtre pela etapa com o campo `EtapaId` |
 
-**Não implementados** (sem emissor): `CampoAlterado`, `Vencido`, `PropostaExpirada`, `EtiquetaAdicionada`.
+**Não implementados** (sem emissor): `CampoAlterado`, `EtiquetaAdicionada`.
 
 ### 3.2 Ações implementadas e `configuracao`
 | Ação | Entidades | Configuração |

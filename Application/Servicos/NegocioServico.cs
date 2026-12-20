@@ -1,4 +1,4 @@
-﻿using AST.Comercial.Application.Dtos;
+using AST.Comercial.Application.Dtos;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
@@ -28,6 +28,7 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         delta.Patch(negocio);
         negocio.EmpresaId = db.EmpresaIdAtual;
         negocio.StatusAprovacao = null; // só o fluxo de aprovação muda
+        (negocio.EtapaDesde, negocio.PrazoEtapaNotificadoEm) = (default, null); // preenchido ao salvar
         negocio.ResponsavelId ??= db.UsuarioIdAtual;
         await ValidarResponsavelAsync(negocio.ResponsavelId, ct);
         await ValidarContatoPrincipalAsync(negocio, ct);
@@ -77,10 +78,12 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         var (statusAnteriorId, fechadoEmAnterior, motivoAnteriorId) = (negocio.StatusId, negocio.FechadoEm, negocio.MotivoPerdaId);
         var situacaoAnterior = RegrasFechamentoNegocio.Situacao(await ObterTipoStatusAsync(statusAnteriorId, ct), fechadoEmAnterior);
         var (assinaturaAntes, aprovacaoAntes) = (AssinaturaAprovacao(negocio), negocio.StatusAprovacao);
+        var (etapaDesdeAntes, prazoNotificadoAntes) = (negocio.EtapaDesde, negocio.PrazoEtapaNotificadoEm);
 
         delta.Patch(negocio);
         negocio.EmpresaId = empresaId; // o tenant nunca muda via PATCH
         negocio.StatusAprovacao = aprovacaoAntes; // só o fluxo de aprovação muda (solicitar, aprovar, rejeitar)
+        (negocio.EtapaDesde, negocio.PrazoEtapaNotificadoEm) = (etapaDesdeAntes, prazoNotificadoAntes); // só a troca de etapa e o varredor do prazo mudam
 
         // Ganhar, perder e reabrir só pelas ações próprias (regras do funil, automações e envio ao ERP).
         try
@@ -226,6 +229,7 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
 
         var bloqueio = RegrasFechamentoNegocio.ValidarGanhar(await ObterSituacaoAsync(negocio, ct));
         if (bloqueio is not null) throw new RegraNegocioException(bloqueio);
+        await ExigirPermissaoDoFunilAsync(negocio.FunilId, ganhar: true, ct);
 
         var pendencias = await ObterPendenciasGanhoAsync(id, ct);
         if (pendencias.Count > 0)
@@ -252,6 +256,7 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
     {
         var negocio = await db.Negocios.FirstOrDefaultAsync(n => n.Id == id, ct)
             ?? throw new KeyNotFoundException($"Negócio {id} não encontrado.");
+        await ExigirPermissaoDoFunilAsync(negocio.FunilId, ganhar: false, ct);
         var exigeMotivo = await db.Funis.AsNoTracking()
             .Where(f => f.Id == negocio.FunilId).Select(f => f.ExigirMotivoAoPerder).FirstOrDefaultAsync(ct);
         var bloqueio = RegrasFechamentoNegocio.ValidarPerder(await ObterSituacaoAsync(negocio, ct), motivoPerdaId, exigeMotivo);
@@ -276,6 +281,15 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
             Gatilho = "StatusMudou",
             DisparadoPor = db.UsuarioAtual
         }, ct);
+    }
+
+    /// <summary>Funil com "pode ganhar" ou "pode perder" desligado recusa a ação (tela, API e automações passam por aqui).</summary>
+    private async Task ExigirPermissaoDoFunilAsync(long funilId, bool ganhar, CancellationToken ct)
+    {
+        var funil = await db.Funis.AsNoTracking().Where(f => f.Id == funilId)
+            .Select(f => new { f.Nome, f.PodeGanhar, f.PodePerder }).FirstOrDefaultAsync(ct);
+        var bloqueio = RegrasFechamentoNegocio.ValidarPermissaoDoFunil(funil?.Nome, funil?.PodeGanhar ?? true, funil?.PodePerder ?? true, ganhar);
+        if (bloqueio is not null) throw new RegraNegocioException(bloqueio);
     }
 
     public async Task ReabrirAsync(long id, CancellationToken ct = default)

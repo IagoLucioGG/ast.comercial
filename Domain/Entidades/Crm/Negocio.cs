@@ -19,6 +19,15 @@ public class Negocio : EntidadeBase
     public long EtapaId { get; set; }
     public EtapaFunil Etapa { get; set; } = null!;
 
+    /// <summary>
+    /// Quando o negócio entrou na etapa atual (UTC). O AppDbContext preenche ao criar e a cada mudança de etapa
+    /// (tela, OData, automação, remanejamento); o prazo da etapa (DiasParaExpirar) conta a partir daqui.
+    /// </summary>
+    public DateTime EtapaDesde { get; set; }
+
+    /// <summary>Quando o aviso "Vencido" (prazo da etapa) saiu para a entrada atual na etapa. Vale se for posterior a <see cref="EtapaDesde"/>.</summary>
+    public DateTime? PrazoEtapaNotificadoEm { get; set; }
+
     public long? StatusId { get; set; }
     public StatusNegocio? Status { get; set; }
 

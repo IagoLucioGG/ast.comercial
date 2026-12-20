@@ -28,6 +28,21 @@ public class Funil : EntidadeBase
     /// <summary>Só permite ganhar negócios que estão na última etapa do funil.</summary>
     public bool GanharSomenteUltimaEtapa { get; set; }
 
+    /// <summary>Se falso, negócios deste funil não podem ser ganhos (tela, API e automações).</summary>
+    public bool PodeGanhar { get; set; } = true;
+
+    /// <summary>Se falso, negócios deste funil não podem ser perdidos (tela, API e automações).</summary>
+    public bool PodePerder { get; set; } = true;
+
+    /// <summary>Se falso, não se criam propostas ligadas a negócios deste funil.</summary>
+    public bool PodeGerarPropostas { get; set; } = true;
+
+    /// <summary>Visualização em quadro (kanban) disponível na tela de negócios. Ao menos uma das duas fica marcada.</summary>
+    public bool PermiteKanban { get; set; } = true;
+
+    /// <summary>Visualização em tabela disponível na tela de negócios.</summary>
+    public bool PermiteTabela { get; set; } = true;
+
     // Quem pode ver o funil e os negócios dele. As três listas vazias = todos veem.
     // Fora da lista, a pessoa continua vendo os negócios em que é responsável ou colaboradora.
     // O administrador sempre vê.

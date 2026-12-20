@@ -14,7 +14,10 @@ public record IndicadorNegocioDto(
     int DiasParado,
     int AtividadesAtrasadas,
     ProximaAtividadeDto? ProximaAtividade,
-    IReadOnlyList<EtiquetaResumoDto> Etiquetas);
+    IReadOnlyList<EtiquetaResumoDto> Etiquetas,
+    int DiasNaEtapa = 0,
+    int? PrazoEtapaDias = null,
+    bool PrazoEtapaVencido = false);
 
 public interface IIndicadoresNegocioServico
 {

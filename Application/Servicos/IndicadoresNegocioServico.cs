@@ -24,7 +24,7 @@ public class IndicadoresNegocioServico(AppDbContext db) : IIndicadoresNegocioSer
             .Where(n => lista.Contains(n.Id))
             .Select(n => new
             {
-                n.Id, n.CriadoEm, n.AtualizadoEm, n.PrevisaoFechamento, n.FechadoEm,
+                n.Id, n.CriadoEm, n.AtualizadoEm, n.PrevisaoFechamento, n.FechadoEm, n.EtapaDesde,
                 Prazo = n.Etapa.DiasParaExpirar,
                 Tipo = n.Status == null ? (TipoStatusNegocio?)null : n.Status.TipoBase,
             })
@@ -63,12 +63,12 @@ public class IndicadoresNegocioServico(AppDbContext db) : IIndicadoresNegocioSer
             var situacao = n.Tipo ?? (n.FechadoEm is null ? TipoStatusNegocio.Aberto : TipoStatusNegocio.Ganho);
             if (situacao == TipoStatusNegocio.Ganho)
             {
-                resultado.Add(new IndicadorNegocioDto(n.Id, "Ganho", 100, nameof(NivelSaude.Bom), ["Negócio ganho."], 0, 0, proximaDto, etq));
+                resultado.Add(new IndicadorNegocioDto(n.Id, "Ganho", 100, nameof(NivelSaude.Bom), ["Negócio ganho."], 0, 0, proximaDto, etq, PrazoEtapa.DiasNaEtapa(n.EtapaDesde, agora), n.Prazo));
                 continue;
             }
             if (situacao == TipoStatusNegocio.Perdido)
             {
-                resultado.Add(new IndicadorNegocioDto(n.Id, "Perdido", 0, nameof(NivelSaude.Risco), ["Negócio perdido."], 0, 0, proximaDto, etq));
+                resultado.Add(new IndicadorNegocioDto(n.Id, "Perdido", 0, nameof(NivelSaude.Risco), ["Negócio perdido."], 0, 0, proximaDto, etq, PrazoEtapa.DiasNaEtapa(n.EtapaDesde, agora), n.Prazo));
                 continue;
             }
 
@@ -83,7 +83,8 @@ public class IndicadoresNegocioServico(AppDbContext db) : IIndicadoresNegocioSer
                 props.Any(p => p.StatusResposta == StatusRespostaProposta.Aguardando && p.DataExpiracao is { } d && d < agora)));
 
             resultado.Add(new IndicadorNegocioDto(n.Id, "Aberto", saude.Percentual, saude.Nivel.ToString(), saude.Motivos,
-                saude.DiasParado, atrasadas, proximaDto, etq));
+                saude.DiasParado, atrasadas, proximaDto, etq,
+                PrazoEtapa.DiasNaEtapa(n.EtapaDesde, agora), n.Prazo, PrazoEtapa.Vencido(n.EtapaDesde, n.Prazo, agora)));
         }
         return resultado;
     }

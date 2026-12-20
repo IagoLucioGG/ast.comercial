@@ -120,13 +120,20 @@ const camposPadrao = computed<CampoDef[]>(() => [
 
 /** Formulário da aba Dados definido no funil do negócio (nulo = formulário padrão de Negócio). */
 const formularioDoFunil = ref<number | null>(null)
+/** O funil pode desligar ganhar, perder e gerar propostas (o servidor também recusa). */
+const opcoesFunil = ref({ podeGanhar: true, podePerder: true, podeGerarPropostas: true })
 
 async function carregarAuxiliares() {
   const neg = negocio.value
   if (!neg) return
   const funilId = campo<number>(neg, 'FunilId')
-  odataRequest<Registro>('GET', `Funis(${funilId})?$select=Id,FormularioId`)
-    .then((f) => { formularioDoFunil.value = campo<number | null>(f, 'FormularioId') ?? null })
+  odataRequest<Registro>('GET', `Funis(${funilId})?$select=Id,FormularioId,PodeGanhar,PodePerder,PodeGerarPropostas`)
+    .then((f) => {
+      formularioDoFunil.value = campo<number | null>(f, 'FormularioId') ?? null
+      opcoesFunil.value = {
+        podeGanhar: campo(f, 'PodeGanhar') !== false, podePerder: campo(f, 'PodePerder') !== false, podeGerarPropostas: campo(f, 'PodeGerarPropostas') !== false,
+      }
+    })
     .catch(() => { formularioDoFunil.value = null })
   const [e, s, m, c] = await Promise.allSettled([
     odataRequest<unknown>('GET', `Negocios@Etapas${montarQuery({ $filter: `FunilId eq ${funilId}`, $orderby: 'Ordem asc' })}`),
@@ -153,6 +160,13 @@ const textoParado = computed(() => {
   const d = indicador.value?.diasParado
   if (d === undefined || d === null || fechado.value) return ''
   return d === 0 ? 'Movimentado hoje' : `${d === 1 ? '1 dia' : `${d} dias`} sem movimentação`
+})
+/** "N dias na etapa" (some em negócio fechado); vencido quando passou do prazo da etapa. */
+const naEtapa = computed(() => {
+  const i = indicador.value
+  if (!i || fechado.value || i.diasNaEtapa === undefined) return null
+  const d = i.diasNaEtapa
+  return { texto: d === 0 ? 'Entrou hoje na etapa' : `${d === 1 ? '1 dia' : `${d} dias`} na etapa`, vencido: i.prazoEtapaVencido === true, prazo: i.prazoEtapaDias ?? null }
 })
 const atividadeAberta = ref(false)
 const vinculoNegocio = computed(() => ({ tipo: 'negocio' as const, id: id.value, rotulo: String(campo(negocio.value, 'Titulo') ?? '') }))
@@ -261,11 +275,11 @@ onMounted(iniciar)
             <div class="nd-acoes">
               <template v-if="!fechado">
                 <button v-if="pode('Atividade', 'criar')" type="button" class="nd-btn" @click="atividadeAberta = true"><i class="mdi mdi-calendar-plus" aria-hidden="true"></i> Nova atividade</button>
-                <RouterLink v-if="pode('Proposta', 'criar')" class="nd-btn" :to="rotaNovaProposta"><i class="mdi mdi-file-document-plus-outline" aria-hidden="true"></i> Nova proposta</RouterLink>
+                <RouterLink v-if="pode('Proposta', 'criar') && opcoesFunil.podeGerarPropostas" class="nd-btn" :to="rotaNovaProposta"><i class="mdi mdi-file-document-plus-outline" aria-hidden="true"></i> Nova proposta</RouterLink>
               </template>
               <template v-if="!fechado && pode('Negocio', 'ganharPerder')">
-                <button class="nd-btn nd-ganhar" :disabled="processando" @click="ganharAberto = true"><i class="mdi mdi-trophy-outline"></i> Ganhar</button>
-                <button class="nd-btn nd-perder" :disabled="processando" @click="perderAberto = true"><i class="mdi mdi-close-circle-outline"></i> Perder</button>
+                <button v-if="opcoesFunil.podeGanhar" class="nd-btn nd-ganhar" :disabled="processando" @click="ganharAberto = true"><i class="mdi mdi-trophy-outline"></i> Ganhar</button>
+                <button v-if="opcoesFunil.podePerder" class="nd-btn nd-perder" :disabled="processando" @click="perderAberto = true"><i class="mdi mdi-close-circle-outline"></i> Perder</button>
               </template>
               <button v-else-if="fechado && pode('Negocio', 'reabrir')" class="nd-btn" :disabled="processando" @click="aoReabrir"><i class="mdi mdi-restore"></i> Reabrir</button>
             </div>
@@ -304,6 +318,10 @@ onMounted(iniciar)
             <i class="mdi" :class="proxima ? 'mdi-calendar-clock' : 'mdi-calendar-alert'" aria-hidden="true"></i>
             <span v-if="proxima">Próxima atividade: <strong>{{ proxima.titulo }}</strong> · {{ quandoProxima(proxima.dataVencimento) }}<template v-if="proximaAtrasada"> (atrasada)</template></span>
             <span v-else>Nenhuma atividade marcada para este negócio.</span>
+            <span v-if="naEtapa" class="nd-naetapa" :class="{ vencido: naEtapa.vencido }" :title="naEtapa.prazo ? `Prazo da etapa: ${naEtapa.prazo} dias` : undefined">
+              <i class="mdi" :class="naEtapa.vencido ? 'mdi-clock-alert-outline' : 'mdi-clock-outline'" aria-hidden="true"></i>
+              {{ naEtapa.texto }}<template v-if="naEtapa.vencido"> · Prazo da etapa vencido</template>
+            </span>
             <span v-if="textoParado" class="nd-parado">{{ textoParado }}</span>
           </div>
 
@@ -345,7 +363,7 @@ onMounted(iniciar)
             <ContatosEntidade v-if="clienteId" :cliente-id="clienteId" :principal-id="campo(negocio, 'PessoaContatoId')" :negocio-id="fechado ? null : id" @principal-alterado="recarregar" />
           </template>
           <AtividadesEntidade v-else-if="abaAtiva === 'atividades'" endpoint="Negocios" :pai-id="id" :vinculo="{ NegocioId: id, ...(clienteId ? { ClienteId: clienteId } : {}) }" @alterado="chaveTimeline++" />
-          <PropostasEntidade v-else-if="abaAtiva === 'propostas'" filtro-campo="NegocioId" :pai-id="id" :nova-query="{ negocioId: id, ...(clienteId ? { clienteId } : {}) }" />
+          <PropostasEntidade v-else-if="abaAtiva === 'propostas'" filtro-campo="NegocioId" :pai-id="id" :nova-query="{ negocioId: id, ...(clienteId ? { clienteId } : {}) }" :sem-nova="!opcoesFunil.podeGerarPropostas" />
           <ProdutosNegocio
             v-else-if="abaAtiva === 'produtos'" :negocio-id="id" :simbolo="moeda?.simbolo" :codigo="moeda?.codigo"
             :valor-negocio="campo(negocio, 'Valor')" :fechado="fechado" @valor-atualizado="recarregar"
@@ -382,6 +400,9 @@ onMounted(iniciar)
 .nd-proximo strong { color: var(--text-primary); }
 .nd-proximo.atrasada { background: var(--danger-soft); color: var(--danger); }
 .nd-proximo.vazio { background: var(--warn-soft, rgba(245, 158, 11, .12)); }
+.nd-naetapa { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; color: var(--text-muted); }
+.nd-naetapa.vencido { color: var(--danger); font-weight: 600; }
+.nd-naetapa + .nd-parado { margin-left: 0; }
 .nd-parado { margin-left: auto; font-size: 12px; color: var(--text-muted); }
 .nd-etapa-celular { display: none; margin: 14px 0 0; font-size: 13px; color: var(--text-secondary); }
 @media (max-width: 640px) {

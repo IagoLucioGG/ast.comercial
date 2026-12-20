@@ -36,6 +36,14 @@ public static class RegrasFechamentoNegocio
         _ => null,
     };
 
+    /// <summary>O funil pode desligar "ganhar" e "perder" (opções do funil).</summary>
+    public static string? ValidarPermissaoDoFunil(string? nomeFunil, bool podeGanhar, bool podePerder, bool ganhar)
+    {
+        if (ganhar && !podeGanhar) return $"O funil \"{nomeFunil}\" não permite ganhar negócios.";
+        if (!ganhar && !podePerder) return $"O funil \"{nomeFunil}\" não permite perder negócios.";
+        return null;
+    }
+
     public static string? ValidarReabrir(TipoStatusNegocio situacao)
         => situacao == TipoStatusNegocio.Aberto ? "Este negócio já está aberto." : null;
 

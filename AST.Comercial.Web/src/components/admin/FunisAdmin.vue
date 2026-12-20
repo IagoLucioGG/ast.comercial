@@ -16,7 +16,7 @@ const campoNovo = ref<HTMLInputElement | null>(null)
 
 const selecionado = computed(() => funis.value.find((f) => f.id === selecionadoId.value) ?? null)
 
-const SELECT_FUNIL = 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas,ExigirContatoAoGanhar,ExigirItensAoGanhar,ExigirDadosClienteAoGanhar,ExigirMotivoAoPerder,GanharSomenteUltimaEtapa,UsuariosPermitidos,EquipesPermitidas,PerfisPermitidos,Remanejamento,FunisDestino,FormularioId,FormularioRapidoId'
+const SELECT_FUNIL = 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas,ExigirContatoAoGanhar,ExigirItensAoGanhar,ExigirDadosClienteAoGanhar,ExigirMotivoAoPerder,GanharSomenteUltimaEtapa,UsuariosPermitidos,EquipesPermitidas,PerfisPermitidos,Remanejamento,FunisDestino,FormularioId,FormularioRapidoId,PodeGanhar,PodePerder,PodeGerarPropostas,PermiteKanban,PermiteTabela'
 
 const ids = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number) : [])
 
@@ -39,6 +39,11 @@ function paraFunil(r: Registro): FunilReg {
     funisDestino: ids(campo(r, 'FunisDestino')),
     formularioId: campo<number | null>(r, 'FormularioId') ?? null,
     formularioRapidoId: campo<number | null>(r, 'FormularioRapidoId') ?? null,
+    podeGanhar: campo(r, 'PodeGanhar') !== false,
+    podePerder: campo(r, 'PodePerder') !== false,
+    podeGerarPropostas: campo(r, 'PodeGerarPropostas') !== false,
+    permiteKanban: campo(r, 'PermiteKanban') !== false,
+    permiteTabela: campo(r, 'PermiteTabela') !== false,
   }
 }
 

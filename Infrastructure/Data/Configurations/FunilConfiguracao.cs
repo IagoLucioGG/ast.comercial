@@ -19,6 +19,11 @@ public class FunilConfiguracao : IEntityTypeConfiguration<Funil>
         builder.Property(f => f.ExigirItensAoGanhar).HasDefaultValue(false);
         builder.Property(f => f.ExigirDadosClienteAoGanhar).HasDefaultValue(false);
         builder.Property(f => f.ExigirMotivoAoPerder).HasDefaultValue(false);
+        builder.Property(f => f.PodeGanhar).HasDefaultValue(true).HasSentinel(true);
+        builder.Property(f => f.PodePerder).HasDefaultValue(true).HasSentinel(true);
+        builder.Property(f => f.PodeGerarPropostas).HasDefaultValue(true).HasSentinel(true);
+        builder.Property(f => f.PermiteKanban).HasDefaultValue(true).HasSentinel(true);
+        builder.Property(f => f.PermiteTabela).HasDefaultValue(true).HasSentinel(true);
     }
 }
 

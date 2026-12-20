@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Application.Servicos;
 using AST.Comercial.Domain.Entidades;
@@ -123,6 +123,9 @@ builder.Services.AddScoped<IListaOpcoesServico, ListaOpcoesServico>();
 // Arquivos dos campos Anexo: em disco (Arquivos:Pasta). Para trocar por S3/Blob, registre outra IArmazenamentoArquivos.
 builder.Services.AddSingleton<AST.Comercial.Infrastructure.Arquivos.IArmazenamentoArquivos, AST.Comercial.Infrastructure.Arquivos.ArmazenamentoArquivosEmDisco>();
 builder.Services.AddScoped<IAnexoCampoServico, AnexoCampoServico>();
+builder.Services.AddScoped<IAssinaturaCampoServico, AssinaturaCampoServico>();
+builder.Services.AddScoped<ILgpdServico, LgpdServico>();
+builder.Services.AddScoped<IConsentimentoCampoServico, ConsentimentoCampoServico>();
 builder.Services.AddScoped<InteracaoRegistroServico>();
 builder.Services.AddScoped<ICarteiraUsuarioServico, CarteiraUsuarioServico>();
 builder.Services.AddScoped<IFusoHorarioServico, AST.Comercial.Infrastructure.Fusos.FusoHorarioServico>();

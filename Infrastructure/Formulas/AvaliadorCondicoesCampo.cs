@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
@@ -222,9 +222,9 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
                 {
                     TipoCampo.Referencia => Numero(v) is { } refId ? (object?)(long)refId : null,
                     TipoCampo.Lista => c.Opcoes.FirstOrDefault(o => o.Id.ToString(Invariante) == Convert.ToString(v, Invariante))?.Rotulo,
-                    TipoCampo.Numero or TipoCampo.Decimal or TipoCampo.Moeda or TipoCampo.Percentagem => Numero(v),
-                    TipoCampo.Data or TipoCampo.DataHora => Data(v),
-                    TipoCampo.Booleano => v is bool b ? b : v is string s ? s.Equals("true", StringComparison.OrdinalIgnoreCase) : null,
+                    TipoCampo.Numero or TipoCampo.Duracao or TipoCampo.Decimal or TipoCampo.Moeda or TipoCampo.Percentagem => Numero(v),
+                    TipoCampo.Data or TipoCampo.DataHora or TipoCampo.DataRelativa => Data(v),
+                    TipoCampo.Booleano or TipoCampo.Consentimento => v is bool b ? b : v is string s ? s.Equals("true", StringComparison.OrdinalIgnoreCase) : null,
                     _ => v is null ? null : Convert.ToString(v, Invariante),
                 };
             }

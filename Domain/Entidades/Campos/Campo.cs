@@ -140,6 +140,28 @@ public class Campo : EntidadeBase
     /// <summary>Campo Booleano: a tela mostra um interruptor em vez de caixa de seleção.</summary>
     public bool ExibirComoInterruptor { get; set; }
 
+    /// <summary>Dado pessoal (LGPD): entra na exportação, é anonimizado a pedido e tem o valor antigo mascarado na auditoria para quem não é administrador.</summary>
+    public bool DadoPessoal { get; set; }
+
+    /// <summary>Título do campo em inglês (en-US) e espanhol (es); opcionais. Vale quando o idioma da conta é esse; o <see cref="Nome"/> (pt-BR) é a reserva.</summary>
+    public string? RotuloEnUs { get; set; }
+    public string? RotuloEs { get; set; }
+
+    /// <summary>
+    /// Data relativa: de onde conta. <c>criacao</c> (criação do registro) ou o apelido de outro campo de data/data e hora da mesma entidade.
+    /// O campo guarda a configuração e a <see cref="Formula"/> é gerada a partir dela (ver DataRelativaCampo).
+    /// </summary>
+    public string? DataRelativaBase { get; set; }
+    /// <summary>Data relativa: quantidade a somar (negativa subtrai) na <see cref="DataRelativaUnidade"/>.</summary>
+    public int? DataRelativaQuantidade { get; set; }
+    /// <summary>Data relativa: <c>dias</c>, <c>semanas</c> ou <c>meses</c>.</summary>
+    public string? DataRelativaUnidade { get; set; }
+
+    /// <summary>Consentimento: texto do termo exibido a quem marca. Cada mudança de texto sobe a <see cref="ConsentimentoVersao"/>.</summary>
+    public string? ConsentimentoTexto { get; set; }
+    /// <summary>Consentimento: versão atual do termo (começa em 1 quando há texto).</summary>
+    public int ConsentimentoVersao { get; set; }
+
     // Vinculação a etapa específica do funil (se aplicável)
     public long? EtapaFunilId { get; set; }
     public EtapaFunil? EtapaFunil { get; set; }
@@ -172,7 +194,17 @@ public enum TipoCampo
     /// <summary>Aponta para um registro de outro cadastro (ver <see cref="Campo.EntidadeReferencia"/>).</summary>
     Referencia = 19,
     /// <summary>Um ou mais arquivos (ver <see cref="Campo.ArquivoTamanhoMaximoMb"/>); guardados em <see cref="ArquivoCampo"/>.</summary>
-    Anexo = 20
+    Anexo = 20,
+    /// <summary>Horas e minutos, guardado em minutos inteiros (<c>ValorCampo.ValorInteiro</c>); soma em metas e relatórios.</summary>
+    Duracao = 21,
+    /// <summary>Cor <c>#RRGGBB</c> (maiúsculas) em <c>ValorCampo.ValorTexto</c>.</summary>
+    Cor = 22,
+    /// <summary>Data calculada a partir de outra (criação do registro ou outro campo de data); somente leitura, vira fórmula.</summary>
+    DataRelativa = 23,
+    /// <summary>Aceite de um termo versionado, com data/hora, origem e quem marcou; revogação fica registrada (<see cref="ConsentimentoCampo"/>).</summary>
+    Consentimento = 24,
+    /// <summary>Desenho da assinatura (PNG) guardado no armazenamento de arquivos, com data e quem assinou.</summary>
+    Assinatura = 25
 }
 
 /// <summary>

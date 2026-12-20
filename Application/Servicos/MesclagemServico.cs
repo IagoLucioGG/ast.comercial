@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using AST.Comercial.Application.Campos;
@@ -335,6 +335,8 @@ public class MesclagemServico(AppDbContext db, IPermissaoServico permissoes, IFi
         return resultado;
     }
 
+    private static string ConversorDuracao(int minutos) => DuracaoCampo.Formatar(minutos);
+
     private static string? ExibirPersonalizado(Campo c, ValorCampo? v, Dictionary<(EntidadeAlvo, long), string> nomesRef)
     {
         if (v is null) return null;
@@ -342,8 +344,11 @@ public class MesclagemServico(AppDbContext db, IPermissaoServico permissoes, IFi
         {
             TipoCampo.TextoLongo or TipoCampo.Html => v.ValorTextoGrande,
             TipoCampo.Numero => v.ValorInteiro?.ToString(PtBr),
+            TipoCampo.Duracao => v.ValorInteiro is { } minutos ? ConversorDuracao(minutos) : null,
+            TipoCampo.Consentimento => v.ValorBooleano is { } aceito ? (aceito ? "Aceito" : "Revogado") : null,
+            TipoCampo.Assinatura => v.ValorDataHora?.ToString("dd/MM/yyyy HH:mm", PtBr),
             TipoCampo.Decimal or TipoCampo.Moeda or TipoCampo.Percentagem => v.ValorDecimal?.ToString("N2", PtBr),
-            TipoCampo.Data => v.ValorDataHora?.ToString("dd/MM/yyyy", PtBr),
+            TipoCampo.Data or TipoCampo.DataRelativa => v.ValorDataHora?.ToString("dd/MM/yyyy", PtBr),
             TipoCampo.DataHora => v.ValorDataHora?.ToString("dd/MM/yyyy HH:mm", PtBr),
             TipoCampo.Booleano => v.ValorBooleano is { } b ? (b ? "Sim" : "Não") : null,
             TipoCampo.Lista => v.OpcaoValorNome,
@@ -446,6 +451,10 @@ public class MesclagemServico(AppDbContext db, IPermissaoServico permissoes, IFi
                 valoresMantem.Add(destino);
             }
             CopiarValor(origem, destino);
+            // O histórico de aceites e revogações acompanha o valor de consentimento escolhido.
+            if (campo.Tipo == TipoCampo.Consentimento)
+                foreach (var evento in await db.ConsentimentosCampo.Where(e => e.CampoId == campoId && e.EntidadeAlvo == tipo && e.RegistroId == remove.Id).ToListAsync(ct))
+                    evento.RegistroId = mantem.Id;
             destino.Ativo = true;
             destino.AtualizadoEm = DateTime.UtcNow;
             await UnicidadeCampo.ExigirAsync(db, campo, destino, mantem.Id, ct);

@@ -1,5 +1,6 @@
 // Campos personalizados (não nativos): definições, leitura e gravação dos valores de um registro.
 import { apiEnviarArquivo, apiRequest, odataTodos, montarQuery } from '@/services/api'
+import { ehAssinaturaPendente, type AssinaturaPendente, type AssinaturaValor, type ConsentimentoValor } from './camposRaros'
 
 /** Inativa: opção retirada (não pode ser escolhida de novo; quem já tinha continua vendo). */
 export interface OpcaoCampoDef { Id: number; Rotulo: string; Ordem: number; Inativa?: boolean }
@@ -31,6 +32,19 @@ export interface CampoDef {
   FormulaFiltroItens?: string | null
   /** Campo de Produto: só vale para estes grupos de produto (vazio = todos). */
   ValeParaGruposProduto?: number[]
+  /** Título em outros idiomas (en-US e es); o pt-BR (Nome) é a reserva. */
+  RotuloEnUs?: string | null
+  RotuloEs?: string | null
+  /** Consentimento: texto do termo e versão atual. */
+  ConsentimentoTexto?: string | null
+  ConsentimentoVersao?: number
+  /** Data relativa: de onde conta (criacao ou apelido de outro campo de data), quantidade e unidade. Calculada pelo servidor. */
+  DataRelativaBase?: string | null
+  DataRelativaQuantidade?: number | null
+  DataRelativaUnidade?: string | null
+  /** Duração: limites em minutos. */
+  ValorMinimo?: number | null
+  ValorMaximo?: number | null
 }
 
 /** O campo de produto vale para o grupo? Sem lista de grupos vale para todos; produto sem grupo só tem os campos de todos os grupos. */
@@ -87,6 +101,24 @@ export async function enviarArquivosPendentes(entidade: string, registroId: numb
   return { valor: resultado, erro: null }
 }
 
+/** Rota da assinatura de um campo Assinatura (POST assina, GET baixa a imagem, DELETE remove). */
+export function rotaAssinatura(entidade: string, registroId: number, campoId: number): string {
+  return `/api/valores-campo/${entidade}/${registroId}/${campoId}/assinatura`
+}
+/** Rota do consentimento: GET histórico, POST .../revogar. */
+export function rotaConsentimento(entidade: string, registroId: number, campoId: number): string {
+  return `/api/valores-campo/${entidade}/${registroId}/${campoId}/consentimento`
+}
+/** Cadastro novo: assina logo depois de o registro ser criado (a imagem desenhada ficou na tela). Devolve o erro, se houver. */
+export async function enviarAssinaturaPendente(entidade: string, registroId: number, def: CampoDef, valor: unknown, rotulo?: string): Promise<string | null> {
+  if (!ehAssinaturaPendente(valor)) return null
+  try {
+    await apiRequest('POST', rotaAssinatura(entidade, registroId, def.Id), { imagem: valor.pendente })
+    return null
+  } catch (e) {
+    return `a assinatura do campo "${rotulo || def.Nome}" não foi enviada (${e instanceof Error && e.message ? e.message : 'erro ao enviar'})`
+  }
+}
 export function formatarTamanho(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
@@ -100,7 +132,7 @@ export function buscarOpcoesCampo(entidade: string, registroId: number, campoId:
     { busca, nativos: edicao?.nativos, personalizados: edicao?.personalizados })
 }
 
-const SELECT_CAMPO = 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,EntidadeReferencia,Descricao,Mascara,ExibirComoInterruptor,PermiteMultiplosValores,ArquivoTamanhoMaximoMb,ArquivoTiposPermitidos,FiltroItens,FormulaFiltroItens,ValeParaGruposProduto'
+const SELECT_CAMPO = 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,EntidadeReferencia,Descricao,Mascara,ExibirComoInterruptor,PermiteMultiplosValores,ArquivoTamanhoMaximoMb,ArquivoTiposPermitidos,FiltroItens,FormulaFiltroItens,ValeParaGruposProduto,RotuloEnUs,RotuloEs,ConsentimentoTexto,ConsentimentoVersao,DataRelativaBase,DataRelativaQuantidade,DataRelativaUnidade,ValorMinimo,ValorMaximo'
 /** Opções das listas (com as inativas: o valor antigo ainda precisa do nome). */
 export const EXPAND_OPCOES = 'Opcoes($select=Id,Rotulo,Ordem,Inativa;$orderby=Ordem)'
 
@@ -111,7 +143,7 @@ export interface ReferenciaValor { id: number; nome: string }
  * Valor de um campo personalizado: texto, número, data (yyyy-MM-dd), booleano, id da opção (Lista),
  * ids das opções (MultiLista) ou { id, nome } do registro apontado (Referencia).
  */
-export type ValorSimples = string | number | boolean | null | number[] | string[] | ReferenciaValor | ArquivoValor[]
+export type ValorSimples = string | number | boolean | null | number[] | string[] | ReferenciaValor | ArquivoValor[] | ConsentimentoValor | AssinaturaValor | AssinaturaPendente
 
 export function ehReferencia(v: unknown): v is ReferenciaValor {
   return !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as ReferenciaValor).id === 'number'
@@ -120,7 +152,10 @@ export function ehReferencia(v: unknown): v is ReferenciaValor {
 /** Valor no formato que o servidor recebe: referência vai só com o id. */
 export function paraEnvio(v: ValorSimples): string | number | boolean | null | number[] | string[] {
   if (ehArquivos(v)) return v.map((a) => a.id)
-  return ehReferencia(v) ? v.id : v
+  if (ehReferencia(v)) return v.id
+  // Consentimento (estado do servidor) e assinatura só mudam pelo próprio campo; o que vai é o aceite marcado (boolean).
+  if (v && typeof v === 'object' && !Array.isArray(v)) return null
+  return v
 }
 
 /** Compara dois valores de campo (listas sem considerar a ordem; referência pelo id). */

@@ -1,4 +1,5 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
+using AST.Comercial.Application.Campos;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -23,10 +24,13 @@ public static partial class CatalogoCamposDocumento
     {
         var personalizados = await db.Campos.AsNoTracking().Where(c => !c.Nativo
                 && (c.EntidadeAlvo == EntidadeAlvo.Proposta || c.EntidadeAlvo == EntidadeAlvo.Cliente || c.EntidadeAlvo == EntidadeAlvo.PessoaContato
-                    || c.EntidadeAlvo == EntidadeAlvo.Negocio || c.EntidadeAlvo == EntidadeAlvo.ItemProposta || c.EntidadeAlvo == EntidadeAlvo.Produto))
+                    || c.EntidadeAlvo == EntidadeAlvo.Negocio || c.EntidadeAlvo == EntidadeAlvo.ItemProposta || c.EntidadeAlvo == EntidadeAlvo.Produto
+                    || c.EntidadeAlvo == EntidadeAlvo.Usuario))
             .OrderBy(c => c.Ordem).ThenBy(c => c.Nome).ToListAsync(ct);
+        // Título do campo no idioma da conta (pt-BR é a reserva quando não há tradução).
+        var idioma = await IdiomaConta.ObterAsync(db, db.EmpresaIdAtual, ct);
         List<CampoCatalogoDto> Extras(EntidadeAlvo alvo, string prefixo) => personalizados.Where(c => c.EntidadeAlvo == alvo)
-            .Select(c => new CampoCatalogoDto($"{prefixo}.{c.ObterApelido()}", c.Nome, Tipo(c.Tipo))).ToList();
+            .SelectMany(c => CamposDoCatalogo(c, prefixo, idioma)).ToList();
 
         var proposta = Fixos("$proposta",
             ("Titulo", "Título", "Texto"), ("Codigo", "Código (PRO-252-1)", "Texto"), ("Numero", "Número", "Numero"), ("Revisao", "Revisão", "Numero"),
@@ -60,8 +64,8 @@ public static partial class CatalogoCamposDocumento
             new("cliente", "Cliente", null, cliente),
             new("contato", "Contato (destinatário)", null, contato),
             new("negocio", "Negócio", null, negocio),
-            new("usuario", "Responsável", null, Fixos("$usuario", ("Nome", "Nome", "Texto"), ("Email", "E-mail", "Texto"), ("Cargo", "Cargo", "Texto"),
-                ("Departamento", "Departamento", "Texto"), ("FotoUrl", "Foto (endereço)", "Texto"))),
+            new("usuario", "Responsável", null, [.. Fixos("$usuario", ("Nome", "Nome", "Texto"), ("Email", "E-mail", "Texto"), ("Cargo", "Cargo", "Texto"),
+                ("Departamento", "Departamento", "Texto"), ("FotoUrl", "Foto (endereço)", "Texto")), .. Extras(EntidadeAlvo.Usuario, "$usuario")]),
             new("empresa", "Sua empresa", null, Fixos("$empresa", ("Nome", "Nome", "Texto"), ("RazaoSocial", "Razão social", "Texto"), ("Cnpj", "CNPJ", "Texto"),
                 ("Telefone", "Telefone", "Texto"), ("Email", "E-mail", "Texto"), ("Endereco", "Endereço", "Texto"), ("Cidade", "Cidade", "Texto"),
                 ("Estado", "Estado", "Texto"), ("Cep", "CEP", "Texto"), ("LogoUrl", "Logo (endereço)", "Texto"))),
@@ -96,10 +100,20 @@ public static partial class CatalogoCamposDocumento
             var campos = Refletidos(typeof(Atividade), "$atividade");
             var personalizados = await db.Campos.AsNoTracking().Where(c => !c.Nativo && c.EntidadeAlvo == EntidadeAlvo.Atividade)
                 .OrderBy(c => c.Ordem).ThenBy(c => c.Nome).ToListAsync(ct);
-            campos.AddRange(personalizados.Select(c => new CampoCatalogoDto($"$atividade.{c.ObterApelido()}", c.Nome, Tipo(c.Tipo))));
+            var idioma = await IdiomaConta.ObterAsync(db, db.EmpresaIdAtual, ct);
+            campos.AddRange(personalizados.SelectMany(c => CamposDoCatalogo(c, "$atividade", idioma)));
             grupos.Insert(0, new GrupoCatalogoDto("atividade", "Atividade", null, campos));
         }
         return grupos;
+    }
+
+    /// <summary>O campo e, nos tipos que guardam mais que um valor (consentimento, assinatura), "quando" e "quem".</summary>
+    private static IEnumerable<CampoCatalogoDto> CamposDoCatalogo(Campo c, string prefixo, string idioma)
+    {
+        var rotulo = IdiomaConta.Rotulo(c, idioma);
+        yield return new CampoCatalogoDto($"{prefixo}.{c.ObterApelido()}", rotulo, Tipo(c.Tipo));
+        if (c.Tipo == TipoCampo.Consentimento) yield return new CampoCatalogoDto($"{prefixo}.{c.ObterApelido()}Em", $"{rotulo} (em)", "DataHora");
+        if (c.Tipo is TipoCampo.Consentimento or TipoCampo.Assinatura) yield return new CampoCatalogoDto($"{prefixo}.{c.ObterApelido()}Por", $"{rotulo} (por)", "Texto");
     }
 
     private static List<CampoCatalogoDto> Fixos(string prefixo, params (string Nome, string Rotulo, string Tipo)[] campos)
@@ -121,6 +135,7 @@ public static partial class CatalogoCamposDocumento
     private static string Tipo(TipoCampo t) => t switch
     {
         TipoCampo.Moeda => "Moeda", TipoCampo.Decimal => "Decimal", TipoCampo.Percentagem => "Percentual", TipoCampo.Numero => "Numero",
-        TipoCampo.Data => "Data", TipoCampo.DataHora => "DataHora", TipoCampo.Booleano => "Booleano", TipoCampo.Html => "Html", _ => "Texto",
+        TipoCampo.Data or TipoCampo.DataRelativa => "Data", TipoCampo.DataHora or TipoCampo.Assinatura => "DataHora",
+        TipoCampo.Booleano or TipoCampo.Consentimento => "Booleano", TipoCampo.Html => "Html", _ => "Texto",
     };
 }

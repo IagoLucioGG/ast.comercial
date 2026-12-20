@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using AST.Comercial.Application.Campos;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
@@ -53,9 +53,11 @@ public static partial class CarregadorDadosDocumento
             [EntidadeAlvo.Cliente] = cliente is null ? [] : [cliente.Id],
             [EntidadeAlvo.PessoaContato] = contato is null ? [] : [contato.Id],
             [EntidadeAlvo.Negocio] = negocio is null ? [] : [negocio.Id],
+            [EntidadeAlvo.Usuario] = p.ResponsavelId is { } respId && responsavel is not null ? [respId] : [],
         };
-        var (personalizados, campos) = await PersonalizadosAsync(db, registros, ct);
-        void Extras(RegistroDocumento r, EntidadeAlvo alvo, long? registroId) => AdicionarPersonalizados(r, personalizados, campos, alvo, registroId);
+        var idioma = await IdiomaConta.ObterAsync(db, p.EmpresaId, ct);
+        var (personalizados, campos) = await PersonalizadosAsync(db, registros, idioma, ct);
+        void Extras(RegistroDocumento r, EntidadeAlvo alvo, long? registroId) => AdicionarPersonalizados(r, personalizados, campos, alvo, registroId, idioma);
 
         var dados = new DadosDocumento
         {
@@ -127,6 +129,7 @@ public static partial class CarregadorDadosDocumento
             .Definir("FotoUrl", responsavel?.FotoUrl, TipoValor.Texto, "foto")
             .Definir("Cargo", responsavel?.Cargo, TipoValor.Texto)
             .Definir("Departamento", responsavel?.Departamento, TipoValor.Texto);
+        Extras((RegistroDocumento)dados.Raizes["usuario"], EntidadeAlvo.Usuario, p.ResponsavelId);
 
         dados.Raizes["empresa"] = new RegistroDocumento()
             .Definir("Nome", empresa?.Nome, TipoValor.Texto, "nomefantasia")
@@ -251,9 +254,11 @@ public static partial class CarregadorDadosDocumento
             [EntidadeAlvo.PessoaContato] = contato is null ? [] : [contato.Id],
             [EntidadeAlvo.Negocio] = negocio is null ? [] : [negocio.Id],
             [EntidadeAlvo.Atividade] = atividade is null ? [] : [atividade.Id],
+            [EntidadeAlvo.Usuario] = responsavelId is { } respId && responsavel is not null ? [respId] : [],
         };
-        var (personalizados, campos) = await PersonalizadosAsync(db, registros, ct);
-        void Extras(RegistroDocumento r, EntidadeAlvo a, long? rid2) => AdicionarPersonalizados(r, personalizados, campos, a, rid2);
+        var idioma = await IdiomaConta.ObterAsync(db, t, ct);
+        var (personalizados, campos) = await PersonalizadosAsync(db, registros, idioma, ct);
+        void Extras(RegistroDocumento r, EntidadeAlvo a, long? rid2) => AdicionarPersonalizados(r, personalizados, campos, a, rid2, idioma);
 
         var dados = new DadosDocumento();
         var rc = DeEntidade(cliente, typeof(Cliente)).Definir("Documento", cliente?.Documento, TipoValor.Texto, "cnpj", "cpf", "cnpjcpf", "cpfcnpj");
@@ -282,6 +287,7 @@ public static partial class CarregadorDadosDocumento
             .Definir("FotoUrl", responsavel?.FotoUrl, TipoValor.Texto, "foto")
             .Definir("Cargo", responsavel?.Cargo, TipoValor.Texto)
             .Definir("Departamento", responsavel?.Departamento, TipoValor.Texto);
+        Extras((RegistroDocumento)dados.Raizes["usuario"], EntidadeAlvo.Usuario, responsavelId);
 
         dados.Raizes["empresa"] = new RegistroDocumento()
             .Definir("Nome", empresa?.Nome, TipoValor.Texto, "nomefantasia")
@@ -336,10 +342,14 @@ public static partial class CarregadorDadosDocumento
 
     private static string SepararPalavras(string s) => RegexMaiuscula().Replace(s, " ");
 
-    private sealed record Personalizado(EntidadeAlvo Entidade, long RegistroId, string Nome, string Apelido, object? Valor, TipoValor Tipo);
+    private sealed record Personalizado(EntidadeAlvo Entidade, long RegistroId, string Nome, string Apelido, object? Valor, TipoValor Tipo, string[] Aliases);
+
+    /// <summary>Títulos traduzidos do campo valem como nome alternativo no modelo ($cliente.Phone); o nome em pt-BR continua valendo.</summary>
+    private static string[] Aliases(Campo c, params string[] extras)
+        => new[] { c.Nome, c.RotuloEnUs, c.RotuloEs }.Concat(extras).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!).Distinct().ToArray();
 
     private static async Task<(List<Personalizado> Valores, List<Campo> Campos)> PersonalizadosAsync(
-        AppDbContext db, Dictionary<EntidadeAlvo, List<long>> registros, CancellationToken ct)
+        AppDbContext db, Dictionary<EntidadeAlvo, List<long>> registros, string idioma, CancellationToken ct)
     {
         var entidades = registros.Keys.ToList();
         var campos = await db.Campos.AsNoTracking().Where(c => !c.Nativo && entidades.Contains(c.EntidadeAlvo)).ToListAsync(ct);
@@ -362,26 +372,39 @@ public static partial class CarregadorDadosDocumento
                 TipoCampo.Decimal => TipoValor.Decimal,
                 TipoCampo.Percentagem => TipoValor.Percentual,
                 TipoCampo.Numero => TipoValor.Numero,
-                TipoCampo.Data => TipoValor.Data,
-                TipoCampo.DataHora => TipoValor.DataHora,
-                TipoCampo.Booleano => TipoValor.Booleano,
+                TipoCampo.Data or TipoCampo.DataRelativa => TipoValor.Data,
+                TipoCampo.DataHora or TipoCampo.Assinatura => TipoValor.DataHora,
+                TipoCampo.Booleano or TipoCampo.Consentimento => TipoValor.Booleano,
                 TipoCampo.Html => TipoValor.Html,
                 _ => TipoValor.Texto,
             };
+            // Campo de data guarda o dia como meia-noite UTC; sem tirar o "Utc", o fuso da conta o mostraria no dia anterior.
+            if (c.Tipo is TipoCampo.Data or TipoCampo.DataRelativa && valor is DateTime dia) valor = DateTime.SpecifyKind(dia.Date, DateTimeKind.Unspecified);
             if (c.PermiteMultiplosValores) tipo = TipoValor.Texto; // vários valores saem separados por vírgula
             if (c.Tipo == TipoCampo.Referencia) { valor = v.ProdutoValorNome ?? v.UsuarioValorNome ?? valor?.ToString(); tipo = TipoValor.Texto; }
-            lista.Add(new Personalizado(v.EntidadeAlvo, v.RegistroId, c.Nome, c.ObterApelido(), valor, tipo));
+            // Duração sai como "1h30" (a fórmula recebe os minutos).
+            if (c.Tipo == TipoCampo.Duracao) { valor = v.ValorInteiro is { } minutos ? DuracaoCampo.Formatar(minutos) : null; tipo = TipoValor.Texto; }
+            lista.Add(new Personalizado(v.EntidadeAlvo, v.RegistroId, c.Nome, c.ObterApelido(), valor, tipo, Aliases(c)));
+            // Consentimento e assinatura: quando e por quem ($cliente.Aceite.Em, $cliente.Aceite.Por não existem; use "Aceite Em" e "Aceite Por").
+            if (c.Tipo == TipoCampo.Consentimento)
+                lista.Add(new Personalizado(v.EntidadeAlvo, v.RegistroId, $"{c.Nome} em", c.ObterApelido() + "Em", v.ValorDataHora, TipoValor.DataHora, [$"{c.Nome} em"]));
+            if (c.Tipo is TipoCampo.Consentimento or TipoCampo.Assinatura)
+                lista.Add(new Personalizado(v.EntidadeAlvo, v.RegistroId, $"{c.Nome} por", c.ObterApelido() + "Por", v.UsuarioValorNome, TipoValor.Texto, [$"{c.Nome} por"]));
         }
         return (lista, campos);
     }
 
     /// <summary>Campos personalizados do registro; os sem valor (ou sem registro) entram vazios.</summary>
-    private static void AdicionarPersonalizados(RegistroDocumento r, List<Personalizado> valores, List<Campo> campos, EntidadeAlvo entidade, long? registroId)
+    private static void AdicionarPersonalizados(RegistroDocumento r, List<Personalizado> valores, List<Campo> campos, EntidadeAlvo entidade, long? registroId, string idioma)
     {
         if (registroId is { } id)
             foreach (var x in valores.Where(x => x.Entidade == entidade && x.RegistroId == id))
-                r.Definir(x.Apelido, x.Valor, x.Tipo, x.Nome);
+                r.Definir(x.Apelido, x.Valor, x.Tipo, x.Aliases);
         foreach (var c in campos.Where(c => c.EntidadeAlvo == entidade))
-            r.Definir(c.ObterApelido(), null, TipoValor.Texto, c.Nome);
+        {
+            r.Definir(c.ObterApelido(), null, TipoValor.Texto, Aliases(c));
+            if (c.Tipo == TipoCampo.Consentimento) r.Definir(c.ObterApelido() + "Em", null, TipoValor.DataHora, $"{c.Nome} em");
+            if (c.Tipo is TipoCampo.Consentimento or TipoCampo.Assinatura) r.Definir(c.ObterApelido() + "Por", null, TipoValor.Texto, $"{c.Nome} por");
+        }
     }
 }

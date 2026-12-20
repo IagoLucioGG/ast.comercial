@@ -165,6 +165,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ListaOpcoes> ListasOpcoes => Set<ListaOpcoes>();
     public DbSet<ItemListaOpcoes> ItensListaOpcoes => Set<ItemListaOpcoes>();
     public DbSet<ArquivoCampo> ArquivosCampo => Set<ArquivoCampo>();
+    public DbSet<ConsentimentoCampo> ConsentimentosCampo => Set<ConsentimentoCampo>();
     public DbSet<Formulario> Formularios => Set<Formulario>();
     public DbSet<FormularioExterno> FormulariosExternos => Set<FormularioExterno>();
     public DbSet<CampoFormularioExterno> CamposFormularioExterno => Set<CampoFormularioExterno>();
@@ -740,6 +741,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 Produto => Domain.Entidades.EntidadeAlvo.Produto,
                 Proposta => Domain.Entidades.EntidadeAlvo.Proposta,
                 Atividade => Domain.Entidades.EntidadeAlvo.Atividade,
+                Usuario => Domain.Entidades.EntidadeAlvo.Usuario,
+                Equipe => Domain.Entidades.EntidadeAlvo.Equipe,
                 _ => null,
             };
             if (alvo is not null && e.Ativo) lista.Add((alvo.Value, () => e.Id, () => e.EmpresaId));

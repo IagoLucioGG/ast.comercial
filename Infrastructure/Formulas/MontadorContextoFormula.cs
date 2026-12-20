@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -80,10 +80,12 @@ public sealed class MontadorContextoFormula(AppDbContext db)
     public static object? ValorParaFormula(TipoCampo tipo, ValorCampo? v) => v is null || !v.Ativo ? null : tipo switch
     {
         TipoCampo.TextoLongo or TipoCampo.Html => v.ValorTextoGrande,
-        TipoCampo.Numero => v.ValorInteiro,
+        TipoCampo.Numero or TipoCampo.Duracao => v.ValorInteiro, // Duração: minutos
         TipoCampo.Decimal or TipoCampo.Moeda or TipoCampo.Percentagem => v.ValorDecimal,
-        TipoCampo.Data or TipoCampo.DataHora => v.ValorDataHora,
-        TipoCampo.Booleano => v.ValorBooleano,
+        TipoCampo.Data or TipoCampo.DataHora or TipoCampo.DataRelativa => v.ValorDataHora,
+        // Assinatura: o momento em que foi assinada (vazio = sem assinatura).
+        TipoCampo.Assinatura => v.ValorDataHora,
+        TipoCampo.Booleano or TipoCampo.Consentimento => v.ValorBooleano,
         TipoCampo.Lista => v.OpcaoValorNome,
         // MultiLista: lista com os nomes das opções (.X.includes('Opção')).
         TipoCampo.MultiLista => Application.Campos.ConversorValorCampo.LerRotulos(v),
@@ -97,8 +99,22 @@ public sealed class MontadorContextoFormula(AppDbContext db)
         if (cache.TryGetValue((tipo, id), out var pronto)) return pronto;
         var entidade = await CarregarAsync(tipo, id, empresaId, ct);
         var simples = entidade is null ? null : Simples(entidade, tipo);
+        // Usuário (responsável, quem está salvando): os campos personalizados dele ficam em .Campos ($responsavel.Campos.Apelido).
+        if (simples is not null && tipo == typeof(Usuario)) simples["Campos"] = await CamposDoUsuarioAsync(id, empresaId, ct);
         cache[(tipo, id)] = simples;
         return simples;
+    }
+
+    private List<Campo>? camposDeUsuario;
+
+    private async Task<Dictionary<string, object?>> CamposDoUsuarioAsync(long usuarioId, long empresaId, CancellationToken ct)
+    {
+        camposDeUsuario ??= await db.Campos.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.EmpresaId == empresaId && c.Ativo && !c.Nativo && c.EntidadeAlvo == EntidadeAlvo.Usuario).ToListAsync(ct);
+        if (camposDeUsuario.Count == 0) return [];
+        var valores = await db.ValoresCampo.IgnoreQueryFilters().AsNoTracking()
+            .Where(v => v.EmpresaId == empresaId && v.EntidadeAlvo == EntidadeAlvo.Usuario && v.RegistroId == usuarioId && v.Ativo).ToListAsync(ct);
+        return Campos(camposDeUsuario, valores);
     }
 
     private static Dictionary<string, object?> Simples(object entidade, Type tipo)
@@ -109,6 +125,8 @@ public sealed class MontadorContextoFormula(AppDbContext db)
             var valor = p.GetValue(entidade);
             d[p.Name] = valor is Enum e ? e.ToString() : valor;
         }
+        // Momento da criação: base do campo Data relativa ($registro.CriadoEm). Fora do esquema do editor de propósito.
+        if (entidade is EntidadeBase b) d["CriadoEm"] = b.CriadoEm;
         return d;
     }
 

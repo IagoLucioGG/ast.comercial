@@ -43,6 +43,8 @@ export interface AnaliseImportacao {
   campos: CampoImportavel[]
   sugestao: SugestaoMapeamento[]
   chavesDuplicidade: ChaveDuplicidade[]
+  /** Campos que não entram na importação (calculados, consentimento, assinatura) e o motivo. */
+  avisos?: string[] | null
 }
 
 export interface ErroLinha {

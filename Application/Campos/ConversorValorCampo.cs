@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using AST.Comercial.Domain.Entidades;
 
@@ -69,6 +69,17 @@ public static class ConversorValorCampo
             case TipoCampo.Booleano:
                 vc.ValorBooleano = Booleano(campo, valor);
                 break;
+            case TipoCampo.Duracao:
+                vc.ValorInteiro = Duracao(campo, valor);
+                break;
+            case TipoCampo.Cor:
+                vc.ValorTexto = CorCampo.Normalizar(valor.ValueKind == JsonValueKind.String ? valor.GetString() : null)
+                    ?? throw new RegraNegocioException($"O campo \"{campo.Nome}\" precisa de uma cor no formato #RRGGBB.");
+                break;
+            case TipoCampo.DataRelativa:
+                throw new RegraNegocioException($"O campo \"{campo.Nome}\" é calculado e não pode ser preenchido.");
+            case TipoCampo.Consentimento or TipoCampo.Assinatura:
+                throw new RegraNegocioException($"O campo \"{campo.Nome}\" é registrado pelo próprio campo (aceite ou assinatura), não por esta gravação.");
             case TipoCampo.Lista:
                 var opcao = Opcao(campo, valor, opcoes, mantidas);
                 vc.OpcaoValorId = opcao.Id;
@@ -172,9 +183,10 @@ public static class ConversorValorCampo
     public static object? Ler(ValorCampo vc, TipoCampo tipo) => tipo switch
     {
         TipoCampo.TextoLongo or TipoCampo.Html => vc.ValorTextoGrande,
-        TipoCampo.Numero => vc.ValorInteiro,
+        TipoCampo.Numero or TipoCampo.Duracao => vc.ValorInteiro,
         TipoCampo.Decimal or TipoCampo.Moeda or TipoCampo.Percentagem => vc.ValorDecimal,
-        TipoCampo.Data => vc.ValorDataHora?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        TipoCampo.Consentimento => vc.ValorBooleano,
+        TipoCampo.Data or TipoCampo.DataRelativa => vc.ValorDataHora?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         TipoCampo.DataHora => vc.ValorDataHora,
         TipoCampo.Booleano => vc.ValorBooleano,
         TipoCampo.Lista => vc.OpcaoValorId,
@@ -192,6 +204,24 @@ public static class ConversorValorCampo
             throw new RegraNegocioException($"O campo \"{campo.Nome}\" deve ter no máximo {max} caracteres.");
         MascaraCampo.Validar(campo, texto);
         return texto;
+    }
+
+    /// <summary>Duração em minutos: número (minutos) ou texto ("1h30", "1:30", "90").</summary>
+    private static int Duracao(Campo campo, JsonElement valor)
+    {
+        int? minutos = valor.ValueKind switch
+        {
+            JsonValueKind.Number when valor.TryGetDecimal(out var d) && d == decimal.Truncate(d) && d >= 0 && d <= DuracaoCampo.MaximoMinutos => (int)d,
+            JsonValueKind.String => DuracaoCampo.Ler(valor.GetString()),
+            _ => null,
+        };
+        if (minutos is not { } m)
+            throw new RegraNegocioException($"O campo \"{campo.Nome}\" precisa de uma duração válida (ex.: 1h30 ou 90 minutos).");
+        if (campo.ValorMinimo is { } min && m < min)
+            throw new RegraNegocioException($"O campo \"{campo.Nome}\" não pode ser menor que {DuracaoCampo.Formatar((int)min)}.");
+        if (campo.ValorMaximo is { } max && m > max)
+            throw new RegraNegocioException($"O campo \"{campo.Nome}\" não pode ser maior que {DuracaoCampo.Formatar((int)max)}.");
+        return m;
     }
 
     private static decimal Numero(Campo campo, JsonElement valor)

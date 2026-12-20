@@ -15,6 +15,11 @@ public class CampoConfiguracao : IEntityTypeConfiguration<Campo>
         builder.Property(c => c.Chave).IsRequired().HasMaxLength(250);
         builder.Property(c => c.Descricao).HasMaxLength(500);
         builder.Property(c => c.Mascara).HasMaxLength(100);
+        builder.Property(c => c.RotuloEnUs).HasMaxLength(500);
+        builder.Property(c => c.RotuloEs).HasMaxLength(500);
+        builder.Property(c => c.DataRelativaBase).HasMaxLength(250);
+        builder.Property(c => c.DataRelativaUnidade).HasMaxLength(20);
+        builder.Property(c => c.ConsentimentoTexto).HasColumnType("text");
         builder.Property(c => c.Formula).HasColumnType("text");
         builder.Property(c => c.FormulaVisibilidade).HasColumnType("text");
         builder.Property(c => c.FormulaObrigatoriedade).HasColumnType("text");

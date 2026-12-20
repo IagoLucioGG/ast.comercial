@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AST.Comercial.Application.Importacoes;
@@ -44,7 +44,28 @@ public class ImportacaoServico(AppDbContext db, ExecutorImportacao executor) : I
             csv.Registros.Count - 1, cabecalhos, amostra,
             campos.Select(c => new CampoImportavelDto(c.Chave, c.Rotulo, c.TipoNome, c.Obrigatorio, c.Personalizado, c.Tamanho, c.Dica)).ToList(),
             sugestao,
-            CatalogoImportacao.ChavesDuplicidade(entidade).Select(k => new ChaveDuplicidadeDto(k, RotuloChave(k))).ToList());
+            CatalogoImportacao.ChavesDuplicidade(entidade).Select(k => new ChaveDuplicidadeDto(k, RotuloChave(k))).ToList(),
+            await AvisosDeCamposIgnoradosAsync(entidade, ct));
+    }
+
+    /// <summary>
+    /// Campos de data relativa (calculados), consentimento (o aceite é da pessoa e fica registrado com quem marcou) e assinatura (desenho)
+    /// não entram na importação. A tela mostra o aviso para ninguém procurar a coluna de destino.
+    /// </summary>
+    private async Task<List<string>?> AvisosDeCamposIgnoradosAsync(string entidade, CancellationToken ct)
+    {
+        var alvo = CatalogoImportacao.EntidadeAlvoDe(entidade);
+        var ignorados = await db.Campos.AsNoTracking()
+            .Where(c => c.EntidadeAlvo == alvo && !c.Nativo && (c.Tipo == TipoCampo.DataRelativa || c.Tipo == TipoCampo.Consentimento || c.Tipo == TipoCampo.Assinatura))
+            .OrderBy(c => c.Ordem).ThenBy(c => c.Nome).Select(c => new { c.Nome, c.Tipo }).ToListAsync(ct);
+        if (ignorados.Count == 0) return null;
+        string Motivo(TipoCampo t) => t switch
+        {
+            TipoCampo.DataRelativa => "é calculado",
+            TipoCampo.Consentimento => "o aceite é registrado na tela, com quem marcou",
+            _ => "a assinatura é desenhada na tela",
+        };
+        return ignorados.Select(c => $"O campo \"{c.Nome}\" não é importado: {Motivo(c.Tipo)}.").ToList();
     }
 
     private static string RotuloChave(string chave) => chave switch

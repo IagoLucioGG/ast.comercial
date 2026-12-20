@@ -1,4 +1,4 @@
-using AST.Comercial.Application.Dtos;
+﻿using AST.Comercial.Application.Dtos;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
@@ -309,8 +309,8 @@ public class MetaServico(AppDbContext db, IFusoHorarioServico fusos) : IMetaServ
                 {
                     var id = RelatorioMotor.PrefixoCampoPersonalizado + c.Id;
                     if (RelatorioMotor.TipoNumericoPersonalizado(c.Tipo))
-                        dto.CamposValor.Add(new CampoCatalogoDto { Chave = id, Rotulo = c.Nome, Tipo = "numero", Monetario = c.Tipo == TipoCampo.Moeda });
-                    if (c.Tipo is TipoCampo.Data or TipoCampo.DataHora)
+                        dto.CamposValor.Add(new CampoCatalogoDto { Chave = id, Rotulo = c.Tipo == TipoCampo.Duracao ? $"{c.Nome} (minutos)" : c.Nome, Tipo = "numero", Monetario = c.Tipo == TipoCampo.Moeda });
+                    if (c.Tipo is TipoCampo.Data or TipoCampo.DataHora or TipoCampo.DataRelativa)
                         dto.CamposPeriodo.Add(new CampoCatalogoDto { Chave = id, Rotulo = c.Nome, Tipo = "data" });
                     // Referência a outro cadastro fica de fora: o filtro precisaria de uma lista própria.
                     if (c.Tipo != TipoCampo.Referencia && RelatorioMotor.TipoFiltroPersonalizado(c.Tipo) is { } tipo)

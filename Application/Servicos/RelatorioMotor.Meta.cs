@@ -1,4 +1,4 @@
-using System.Linq.Expressions;
+﻿using System.Linq.Expressions;
 using AST.Comercial.Application.Dtos;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
@@ -46,15 +46,16 @@ public static partial class RelatorioMotor
         c.AlvoCampos = EntidadeAlvo.Cliente; c.ResponsavelMeta = e => e.ResponsavelId;
     }
 
-    public static bool TipoNumericoPersonalizado(TipoCampo t) => t is TipoCampo.Numero or TipoCampo.Decimal or TipoCampo.Moeda or TipoCampo.Percentagem;
+    /// <summary>Numéricos que entram em soma e média de metas e relatórios. Duração soma em minutos.</summary>
+    public static bool TipoNumericoPersonalizado(TipoCampo t) => t is TipoCampo.Numero or TipoCampo.Duracao or TipoCampo.Decimal or TipoCampo.Moeda or TipoCampo.Percentagem;
 
     /// <summary>Tipo do filtro (como no catálogo de relatórios) para um campo personalizado; nulo se não dá para filtrar.</summary>
     public static string? TipoFiltroPersonalizado(TipoCampo t) => t switch
     {
-        TipoCampo.Numero or TipoCampo.Decimal or TipoCampo.Moeda or TipoCampo.Percentagem => "numero",
-        TipoCampo.Texto or TipoCampo.Email or TipoCampo.Telefone or TipoCampo.Cpf or TipoCampo.Cnpj or TipoCampo.Cep or TipoCampo.TextoLongo => "texto",
-        TipoCampo.Data or TipoCampo.DataHora => "data",
-        TipoCampo.Booleano => "bool",
+        TipoCampo.Numero or TipoCampo.Duracao or TipoCampo.Decimal or TipoCampo.Moeda or TipoCampo.Percentagem => "numero",
+        TipoCampo.Texto or TipoCampo.Cor or TipoCampo.Email or TipoCampo.Telefone or TipoCampo.Cpf or TipoCampo.Cnpj or TipoCampo.Cep or TipoCampo.TextoLongo => "texto",
+        TipoCampo.Data or TipoCampo.DataHora or TipoCampo.DataRelativa => "data",
+        TipoCampo.Booleano or TipoCampo.Consentimento => "bool",
         TipoCampo.Lista or TipoCampo.Referencia => "id",
         _ => null
     };
@@ -223,7 +224,7 @@ public static partial class RelatorioMotor
             LambdaExpression sel;
             switch (campo.Tipo)
             {
-                case TipoCampo.Numero or TipoCampo.Decimal or TipoCampo.Moeda or TipoCampo.Percentagem:
+                case TipoCampo.Numero or TipoCampo.Duracao or TipoCampo.Decimal or TipoCampo.Moeda or TipoCampo.Percentagem:
                     sel = (Expression<Func<T, decimal?>>)(e => db.ValoresCampo
                         .Where(v => v.CampoId == cid && v.EntidadeAlvo == alvo && v.RegistroId == EF.Property<long>(e, "Id"))
                         .Select(v => v.ValorDecimal ?? (decimal?)v.ValorInteiro).FirstOrDefault());
@@ -233,12 +234,12 @@ public static partial class RelatorioMotor
                         .Where(v => v.CampoId == cid && v.EntidadeAlvo == alvo && v.RegistroId == EF.Property<long>(e, "Id"))
                         .Select(v => v.ValorTextoGrande).FirstOrDefault());
                     break;
-                case TipoCampo.Data or TipoCampo.DataHora:
+                case TipoCampo.Data or TipoCampo.DataHora or TipoCampo.DataRelativa:
                     sel = (Expression<Func<T, DateTime?>>)(e => db.ValoresCampo
                         .Where(v => v.CampoId == cid && v.EntidadeAlvo == alvo && v.RegistroId == EF.Property<long>(e, "Id"))
                         .Select(v => v.ValorDataHora).FirstOrDefault());
                     break;
-                case TipoCampo.Booleano:
+                case TipoCampo.Booleano or TipoCampo.Consentimento:
                     sel = (Expression<Func<T, bool?>>)(e => db.ValoresCampo
                         .Where(v => v.CampoId == cid && v.EntidadeAlvo == alvo && v.RegistroId == EF.Property<long>(e, "Id"))
                         .Select(v => v.ValorBooleano).FirstOrDefault());

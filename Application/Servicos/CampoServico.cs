@@ -1,4 +1,4 @@
-using AST.Comercial.Application.Campos;
+﻿using AST.Comercial.Application.Campos;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
@@ -21,6 +21,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
         delta.Patch(entidade);
         entidade.Nome = (entidade.Nome ?? "").Trim();
         if (entidade.Nome.Length == 0) throw new RegraNegocioException("Informe o nome do campo.");
+        await NormalizarTiposRarosAsync(entidade, null, null, 0, ct);
         NormalizarFormulas(entidade);
         NormalizarTipo(entidade);
         NormalizarOpcoesDeEntrada(entidade);
@@ -47,6 +48,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
         var (chave, entidadeAlvo, nativo, formulaAntes, tipoAntes) = (entidade.Chave, entidade.EntidadeAlvo, entidade.Nativo, entidade.Formula, entidade.Tipo);
         var referenciaAntes = entidade.EntidadeReferencia;
         var valorUnicoAntes = entidade.ValorUnico;
+        var (textoTermoAntes, versaoTermoAntes) = (entidade.ConsentimentoTexto, entidade.ConsentimentoVersao);
         var (listaAntes, multiplosAntes) = (entidade.ListaOpcoesId, entidade.PermiteMultiplosValores);
         delta.Patch(entidade);
         // A chave identifica o campo nas fórmulas e nos valores gravados: não muda por PATCH.
@@ -60,6 +62,7 @@ public class CampoServico(AppDbContext db) : ICampoServico
             if (await db.ValoresCampo.AnyAsync(v => v.CampoId == id && v.Ativo, ct) && string.IsNullOrWhiteSpace(entidade.Formula))
                 throw new RegraNegocioException("Este campo já tem valores preenchidos e não pode mudar de tipo. Crie um campo novo com o tipo desejado.");
         }
+        await NormalizarTiposRarosAsync(entidade, tipoAntes, textoTermoAntes, versaoTermoAntes, ct);
         NormalizarFormulas(entidade);
         NormalizarTipo(entidade);
         NormalizarOpcoesDeEntrada(entidade);
@@ -89,6 +92,67 @@ public class CampoServico(AppDbContext db) : ICampoServico
         if (entidade.Formula != formulaAntes || (entidade.Formula is not null && entidade.Tipo != tipoAntes))
             await RecalcularTodosAsync(entidade.EntidadeAlvo, ct);
         return entidade;
+    }
+
+    /// <summary>
+    /// Tipos novos e rótulos: títulos em outros idiomas (opcionais, até 500 caracteres), Data relativa (a configuração vira a fórmula do campo),
+    /// Consentimento (texto do termo obrigatório; a versão sobe sozinha quando o texto muda) e limpeza do que não se aplica ao tipo.
+    /// </summary>
+    private async Task NormalizarTiposRarosAsync(Campo c, TipoCampo? tipoAntes, string? textoTermoAntes, int versaoTermoAntes, CancellationToken ct)
+    {
+        string? Rotulo(string? r, string idioma)
+        {
+            var t = string.IsNullOrWhiteSpace(r) ? null : r.Trim();
+            if (t is { Length: > 500 }) throw new RegraNegocioException($"O título em {idioma} pode ter até 500 caracteres.");
+            return t;
+        }
+        c.RotuloEnUs = Rotulo(c.RotuloEnUs, "inglês");
+        c.RotuloEs = Rotulo(c.RotuloEs, "espanhol");
+
+        if (tipoAntes == TipoCampo.DataRelativa && c.Tipo != TipoCampo.DataRelativa)
+            throw new RegraNegocioException("Um campo de data relativa não pode mudar de tipo. Crie um campo novo.");
+        if (c.Tipo == TipoCampo.DataRelativa) await NormalizarDataRelativaAsync(c, ct);
+        else (c.DataRelativaBase, c.DataRelativaQuantidade, c.DataRelativaUnidade) = (null, null, null);
+
+        if (c.Tipo == TipoCampo.Consentimento)
+        {
+            var texto = (c.ConsentimentoTexto ?? "").Trim();
+            if (texto.Length == 0) throw new RegraNegocioException("Informe o texto do termo de consentimento.");
+            if (texto.Length > 4000) throw new RegraNegocioException("O texto do termo pode ter até 4.000 caracteres.");
+            c.ConsentimentoTexto = texto;
+            // A versão é do servidor: nova no primeiro termo e a cada mudança de texto.
+            c.ConsentimentoVersao = textoTermoAntes is null || versaoTermoAntes < 1 ? 1
+                : texto == textoTermoAntes ? versaoTermoAntes : versaoTermoAntes + 1;
+        }
+        else (c.ConsentimentoTexto, c.ConsentimentoVersao) = (null, 0);
+    }
+
+    /// <summary>Data relativa: confere base, quantidade e unidade e gera a fórmula (somente leitura, calculada ao salvar o registro).</summary>
+    private async Task NormalizarDataRelativaAsync(Campo c, CancellationToken ct)
+    {
+        if (c.Nativo) throw new RegraNegocioException("Campos do sistema não podem ser data relativa.");
+        if (!Infrastructure.Formulas.RecalculadorFormulas.Entidades.Contains(c.EntidadeAlvo))
+            throw new RegraNegocioException("Data relativa não está disponível para este cadastro.");
+        var baseData = (c.DataRelativaBase ?? "").Trim();
+        var unidade = (c.DataRelativaUnidade ?? "dias").Trim().ToLowerInvariant();
+        if (!DataRelativaCampo.Unidades.Contains(unidade)) throw new RegraNegocioException("Escolha a unidade da data relativa: dias, semanas ou meses.");
+        if (c.DataRelativaQuantidade is not { } quantidade || quantidade is < -36500 or > 36500)
+            throw new RegraNegocioException("Informe a quantidade da data relativa (de -36.500 a 36.500).");
+        var baseEhData = false;
+        if (baseData.Equals(DataRelativaCampo.BaseCriacao, StringComparison.OrdinalIgnoreCase)) baseData = DataRelativaCampo.BaseCriacao;
+        else
+        {
+            if (!DataRelativaCampo.ApelidoValido(baseData)) throw new RegraNegocioException("Escolha a data de partida: a criação do registro ou outro campo de data.");
+            var candidatos = await db.Campos.AsNoTracking()
+                .Where(x => x.EntidadeAlvo == c.EntidadeAlvo && !x.Nativo && x.Ativo && x.Id != c.Id
+                            && (x.Tipo == TipoCampo.Data || x.Tipo == TipoCampo.DataHora || x.Tipo == TipoCampo.DataRelativa))
+                .ToListAsync(ct);
+            var origem = candidatos.FirstOrDefault(x => x.ObterApelido() == baseData)
+                ?? throw new RegraNegocioException("A data de partida precisa ser um campo de data ou de data e hora deste cadastro.");
+            baseEhData = origem.Tipo is TipoCampo.Data or TipoCampo.DataRelativa;
+        }
+        (c.DataRelativaBase, c.DataRelativaQuantidade, c.DataRelativaUnidade) = (baseData, quantidade, unidade);
+        c.Formula = DataRelativaCampo.GerarFormula(baseData, baseEhData, quantidade, unidade);
     }
 
     /// <summary>
@@ -249,6 +313,8 @@ public class CampoServico(AppDbContext db) : ICampoServico
             EntidadeAlvo.PessoaContato => db.PessoasContato.IgnoreQueryFilters(),
             EntidadeAlvo.Produto => db.Produtos.IgnoreQueryFilters(),
             EntidadeAlvo.Proposta => db.Propostas.IgnoreQueryFilters(),
+            EntidadeAlvo.Usuario => db.Usuarios.IgnoreQueryFilters(),
+            EntidadeAlvo.Equipe => db.Equipes.IgnoreQueryFilters(),
             _ => db.Atividades.IgnoreQueryFilters(),
         };
         var ids = await registros.Where(r => r.EmpresaId == empresa && r.Ativo).Select(r => r.Id).ToListAsync(ct);

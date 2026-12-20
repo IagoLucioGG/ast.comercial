@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using AST.Comercial.Application.Campos;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Entidades;
@@ -12,6 +12,7 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
     public async Task<Dictionary<long, object?>> ObterAsync(EntidadeAlvo entidade, long registroId, CancellationToken ct = default)
     {
         await ExigirRegistroAsync(db, entidade, registroId, ct);
+        await ExigirAcessoUsuarioEquipeAsync(db, entidade, registroId, escrita: false, ct);
         var valores = await db.ValoresCampo.AsNoTracking()
             .Include(v => v.Campo)
             .Where(v => v.EntidadeAlvo == entidade && v.RegistroId == registroId)
@@ -41,15 +42,38 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
                 resultado[v.CampoId] = v.OpcoesValorIds.Where(arquivos.ContainsKey)
                     .Select(i => new ArquivoValor(i, arquivos[i].NomeOriginal, arquivos[i].Tamanho, arquivos[i].TipoConteudo)).ToList();
         }
+        // Consentimento volta como { aceito, revogado, em, versao, origem, usuarioNome...}; Assinatura como { arquivoId, assinadaEm, usuarioNome }.
+        foreach (var v in valores.Where(v => v.Campo.Tipo == TipoCampo.Consentimento))
+            resultado[v.CampoId] = ConsentimentoCampoServico.Ler(v);
+        foreach (var v in valores.Where(v => v.Campo.Tipo == TipoCampo.Assinatura))
+            resultado[v.CampoId] = v.OpcoesValorIds.Count == 0 ? null : new AssinaturaValor(v.OpcoesValorIds[0], v.ValorDataHora ?? v.CriadoEm, v.UsuarioValorId, v.UsuarioValorNome);
         return resultado;
+    }
+
+    /// <summary>
+    /// Usuários e equipes: o valor dos campos é dado de cadastro. Só o administrador grava; ler, só o administrador, o próprio usuário
+    /// ou quem é da equipe. Sem perfil (serviço de fundo) não restringe.
+    /// </summary>
+    internal static Task ExigirAcessoUsuarioEquipeAsync(AppDbContext db, EntidadeAlvo entidade, long registroId, bool escrita, CancellationToken ct)
+    {
+        if (entidade is not (EntidadeAlvo.Usuario or EntidadeAlvo.Equipe) || db.PerfilAtual is null or PerfilUsuario.Administrador) return Task.CompletedTask;
+        if (escrita) throw new AcessoNegadoException("Só o administrador altera os campos de usuários e equipes.");
+        var proprio = entidade == EntidadeAlvo.Usuario ? db.UsuarioIdAtual == registroId : db.EquipesAtual.Contains(registroId);
+        if (!proprio) throw new AcessoNegadoException("Você só vê os campos do seu usuário e das suas equipes.");
+        return Task.CompletedTask;
     }
 
     public sealed record ReferenciaValor(long Id, string Nome);
     public sealed record ArquivoValor(long Id, string Nome, long Tamanho, string Tipo);
 
-    public async Task SalvarAsync(EntidadeAlvo entidade, long registroId, IReadOnlyDictionary<long, JsonElement> valores, CancellationToken ct = default)
+    public Task SalvarAsync(EntidadeAlvo entidade, long registroId, IReadOnlyDictionary<long, JsonElement> valores, CancellationToken ct = default)
+        => SalvarAsync(entidade, registroId, valores, ConsentimentoCampoServico.OrigemTela, ct);
+
+    /// <summary>Grava os valores; <paramref name="origemConsentimento"/> (Tela, Importação...) fica no aceite dos campos Consentimento marcados agora.</summary>
+    public async Task SalvarAsync(EntidadeAlvo entidade, long registroId, IReadOnlyDictionary<long, JsonElement> valores, string origemConsentimento, CancellationToken ct = default)
     {
         await ExigirRegistroAsync(db, entidade, registroId, ct);
+        await ExigirAcessoUsuarioEquipeAsync(db, entidade, registroId, escrita: true, ct);
         if (entidade == EntidadeAlvo.Proposta) await Propostas.RevisoesProposta.ExigirUltimaAsync(db, registroId, ct);
         if (valores.Count == 0) return;
         // Proposta com modelo que tem formulário: os obrigatórios desse formulário também valem aqui.
@@ -105,6 +129,15 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
                     throw new RegraNegocioException($"Os arquivos do campo \"{campo.Nome}\" são enviados e removidos pelo próprio campo, não por esta gravação.");
                 continue;
             }
+            if (campo.Tipo == TipoCampo.Assinatura)
+            {
+                // A imagem entra e sai pelo próprio campo (assinar/remover); aqui só vale o que já existe.
+                if (!PermissoesCampo.PodeVer(campo, quem) || ocultosPorSecao.Contains(campoId))
+                    throw new AcessoNegadoException($"Você não tem acesso ao campo \"{campo.Nome}\".");
+                if ((vc is not { Ativo: true } || vc.OpcoesValorIds.Count == 0) && estados.TryGetValue(campo.Chave, out var estadoAssinatura) && estadoAssinatura.Obrigatorio)
+                    throw new RegraNegocioException($"Preencha o campo \"{campo.Nome}\".");
+                continue;
+            }
             estados.TryGetValue(campo.Chave, out var estado);
             estadosAntes.TryGetValue(campo.Chave, out var estadoAntes);
             if (!PermissoesCampo.PodeVer(campo, quem) || ocultosPorSecao.Contains(campoId))
@@ -114,6 +147,26 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
             if (estadoAntes is { Bloqueado: true } && !MesmoValor(vc, campo, valor))
                 throw new RegraNegocioException($"O campo \"{campo.Nome}\" está bloqueado para edição neste registro.");
             var obrigatorio = (estado?.Obrigatorio ?? false) || exigidosForm.ContainsKey(campoId);
+            if (campo.Tipo == TipoCampo.Consentimento)
+            {
+                // Marcar registra o aceite da versão atual do termo; desmarcar um aceite exige a revogação (fica no histórico).
+                var aceitar = valor.ValueKind == JsonValueKind.True || (valor.ValueKind == JsonValueKind.String && bool.TryParse(valor.GetString(), out var s) && s);
+                var recusar = ConversorValorCampo.EhVazio(valor) || valor.ValueKind == JsonValueKind.False
+                    || (valor.ValueKind == JsonValueKind.String && bool.TryParse(valor.GetString(), out var n) && !n);
+                if (!aceitar && !recusar) throw new RegraNegocioException($"O campo \"{campo.Nome}\" precisa ser marcado ou desmarcado.");
+                var jaAceito = vc is { Ativo: true, ValorBooleano: true };
+                if (!aceitar && jaAceito)
+                    throw new RegraNegocioException($"O consentimento \"{campo.Nome}\" já foi dado. Para desfazer, use a revogação, que fica registrada.");
+                if (!aceitar) { if (obrigatorio) throw new RegraNegocioException($"Preencha o campo \"{campo.Nome}\"."); continue; }
+                if (jaAceito && vc!.ValorInteiro == campo.ConsentimentoVersao) continue;
+                if (vc is null)
+                {
+                    vc = new ValorCampo { EmpresaId = db.EmpresaIdAtual, CampoId = campoId, CampoChave = campo.Chave, RegistroId = registroId, EntidadeAlvo = entidade };
+                    db.ValoresCampo.Add(vc);
+                }
+                ConsentimentoCampoServico.Aceitar(db, campo, vc, origemConsentimento);
+                continue;
+            }
             if (ConversorValorCampo.EhVazio(valor))
             {
                 if (obrigatorio) throw new RegraNegocioException($"Preencha o campo \"{campo.Nome}\".");
@@ -230,6 +283,8 @@ public class ValorCampoRegistroServico(AppDbContext db) : IValorCampoRegistroSer
             EntidadeAlvo.Produto => await db.Produtos.AnyAsync(x => x.Id == id, ct),
             EntidadeAlvo.Proposta => await db.Propostas.AnyAsync(x => x.Id == id, ct),
             EntidadeAlvo.Atividade => await db.Atividades.AnyAsync(x => x.Id == id, ct),
+            EntidadeAlvo.Usuario => await db.Usuarios.AnyAsync(x => x.Id == id, ct),
+            EntidadeAlvo.Equipe => await db.Equipes.AnyAsync(x => x.Id == id, ct),
             _ => throw new RegraNegocioException("Campos personalizados não estão disponíveis para esta entidade.")
         };
         if (!existe) throw new KeyNotFoundException($"{entidade} {id} não encontrado.");

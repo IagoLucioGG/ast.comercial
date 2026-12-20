@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -21,11 +21,12 @@ public sealed class RecalculadorFormulas(AppDbContext db)
     {
         EntidadeAlvo.Cliente, EntidadeAlvo.Negocio, EntidadeAlvo.PessoaContato,
         EntidadeAlvo.Produto, EntidadeAlvo.Proposta, EntidadeAlvo.Atividade,
+        EntidadeAlvo.Usuario, EntidadeAlvo.Equipe,
     };
 
     /// <summary>Tipos de campo que uma fórmula consegue preencher.</summary>
     public static bool TipoAceitaFormula(TipoCampo tipo)
-        => tipo is not (TipoCampo.Lista or TipoCampo.MultiLista or TipoCampo.Imagem or TipoCampo.Referencia or TipoCampo.Anexo);
+        => tipo is not (TipoCampo.Lista or TipoCampo.MultiLista or TipoCampo.Imagem or TipoCampo.Referencia or TipoCampo.Anexo or TipoCampo.Consentimento or TipoCampo.Assinatura);
 
     private const int Lote = 200;
 
@@ -119,18 +120,19 @@ public sealed class RecalculadorFormulas(AppDbContext db)
         fuso ??= Fusos.FusoHorarioEmpresa.Brasilia;
         switch (campo.Tipo)
         {
-            case TipoCampo.Numero:
+            case TipoCampo.Numero or TipoCampo.Duracao:
             {
                 var n = Numero(valor);
                 if (n is null) return null;
                 var r = Math.Round(n.Value, 0, MidpointRounding.AwayFromZero);
+                if (campo.Tipo == TipoCampo.Duracao && r is < 0 or > Application.Campos.DuracaoCampo.MaximoMinutos) return null;
                 return r is > int.MaxValue or < int.MinValue ? null : (int)r;
             }
             case TipoCampo.Decimal or TipoCampo.Percentagem:
                 return Numero(valor) is { } dec ? Math.Round(dec, 6) : null;
             case TipoCampo.Moeda:
                 return Numero(valor) is { } m ? Math.Round(m, 2, MidpointRounding.AwayFromZero) : null;
-            case TipoCampo.Data or TipoCampo.DataHora:
+            case TipoCampo.Data or TipoCampo.DataHora or TipoCampo.DataRelativa:
             {
                 DateTime? dt = valor switch
                 {

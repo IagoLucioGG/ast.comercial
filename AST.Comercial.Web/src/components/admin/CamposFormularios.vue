@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { apiRequest, montarQuery, odataGet, odataPost, odataPatch, odataDelete, odataGetOne, odataRequest } from '@/services/api'
 import QuemDoCampo, { type Quem } from '@/components/admin/campos/QuemDoCampo.vue'
 import RegrasDoCampo from '@/components/admin/campos/RegrasDoCampo.vue'
@@ -11,6 +11,7 @@ import UiSwitch from '@/components/ui/UiSwitch.vue'
 import FormulariosAdmin from '@/components/admin/FormulariosAdmin.vue'
 import ListasOpcoesAdmin, { type ListaOpcoes } from '@/components/admin/campos/ListasOpcoesAdmin.vue'
 import { useToast } from '@/composables/useToast'
+import { descreverDataRelativa } from '@/composables/camposRaros'
 
 const abaAtiva = ref<'campos' | 'formularios' | 'listas'>('campos')
 
@@ -71,6 +72,8 @@ interface Campo {
   Descricao: string | null; TamanhoMinimo: number | null; TamanhoMaximo: number | null
   ValorMinimo: number | null; ValorMaximo: number | null; Nativo: boolean; PermiteMultiplosValores: boolean; ValorUnico?: boolean; ExibirComoInterruptor?: boolean
   EntidadeReferencia?: string | null
+  DadoPessoal?: boolean; RotuloEnUs?: string | null; RotuloEs?: string | null
+  ConsentimentoTexto?: string | null; DataRelativaBase?: string | null; DataRelativaQuantidade?: number | null; DataRelativaUnidade?: string | null
   ArquivoTamanhoMaximoMb?: number | null; ArquivoTiposPermitidos?: string[]; ListaOpcoesId?: number | null
   FiltroItens?: string | null; FormulaFiltroItens?: string | null
   VisivelParaUsuarios?: number[]; VisivelParaEquipes?: number[]; VisivelParaPerfis?: number[]
@@ -127,6 +130,11 @@ const tiposCampo = [
   { valor: 'Html', label: 'HTML / Editor rico', icone: 'mdi-code-tags' },
   { valor: 'Referencia', label: 'Referência a cadastro', icone: 'mdi-link-variant' },
   { valor: 'Anexo', label: 'Arquivo (anexo)', icone: 'mdi-paperclip' },
+  { valor: 'Duracao', label: 'Duração (horas e minutos)', icone: 'mdi-timer-outline' },
+  { valor: 'Cor', label: 'Cor', icone: 'mdi-palette-outline' },
+  { valor: 'DataRelativa', label: 'Data relativa (calculada)', icone: 'mdi-calendar-arrow-right' },
+  { valor: 'Consentimento', label: 'Consentimento (aceite de termo)', icone: 'mdi-shield-check-outline' },
+  { valor: 'Assinatura', label: 'Assinatura (desenho)', icone: 'mdi-draw-pen' },
 ]
 
 /** Cadastros que um campo do tipo Referência pode apontar. */
@@ -137,9 +145,10 @@ const entidadesReferencia = [
 const ehLista = (t: string) => t === 'Lista' || t === 'MultiLista'
 
 // Só as entidades em que um campo personalizado aparece e é preenchido nas telas (ValorCampoRegistroServico).
-const entidades = ['Negocio', 'Cliente', 'PessoaContato', 'Atividade', 'Produto', 'Proposta']
+const entidades = ['Negocio', 'Cliente', 'PessoaContato', 'Atividade', 'Produto', 'Proposta', 'Usuario', 'Equipe']
 const NOMES_ENTIDADE: Record<string, string> = {
   Negocio: 'Negócios', Cliente: 'Clientes', PessoaContato: 'Contatos', Atividade: 'Atividades', Produto: 'Produtos', Proposta: 'Propostas',
+  Usuario: 'Usuários', Equipe: 'Equipes',
 }
 const nomeEntidade = (e: string | null) => (e ? NOMES_ENTIDADE[e] ?? e : '')
 
@@ -156,7 +165,7 @@ const colunasTabela: ColunaConfig[] = [
 
 const camposEstaticosTabela: CampoEstaticoConfig[] = [
   { nome: 'Nome', tipo: 'string' },
-  { nome: 'Tipo', tipo: 'enum:Texto|TextoLongo|Numero|Decimal|Moeda|Data|DataHora|Booleano|Lista|Email|Telefone|Cpf|Cnpj|Cep|Percentagem|Endereco|Imagem|Html|MultiLista|Referencia|Anexo' },
+  { nome: 'Tipo', tipo: 'enum:Texto|TextoLongo|Numero|Decimal|Moeda|Data|DataHora|Booleano|Lista|Email|Telefone|Cpf|Cnpj|Cep|Percentagem|Endereco|Imagem|Html|MultiLista|Referencia|Anexo|Duracao|Cor|DataRelativa|Consentimento|Assinatura' },
   { nome: 'Obrigatorio', tipo: 'boolean' },
   { nome: 'Visivel', tipo: 'boolean' },
   { nome: 'Ativo', tipo: 'boolean' },
@@ -168,7 +177,8 @@ const campoEditando = ref<Campo | null>(null)
 const ehNativo = computed(() => campoEditando.value?.Nativo ?? false)
 const form = ref({ Nome: '', Descricao: '', TipoCampo: 'Texto', Obrigatorio: false, Visivel: true, SomenteLeitura: false, EntidadeReferencia: '', TamanhoMinimo: null as number | null, TamanhoMaximo: null as number | null, ValorMinimo: null as number | null, ValorMaximo: null as number | null, Mascara: '', ValorUnico: false, ExibirComoInterruptor: false, Formula: '', FormulaVisibilidade: '', FormulaObrigatoriedade: '', FormulaSomenteLeitura: '', ...extrasVazios() })
 function extrasVazios() {
-  return { PermiteMultiplosValores: false, ArquivoTamanhoMaximoMb: null as number | null, ArquivoTipos: '', ListaOpcoesId: null as number | null, FiltroItens: [] as CondicaoFiltro[], FormulaFiltroItens: '' }
+  return { PermiteMultiplosValores: false, ArquivoTamanhoMaximoMb: null as number | null, ArquivoTipos: '', ListaOpcoesId: null as number | null, FiltroItens: [] as CondicaoFiltro[], FormulaFiltroItens: '',
+    DadoPessoal: false, RotuloEnUs: '', RotuloEs: '', ConsentimentoTexto: '', DataRelativaBase: 'criacao', DataRelativaQuantidade: 30 as number | null, DataRelativaUnidade: 'dias' }
 }
 const secoes = ref<Record<string, boolean>>({ basicas: true, avancadas: false, obrigatoriedade: false, edicao: false, visualizacao: false, regras: false })
 
@@ -222,7 +232,24 @@ async function sincronizarOpcoes(campoId: number) {
   }
 }
 /** Cálculo automático: só campos personalizados e tipos que a fórmula consegue preencher. */
-const aceitaCalculo = computed(() => !ehNativo.value && !['Lista', 'MultiLista', 'Imagem', 'Referencia', 'Anexo'].includes(form.value.TipoCampo))
+const aceitaCalculo = computed(() => !ehNativo.value && !['Lista', 'MultiLista', 'Imagem', 'Referencia', 'Anexo', 'DataRelativa', 'Consentimento', 'Assinatura'].includes(form.value.TipoCampo))
+
+// ---- data relativa: conta a partir da criação do registro ou de outro campo de data da mesma entidade
+const camposDeData = ref<{ apelido: string; nome: string }[]>([])
+const UNIDADES = [{ valor: 'dias', rotulo: 'dias' }, { valor: 'semanas', rotulo: 'semanas' }, { valor: 'meses', rotulo: 'meses' }]
+async function carregarCamposDeData() {
+  if (!entidadeSelecionada.value) return
+  try {
+    const r = await odataGet<{ Id: number; Nome: string; Chave: string }>('Campos', {
+      filter: `EntidadeAlvo eq '${entidadeSelecionada.value}' and Nativo eq false and Ativo eq true and (Tipo eq 'Data' or Tipo eq 'DataHora' or Tipo eq 'DataRelativa')`, select: 'Id,Nome,Chave', orderby: 'Ordem asc,Id asc', top: 100,
+    })
+    camposDeData.value = r.value.filter((c) => c.Id !== campoEditando.value?.Id)
+      .map((c) => ({ apelido: c.Chave.startsWith(`_`) ? c.Chave.slice(entidadeSelecionada.value!.length + 1) : c.Chave, nome: c.Nome }))
+  } catch { camposDeData.value = [] }
+}
+const resumoDataRelativa = computed(() => descreverDataRelativa({ base: form.value.DataRelativaBase, quantidade: form.value.DataRelativaQuantidade, unidade: form.value.DataRelativaUnidade },
+  camposDeData.value.find((c) => c.apelido === form.value.DataRelativaBase)?.nome))
+watch(() => form.value.TipoCampo, (t) => { if (t === 'DataRelativa') void carregarCamposDeData() })
 const calculado = computed(() => aceitaCalculo.value && !!form.value.Formula?.trim())
 // "Valor único" vale para tipos comparáveis (o servidor confere de novo).
 const aceitaValorUnico = computed(() => ['Texto', 'Email', 'Cpf', 'Cnpj', 'Cep', 'Telefone', 'Numero', 'Decimal'].includes(form.value.TipoCampo))
@@ -296,7 +323,9 @@ function abrirEditar(campo: Campo) {
   form.value = { Nome: campo.Nome, Descricao: campo.Descricao ?? '', TipoCampo: campo.Tipo, Obrigatorio: campo.Obrigatorio, Visivel: campo.Visivel, SomenteLeitura: campo.SomenteLeitura, EntidadeReferencia: campo.EntidadeReferencia ?? '', TamanhoMinimo: campo.TamanhoMinimo, TamanhoMaximo: campo.TamanhoMaximo, ValorMinimo: campo.ValorMinimo, ValorMaximo: campo.ValorMaximo, Mascara: (campo as any).Mascara ?? '', ValorUnico: !!campo.ValorUnico, ExibirComoInterruptor: !!campo.ExibirComoInterruptor, Formula: (campo as any).Formula ?? '', FormulaVisibilidade: (campo as any).FormulaVisibilidade ?? '', FormulaObrigatoriedade: (campo as any).FormulaObrigatoriedade ?? '', FormulaSomenteLeitura: (campo as any).FormulaSomenteLeitura ?? '',
     PermiteMultiplosValores: campo.Tipo !== 'MultiLista' && !!campo.PermiteMultiplosValores, ArquivoTamanhoMaximoMb: campo.ArquivoTamanhoMaximoMb ?? null,
     ArquivoTipos: (campo.ArquivoTiposPermitidos ?? []).join(', '), ListaOpcoesId: campo.ListaOpcoesId ?? null,
-    FiltroItens: lerCondicoes(campo.FiltroItens), FormulaFiltroItens: campo.FormulaFiltroItens ?? '' }
+    FiltroItens: lerCondicoes(campo.FiltroItens), FormulaFiltroItens: campo.FormulaFiltroItens ?? '',
+    DadoPessoal: !!campo.DadoPessoal, RotuloEnUs: campo.RotuloEnUs ?? '', RotuloEs: campo.RotuloEs ?? '', ConsentimentoTexto: campo.ConsentimentoTexto ?? '',
+    DataRelativaBase: campo.DataRelativaBase || 'criacao', DataRelativaQuantidade: campo.DataRelativaQuantidade ?? 30, DataRelativaUnidade: campo.DataRelativaUnidade || 'dias' }
   void carregarListasOpcoes()
   // Abre já as seções que têm fórmula, para a regra configurada ficar à vista.
   const f = form.value
@@ -343,6 +372,16 @@ async function salvar() {
   payload.FormulaVisibilidade = form.value.FormulaVisibilidade || null
   payload.FormulaObrigatoriedade = form.value.FormulaObrigatoriedade || null
   payload.FormulaSomenteLeitura = form.value.FormulaSomenteLeitura || null
+  // Dado pessoal (LGPD), títulos em outros idiomas e a configuração dos tipos novos (null limpa o que não se aplica).
+  payload.DadoPessoal = form.value.DadoPessoal
+  payload.RotuloEnUs = form.value.RotuloEnUs.trim() || null
+  payload.RotuloEs = form.value.RotuloEs.trim() || null
+  payload.ConsentimentoTexto = form.value.TipoCampo === 'Consentimento' ? form.value.ConsentimentoTexto.trim() || null : null
+  const relativa = form.value.TipoCampo === 'DataRelativa'
+  payload.DataRelativaBase = relativa ? form.value.DataRelativaBase : null
+  payload.DataRelativaQuantidade = relativa ? Number(form.value.DataRelativaQuantidade ?? 0) : null
+  payload.DataRelativaUnidade = relativa ? form.value.DataRelativaUnidade : null
+  if (relativa) payload.Formula = null // a fórmula é gerada pelo servidor a partir da configuração
   const q = quem.value
   Object.assign(payload, {
     VisivelParaUsuarios: ehNativo.value ? [] : q.visivel.usuarios, VisivelParaEquipes: ehNativo.value ? [] : q.visivel.equipes, VisivelParaPerfis: ehNativo.value ? [] : q.visivel.perfis,
@@ -351,6 +390,16 @@ async function salvar() {
   })
   if (form.value.TipoCampo === 'Referencia' && !form.value.EntidadeReferencia) {
     erroCampo.value = 'Escolha o cadastro que o campo vai apontar.'
+    secoes.value.basicas = true
+    return
+  }
+  if (form.value.TipoCampo === 'Consentimento' && !form.value.ConsentimentoTexto.trim()) {
+    erroCampo.value = 'Escreva o texto do termo de consentimento.'
+    secoes.value.basicas = true
+    return
+  }
+  if (relativa && (form.value.DataRelativaQuantidade === null || !Number.isInteger(Number(form.value.DataRelativaQuantidade)))) {
+    erroCampo.value = 'Informe a quantidade da data relativa (número inteiro; negativo conta para trás).'
     secoes.value.basicas = true
     return
   }
@@ -504,6 +553,29 @@ onMounted(carregarContagens)
             <div v-if="secoes.basicas" class="cf-sec-body">
               <div class="cf-field"><div class="cf-field-top"><label for="cf-nome">Título do campo</label><span>{{ tituloContador }}</span></div><input id="cf-nome" v-model="form.Nome" maxlength="80" placeholder="Nome do campo" /></div>
               <div class="cf-field"><div class="cf-field-top"><label>Texto informativo do campo</label><span>{{ descContador }}</span></div><textarea v-model="form.Descricao" maxlength="250" rows="3" placeholder="Escreva um texto informativo para os usuários..."></textarea></div>
+              <div class="cf-row2">
+                <div class="cf-field"><label for="cf-rotulo-en">Título em inglês (en-US)</label><input id="cf-rotulo-en" v-model="form.RotuloEnUs" maxlength="80" placeholder="Opcional" /></div>
+                <div class="cf-field"><label for="cf-rotulo-es">Título em espanhol (es)</label><input id="cf-rotulo-es" v-model="form.RotuloEs" maxlength="80" placeholder="Opcional" /></div>
+              </div>
+              <small class="cf-field-desc">Formulários e documentos usam o título do idioma da conta; sem tradução, vale o título em português.</small>
+              <div v-if="form.TipoCampo === 'DataRelativa'" class="cf-field">
+                <div class="cf-field-top"><label>Data relativa</label></div>
+                <div class="cf-row2">
+                  <div class="cf-field"><label for="cf-rel-qtd">Quantidade</label><input id="cf-rel-qtd" v-model.number="form.DataRelativaQuantidade" type="number" step="1" /></div>
+                  <div class="cf-field"><label for="cf-rel-un">Unidade</label><select id="cf-rel-un" v-model="form.DataRelativaUnidade"><option v-for="u in UNIDADES" :key="u.valor" :value="u.valor">{{ u.rotulo }}</option></select></div>
+                </div>
+                <label for="cf-rel-base">A partir de</label>
+                <select id="cf-rel-base" v-model="form.DataRelativaBase">
+                  <option value="criacao">Criação do registro</option>
+                  <option v-for="c in camposDeData" :key="c.apelido" :value="c.apelido">Campo: {{ c.nome }}</option>
+                </select>
+                <small class="cf-field-desc">{{ resumoDataRelativa }}. O campo é calculado e somente leitura; recalcula ao salvar o registro e ao mudar esta configuração.</small>
+              </div>
+              <div v-if="form.TipoCampo === 'Consentimento'" class="cf-field">
+                <div class="cf-field-top"><label for="cf-termo">Texto do termo</label><span>{{ form.ConsentimentoTexto.length }}/4000</span></div>
+                <textarea id="cf-termo" v-model="form.ConsentimentoTexto" maxlength="4000" rows="4" placeholder="Ex.: Autorizo o uso dos meus dados para contato comercial."></textarea>
+                <small class="cf-field-desc">Mudar o texto cria uma nova versão do termo{{ campoEditando?.ConsentimentoTexto ? ' (hoje: versão ' + ((campoEditando as any).ConsentimentoVersao ?? 1) + ')' : '' }}. Cada aceite guarda a versão, a data, a origem e quem marcou; desfazer exige revogação registrada.</small>
+              </div>
               <div v-if="form.TipoCampo === 'Referencia'" class="cf-field">
                 <div class="cf-field-top"><label for="cf-entidade-ref">Cadastro de referência</label></div>
                 <select id="cf-entidade-ref" v-model="form.EntidadeReferencia" :disabled="modoEdicao && !!campoEditando?.EntidadeReferencia">
@@ -543,7 +615,7 @@ onMounted(carregarContagens)
             <button class="cf-sec-head cf-sec-cyan" @click="secoes.avancadas = !secoes.avancadas"><span>Configurações avançadas</span><i class="mdi" :class="secoes.avancadas ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i></button>
             <div v-if="secoes.avancadas" class="cf-sec-body">
               <div v-if="['Texto', 'TextoLongo'].includes(form.TipoCampo)" class="cf-row2"><div class="cf-field"><label>Tam. mínimo</label><input v-model.number="form.TamanhoMinimo" type="number" min="0" placeholder="Sem limite" /></div><div class="cf-field"><label>Tam. máximo</label><input v-model.number="form.TamanhoMaximo" type="number" min="0" placeholder="Sem limite" /></div></div>
-              <div v-if="['Numero', 'Decimal', 'Moeda', 'Percentagem', 'Data', 'DataHora'].includes(form.TipoCampo)" class="cf-row2"><div class="cf-field"><label>Valor mínimo</label><input v-model.number="form.ValorMinimo" type="number" placeholder="Sem limite" /></div><div class="cf-field"><label>Valor máximo</label><input v-model.number="form.ValorMaximo" type="number" placeholder="Sem limite" /></div></div>
+              <div v-if="['Numero', 'Duracao', 'Decimal', 'Moeda', 'Percentagem', 'Data', 'DataHora'].includes(form.TipoCampo)" class="cf-row2"><div class="cf-field"><label>{{ form.TipoCampo === 'Duracao' ? 'Mínimo (minutos)' : 'Valor mínimo' }}</label><input v-model.number="form.ValorMinimo" type="number" placeholder="Sem limite" /></div><div class="cf-field"><label>Valor máximo</label><input v-model.number="form.ValorMaximo" type="number" placeholder="Sem limite" /></div></div>
               <div v-if="form.TipoCampo === 'Texto'" class="cf-field"><label for="cf-mascara">Máscara de entrada</label><input id="cf-mascara" v-model="form.Mascara" maxlength="100" placeholder="Ex.: AAA-9999 (placa)" aria-describedby="cf-mascara-ajuda" /><small id="cf-mascara-ajuda" class="cf-field-desc">9 = dígito, A = letra, * = qualquer caractere. O resto é fixo. O valor precisa ter exatamente esse formato.</small></div>
               <div v-if="aceitaValorUnico && !form.PermiteMultiplosValores" class="cf-toggle"><div><span class="cf-tl">Valor único</span><span class="cf-td">{{ ehNativo ? 'Campos do sistema não aceitam' : calculado ? 'Campo calculado não aceita' : 'Dois registros não podem ter o mesmo valor' }}</span></div><UiSwitch aria-label="Valor único" :model-value="form.ValorUnico && !calculado" :disabled="ehNativo || calculado" @update:model-value="form.ValorUnico = $event" /></div>
               <div v-if="aceitaMultiplos && !ehNativo" class="cf-toggle"><div><span class="cf-tl">Vários valores</span><span class="cf-td">{{ calculado ? 'Campo calculado não aceita' : form.TipoCampo === 'Anexo' ? 'Aceita mais de um arquivo' : 'Uma lista de valores no mesmo campo (ex.: vários e-mails)' }}</span></div><UiSwitch aria-label="Vários valores" :model-value="form.PermiteMultiplosValores && !calculado" :disabled="calculado" @update:model-value="form.PermiteMultiplosValores = $event; if ($event) form.ValorUnico = false" /></div>
@@ -567,6 +639,7 @@ onMounted(carregarContagens)
                 <textarea id="cf-filtro-formula" v-model="form.FormulaFiltroItens" rows="2" maxlength="4000" placeholder="Ex.: $item.ClienteId == $registro.ClienteId"></textarea>
                 <small class="cf-field-desc">$item é o item da lista; $registro e $campos, o registro que está sendo editado. Verdadeiro = o item aparece.</small>
               </div>
+              <div class="cf-toggle"><div><span class="cf-tl">Dado pessoal (LGPD)</span><span class="cf-td">Entra na exportação do titular, é anonimizado a pedido e o valor antigo some da auditoria para quem não é administrador</span></div><UiSwitch aria-label="Dado pessoal (LGPD)" v-model="form.DadoPessoal" /></div>
               <div v-if="form.TipoCampo === 'Booleano'" class="cf-toggle"><div><span class="cf-tl">Exibir como interruptor</span><span class="cf-td">Nos formulários, em vez de caixa de seleção</span></div><UiSwitch aria-label="Exibir como interruptor" v-model="form.ExibirComoInterruptor" /></div>
               <div v-if="aceitaCalculo" class="cf-field">
                 <label>Cálculo automático (fórmula)</label>

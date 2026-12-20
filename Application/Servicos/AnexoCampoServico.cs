@@ -1,4 +1,4 @@
-using AST.Comercial.Application.Campos;
+﻿using AST.Comercial.Application.Campos;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Arquivos;
@@ -16,11 +16,16 @@ public class AnexoCampoServico(AppDbContext db, IArmazenamentoArquivos armazenam
     private static ArquivoCampoDto Dto(ArquivoCampo a) => new(a.Id, a.NomeOriginal, a.Tamanho, a.TipoConteudo);
 
     /// <summary>Registro visível, campo Anexo da entidade e permissão do usuário (ver e, se for alterar, editar e não estar bloqueado).</summary>
-    private async Task<Campo> ExigirAcessoAsync(EntidadeAlvo entidade, long registroId, long campoId, bool alterar, CancellationToken ct)
+    private Task<Campo> ExigirAcessoAsync(EntidadeAlvo entidade, long registroId, long campoId, bool alterar, CancellationToken ct)
+        => ExigirAcessoAsync(db, entidade, registroId, campoId, TipoCampo.Anexo, alterar, ct);
+
+    /// <summary>Mesma conferência para os campos que guardam arquivo (Anexo e Assinatura).</summary>
+    internal static async Task<Campo> ExigirAcessoAsync(AppDbContext db, EntidadeAlvo entidade, long registroId, long campoId, TipoCampo tipo, bool alterar, CancellationToken ct)
     {
         await ValorCampoRegistroServico.ExigirRegistroAsync(db, entidade, registroId, ct);
-        var campo = await db.Campos.AsNoTracking().FirstOrDefaultAsync(c => c.Id == campoId && c.EntidadeAlvo == entidade && c.Tipo == TipoCampo.Anexo && !c.Nativo, ct)
-            ?? throw new KeyNotFoundException($"Campo de anexo {campoId} não encontrado.");
+        await ValorCampoRegistroServico.ExigirAcessoUsuarioEquipeAsync(db, entidade, registroId, alterar, ct);
+        var campo = await db.Campos.AsNoTracking().FirstOrDefaultAsync(c => c.Id == campoId && c.EntidadeAlvo == entidade && c.Tipo == tipo && !c.Nativo, ct)
+            ?? throw new KeyNotFoundException($"Campo {campoId} não encontrado.");
         var quem = db.QuemAcessaAtual;
         if (!PermissoesCampo.PodeVer(campo, quem) || (await VisibilidadeSecoes.CamposOcultosAsync(db, entidade, quem, ct)).Contains(campoId))
             throw new AcessoNegadoException($"Você não tem acesso ao campo \"{campo.Nome}\".");

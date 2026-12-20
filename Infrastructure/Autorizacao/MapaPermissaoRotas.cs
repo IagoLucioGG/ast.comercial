@@ -393,6 +393,7 @@ public static partial class MapaPermissaoRotas
             case "publico":      // anônimo
             case "permissoes":   // o controller decide (matriz e PUT = Administrador; catálogo e "minhas" = qualquer usuário)
             case "aprovacoes":   // caixa de aprovações: o serviço confere o aprovador
+            case "idioma-conta": // idioma da conta (pt-BR, en-US, es) para a tela escolher o título dos campos
             case "fusos-horario": // lista de fusos para a tela de Configurações (dado público, sem registros)
             case "ast":          // copiloto: consulta só pelo escopo do usuário; configuração = Administrador (no controller)
                 return RegraRota.Livre;
@@ -402,6 +403,7 @@ public static partial class MapaPermissaoRotas
                     ? new RegraRota(TipoRegra.Entidade, AcaoPermissao.Ver, CatalogoEntidades.Cliente)
                     : new RegraRota(TipoRegra.NaoMapeada);
             case "importar-modelo-ploomes":
+            case "lgpd": // exportar e anonimizar dados pessoais de cliente PF e contato
                 return new RegraRota(TipoRegra.SomenteAdministrador);
             // Mesclar duplicados (api/mesclagem/{clientes|contatos|negocios}/...): comparar, varrer e mesclar exigem "Mesclar" na entidade.
             case "mesclagem":

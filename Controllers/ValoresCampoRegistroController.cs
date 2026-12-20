@@ -1,12 +1,16 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using AST.Comercial.Application;
 using AST.Comercial.Application.Interfaces;
+using AST.Comercial.Application.Servicos;
 using AST.Comercial.Domain.Entidades;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AST.Comercial.Controllers;
 
 public record SalvarValoresCampoRequest(Dictionary<string, JsonElement>? Valores);
+/// <summary>Assinatura desenhada: imagem PNG como data URL (data:image/png;base64,...) ou só o base64.</summary>
+public record AssinarCampoRequest(string? Imagem);
+public record RevogarConsentimentoRequest(string? Motivo);
 
 /// <summary>Busca de itens de um campo: texto digitado e o que está em edição (a fórmula do filtro de itens enxerga).</summary>
 public record BuscarOpcoesCampoRequest(string? Busca, Dictionary<string, JsonElement>? Nativos, Dictionary<string, JsonElement>? Personalizados);
@@ -19,11 +23,45 @@ public record BuscarOpcoesCampoRequest(string? Busca, Dictionary<string, JsonEle
 /// GET  api/valores-campo/{entidade}/{id}/{campoId}/arquivos/{arq}  → baixa o arquivo (attachment, nome original).
 /// DELETE api/valores-campo/{entidade}/{id}/{campoId}/arquivos/{arq} → remove o arquivo.
 /// POST api/valores-campo/{entidade}/{id}/{campoId}/opcoes          → itens do campo Lista/MultiLista/Referência (com o filtro de itens).
+/// POST|GET|DELETE api/valores-campo/{entidade}/{id}/{campoId}/assinatura → assina (PNG), baixa a imagem ou remove (campo Assinatura).
+/// POST api/valores-campo/{entidade}/{id}/{campoId}/consentimento/revogar → revoga o consentimento (fica registrado); GET .../consentimento → histórico.
 /// </summary>
 [ApiController]
 [Route("api/valores-campo/{entidade}/{registroId:long}")]
-public class ValoresCampoRegistroController(IValorCampoRegistroServico servico, IAnexoCampoServico anexos) : ControllerBase
+public class ValoresCampoRegistroController(IValorCampoRegistroServico servico, IAnexoCampoServico anexos,
+    IAssinaturaCampoServico assinaturas, IConsentimentoCampoServico consentimentos) : ControllerBase
 {
+    [HttpPost("{campoId:long}/assinatura")]
+    public async Task<ActionResult<AssinaturaValor>> Assinar(string entidade, long registroId, long campoId, [FromBody] AssinarCampoRequest? corpo, CancellationToken ct)
+    {
+        var texto = corpo?.Imagem?.Trim() ?? "";
+        const string prefixo = "data:image/png;base64,";
+        if (texto.StartsWith(prefixo, StringComparison.OrdinalIgnoreCase)) texto = texto[prefixo.Length..];
+        // O limite de 512 KB da imagem vale antes de decodificar (base64 ocupa 4/3).
+        if (texto.Length > AssinaturaCampoServico.TamanhoMaximoBytes * 4 / 3 + 16) throw new RegraNegocioException("A imagem da assinatura passa de 512 KB.");
+        byte[] png;
+        try { png = Convert.FromBase64String(texto); }
+        catch (FormatException) { throw new RegraNegocioException("A imagem da assinatura é inválida."); }
+        return Ok(await assinaturas.AssinarAsync(Entidade(entidade), registroId, campoId, png, ct));
+    }
+    [HttpGet("{campoId:long}/assinatura")]
+    public async Task<IActionResult> BaixarAssinatura(string entidade, long registroId, long campoId, CancellationToken ct)
+    {
+        var baixado = await assinaturas.BaixarAsync(Entidade(entidade), registroId, campoId, ct);
+        if (baixado is null) return NotFound(new { erro = "Assinatura não encontrada.", status = 404 });
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(baixado.Conteudo, baixado.Tipo);
+    }
+    [HttpDelete("{campoId:long}/assinatura")]
+    public async Task<IActionResult> RemoverAssinatura(string entidade, long registroId, long campoId, CancellationToken ct)
+        => await assinaturas.RemoverAsync(Entidade(entidade), registroId, campoId, ct) ? NoContent() : NotFound(new { erro = "Assinatura não encontrada.", status = 404 });
+    [HttpPost("{campoId:long}/consentimento/revogar")]
+    public async Task<ActionResult<ConsentimentoValor>> RevogarConsentimento(string entidade, long registroId, long campoId, [FromBody] RevogarConsentimentoRequest? corpo, CancellationToken ct)
+        => Ok(await consentimentos.RevogarAsync(Entidade(entidade), registroId, campoId, corpo?.Motivo, ct));
+    [HttpGet("{campoId:long}/consentimento")]
+    public async Task<ActionResult> HistoricoConsentimento(string entidade, long registroId, long campoId, CancellationToken ct)
+        => Ok(await consentimentos.HistoricoAsync(Entidade(entidade), registroId, campoId, ct));
+
     /// <summary>Teto do corpo do envio (o limite de cada campo é conferido pelo serviço, até 25 MB).</summary>
     private const long TetoEnvioBytes = 26L * 1024 * 1024;
 

@@ -69,5 +69,7 @@ public enum TipoGatilho
     /// <summary>O cliente abriu o link da proposta pela primeira vez.</summary>
     PropostaVisualizada = 14,
     /// <summary>A validade da proposta (sem resposta) termina em até 3 dias.</summary>
-    PropostaVencendo = 15
+    PropostaVencendo = 15,
+    /// <summary>Uma etiqueta foi retirada do registro.</summary>
+    EtiquetaRemovida = 16
 }

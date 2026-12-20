@@ -10,7 +10,7 @@ namespace AST.Comercial.Application.Servicos;
 /// Calcula saúde, próxima atividade e etiquetas de vários negócios com poucas consultas.
 /// Todas as consultas passam pelos filtros globais (empresa e escopo de visibilidade do usuário).
 /// </summary>
-public class IndicadoresNegocioServico(AppDbContext db) : IIndicadoresNegocioServico
+public class IndicadoresNegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador) : IIndicadoresNegocioServico
 {
     public const int MaximoPorConsulta = 500;
 
@@ -98,22 +98,8 @@ public class IndicadoresNegocioServico(AppDbContext db) : IIndicadoresNegocioSer
 
         var desejadas = etiquetaIds.Distinct().ToList();
         if (desejadas.Count > 20) throw new RegraNegocioException("Um negócio pode ter no máximo 20 etiquetas.");
-        var existentes = await db.Etiquetas.Where(e => desejadas.Contains(e.Id)).Select(e => e.Id).ToListAsync(ct);
-        if (existentes.Count != desejadas.Count) throw new RegraNegocioException("Alguma etiqueta informada não existe.");
-
-        var atuais = await db.EtiquetasRegistro
-            .Where(r => r.EntidadeAlvo == EntidadeAlvo.Negocio && r.RegistroId == negocioId)
-            .ToListAsync(ct);
-        foreach (var r in atuais.Where(r => !desejadas.Contains(r.EtiquetaId))) r.Ativo = false;
-        foreach (var id in desejadas.Where(id => atuais.All(r => r.EtiquetaId != id)))
-        {
-            db.EtiquetasRegistro.Add(new EtiquetaRegistro
-            {
-                EmpresaId = db.EmpresaIdAtual, EtiquetaId = id, RegistroId = negocioId, EntidadeAlvo = EntidadeAlvo.Negocio,
-            });
-        }
-        await db.SaveChangesAsync(ct);
-
+        // Confere "Vale para", grava os vínculos e emite "Etiqueta adicionada" / "Etiqueta removida".
+        await new EtiquetasDoRegistro(db, publicador).DefinirAsync(EntidadeAlvo.Negocio, negocioId, desejadas, ct);
         return (await CarregarEtiquetasAsync([negocioId], ct)).GetValueOrDefault(negocioId) ?? [];
     }
 

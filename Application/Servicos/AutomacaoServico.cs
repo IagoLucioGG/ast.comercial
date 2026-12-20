@@ -219,7 +219,7 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         else if (e.Nome.Trim().Length > 200) erros.Add("O nome excede 200 caracteres.");
         if (e.Descricao is { Length: > 1000 }) erros.Add("A descrição excede 1000 caracteres.");
         if (!string.IsNullOrWhiteSpace(e.CronExpressao)) erros.Add("cronExpressao não é suportado pelo motor; use horarioExecucao.");
-        if (!string.IsNullOrWhiteSpace(e.FormulaCondicao)) erros.Add("formulaCondicao não é suportada pelo motor; use filtros.");
+        if (!string.IsNullOrWhiteSpace(e.FormulaCondicao)) erros.Add("formulaCondicao não é suportada; use um filtro com o operador Fórmula.");
         if (!string.IsNullOrWhiteSpace(e.GatilhoCampoReferencia)) erros.Add("gatilhoCampoReferencia não é suportado (gatilho CampoAlterado não implementado).");
 
         var entidade = ParseEnum<EntidadeAlvo>(e.EntidadeAlvo);
@@ -259,11 +259,23 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
             if (f is null) { erros.Add($"{p}: inválido."); continue; }
             if (f.Grupo is < 0 or > 100) erros.Add($"{p}: grupo deve estar entre 0 e 100.");
             var campo = f.CampoReferencia?.Trim() ?? "";
+            var op = ParseEnum<OperadorFiltro>(f.Operador);
+            if (op == OperadorFiltro.Formula)
+            {
+                // Condição por fórmula: o texto vai em 'valor' (JavaScript, como as fórmulas de campo) e não depende de campo.
+                campo = "Formula";
+                if (entidade is not null && ContextoFormula.TipoDe(entidade.Value) is null)
+                    erros.Add($"{p}: a condição por fórmula não está disponível para {entidade}.");
+                if (string.IsNullOrWhiteSpace(f.Valor)) erros.Add($"{p}: escreva a fórmula.");
+                else if (f.Valor.Length > 1000) erros.Add($"{p}: a fórmula excede 1000 caracteres.");
+                else if (Infrastructure.Formulas.AvaliadorFormula.ValidarSintaxe(f.Valor) is { } sintaxe) erros.Add($"{p}: fórmula inválida. {sintaxe}");
+                filtros.Add((f.Grupo, campo, op.Value, f.Valor?.Trim()));
+                continue;
+            }
             if (!CatalogoAutomacao.RegexCampo().IsMatch(campo))
                 erros.Add($"{p}: campoReferencia inválido (use o nome do campo, sem navegação).");
             else if (entidade is not null && !camposEntidade.Contains(campo))
                 erros.Add($"{p}: o campo '{campo}' não existe em {entidade}.");
-            var op = ParseEnum<OperadorFiltro>(f.Operador);
             if (op is null) { erros.Add($"{p}: operador inválido."); continue; }
             var defOp = CatalogoAutomacao.Operadores.First(o => o.Valor == op.Value);
             if (!defOp.Implementado) erros.Add($"{p}: o operador {op} não é suportado pelo motor.");
@@ -379,13 +391,21 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
             case TipoAcao.RemoverEtiqueta:
             {
                 var id = CatalogoAutomacao.LerId(c, "etiquetaId");
-                if (!await db.Etiquetas.AnyAsync(s => s.Id == id, ct)) erros.Add($"{prefixo}: etiquetaId {id} não existe nesta empresa.");
+                var etiqueta = await db.Etiquetas.FirstOrDefaultAsync(s => s.Id == id, ct);
+                if (etiqueta is null) erros.Add($"{prefixo}: etiquetaId {id} não existe nesta empresa.");
+                else if (EtiquetasDoRegistro.MotivoDeRecusa(etiqueta, entidade) is { } recusa) erros.Add($"{prefixo}: {recusa}");
                 break;
             }
             case TipoAcao.CriarTarefa:
             {
                 if (!c.TryGetProperty("tipoAtividadeId", out var tp) || tp.ValueKind != JsonValueKind.Number || !tp.TryGetInt64(out var id)) break;
                 if (!await db.TiposAtividade.AnyAsync(s => s.Id == id, ct)) erros.Add($"{prefixo}: o tipo de atividade {id} não existe nesta empresa.");
+                break;
+            }
+            case TipoAcao.CriarRegistroInteracao:
+            {
+                if (!c.TryGetProperty("tipoInteracaoId", out var ti) || ti.ValueKind != JsonValueKind.Number || !ti.TryGetInt64(out var id)) break;
+                if (!await db.TiposInteracao.AnyAsync(s => s.Id == id, ct)) erros.Add($"{prefixo}: o tipo de registro de interação {id} não existe nesta empresa.");
                 break;
             }
         }

@@ -49,5 +49,7 @@ public enum OperadorFiltro
     MudouPara = 10,
     MudouDe = 11,
     ComecaCom = 12,
-    TerminaCom = 13
+    TerminaCom = 13,
+    /// <summary>A condição é uma fórmula booleana sobre o registro (guardada em Valor; mesma linguagem das fórmulas de campo).</summary>
+    Formula = 14
 }

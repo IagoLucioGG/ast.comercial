@@ -11,7 +11,8 @@ public record DefGatilho(TipoGatilho Valor, string Nome, bool Implementado, Enti
 public record DefParametro(string Chave, string Tipo, bool Obrigatorio, string Descricao);
 public record DefAcao(TipoAcao Valor, string Nome, bool Implementado, EntidadeAlvo[]? Entidades, DefParametro[] Configuracao);
 public record DefOperador(OperadorFiltro Valor, string Nome, bool Implementado, bool PrecisaValor);
-public record DefCampo(string Nome, string Tipo, string[]? Opcoes, bool Editavel);
+/// <param name="SoFiltro">Dado do evento (ex.: a etiqueta): serve para filtrar, não existe como propriedade gravável do registro.</param>
+public record DefCampo(string Nome, string Tipo, string[]? Opcoes, bool Editavel, bool SoFiltro = false);
 
 /// <summary>
 /// Catálogo único do que o motor realmente executa. Usado pelo endpoint de catálogo e pelas validações
@@ -70,7 +71,8 @@ public static partial class CatalogoAutomacao
         new(TipoGatilho.Vencido, "Vencido", true, [EntidadeAlvo.Negocio], "Negócio aberto que passou do prazo da etapa (dias para expirar). Sai uma vez por entrada na etapa; filtre pela etapa com o campo EtapaId."),
         new(TipoGatilho.PropostaExpirada, "Proposta expirada", true, [EntidadeAlvo.Proposta], "Disparado quando a validade termina sem resposta do cliente (revisão atual)."),
         new(TipoGatilho.PropostaVencendo, "Proposta vencendo", true, [EntidadeAlvo.Proposta], "Disparado 3 dias antes da validade, se o cliente ainda não respondeu."),
-        new(TipoGatilho.EtiquetaAdicionada, "Etiqueta adicionada", false, [], "Ainda não há emissor do evento.")
+        new(TipoGatilho.EtiquetaAdicionada, "Etiqueta adicionada", true, Etiqueta.EntidadesPermitidas, "Disparado ao aplicar uma etiqueta ao registro (tela, automação ou importação). Filtre pela etiqueta com o campo EtiquetaId."),
+        new(TipoGatilho.EtiquetaRemovida, "Etiqueta removida", true, Etiqueta.EntidadesPermitidas, "Disparado ao retirar uma etiqueta do registro. Filtre pela etiqueta com o campo EtiquetaId.")
     ];
 
     public static readonly TipoAcao[] AcoesSemRegistro =
@@ -119,7 +121,10 @@ public static partial class CatalogoAutomacao
         new(TipoAcao.RemoverEtiqueta, "Remover etiqueta", true, null,
             [new("etiquetaId", "numero", true, "Id da etiqueta.")]),
         new(TipoAcao.CriarRegistroInteracao, "Registrar no histórico", true, null,
-            [new("descricao", "texto", true, "Texto do registro (até 1000).")]),
+        [
+            new("descricao", "texto", true, "Texto do registro (até 1000)."),
+            new("tipoInteracaoId", "numero", false, "Id do tipo de registro de interação (vazio = tipo padrão).")
+        ]),
         new(TipoAcao.ExecutarWebhook, "Chamar webhook", true, null,
         [
             new("url", "texto", true, "URL http/https pública (hosts locais/privados são bloqueados)."),
@@ -155,6 +160,7 @@ public static partial class CatalogoAutomacao
         new(OperadorFiltro.NaoVazio, "Não está vazio", true, false),
         new(OperadorFiltro.ComecaCom, "Começa com", true, true),
         new(OperadorFiltro.TerminaCom, "Termina com", true, true),
+        new(OperadorFiltro.Formula, "Fórmula", true, true),
         new(OperadorFiltro.MudouPara, "Mudou para", false, true),
         new(OperadorFiltro.MudouDe, "Mudou de", false, true)
     ];
@@ -203,6 +209,8 @@ public static partial class CatalogoAutomacao
             if (nomeTipo is null) continue;
             lista.Add(new DefCampo(p.Name, nomeTipo, opcoes, !Protegido(tipo, p.Name)));
         }
+        // Dado do evento "Etiqueta adicionada/removida": a etiqueta em questão (só para filtrar).
+        if (Etiqueta.EntidadesPermitidas.Contains(entidade)) lista.Add(new DefCampo("EtiquetaId", "numero", null, false, SoFiltro: true));
         return lista;
     }
 
@@ -302,6 +310,7 @@ public static partial class CatalogoAutomacao
             case TipoAcao.RemoverEtiqueta:
                 ExigirId(c, "etiquetaId", prefixo, erros); break;
             case TipoAcao.CriarRegistroInteracao:
+                IdOpcional(c, "tipoInteracaoId", prefixo, erros);
                 if (!c.TryGetProperty("descricao", out var d) || d.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(d.GetString()))
                     erros.Add($"{prefixo}: 'descricao' é obrigatória.");
                 else if (d.GetString()!.Length > 1000) erros.Add($"{prefixo}: 'descricao' excede 1000 caracteres.");

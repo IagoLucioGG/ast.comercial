@@ -140,7 +140,7 @@ public class AutomacoesApiController(IAutomacaoServico servico) : ControllerBase
             valor = e.ToString(),
             nome = CatalogoAutomacao.NomesEntidade[e],
             gatilhos = CatalogoAutomacao.Gatilhos.Where(g => g.Implementado && g.Entidades.Contains(e)).Select(g => g.Valor.ToString()),
-            campos = CatalogoAutomacao.Campos(e).Select(c => new { nome = c.Nome, tipo = c.Tipo, opcoes = c.Opcoes, editavel = c.Editavel })
+            campos = CatalogoAutomacao.Campos(e).Select(c => new { nome = c.Nome, tipo = c.Tipo, opcoes = c.Opcoes, editavel = c.Editavel, soFiltro = c.SoFiltro })
         });
         var gatilhos = CatalogoAutomacao.Gatilhos.Select(g => new
         {

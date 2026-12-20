@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import UiSlideOver from '@/components/ui/UiSlideOver.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
+import EditorFormula from '@/components/shared/EditorFormula.vue'
 import { useToast } from '@/composables/useToast'
 import { odataTodos } from '@/services/api'
 import { fusoDaConta, FUSO_PADRAO } from '@/composables/fusoConta'
@@ -47,6 +48,7 @@ const status = ref<Opcao[]>([])
 const etapas = ref<Opcao[]>([])
 const etiquetas = ref<Opcao[]>([])
 const tiposAtividade = ref<Opcao[]>([])
+const tiposInteracao = ref<Opcao[]>([])
 const usuarios = ref<Opcao[]>([])
 const motivosPerda = ref<Opcao[]>([])
 /** Variáveis ($cliente.Nome...) que o assunto e a mensagem do e-mail aceitam neste cadastro. */
@@ -65,12 +67,35 @@ const gatilhosDaEntidade = computed(() => props.catalogo.gatilhos.filter((g) => 
 const gatilhoSel = computed(() => props.catalogo.gatilhos.find((g) => g.valor === gatilho.value))
 const periodico = computed(() => gatilho.value === 'Periodicamente')
 const operadores = computed(() => props.catalogo.operadores)
+/** Operador "Fórmula" não aparece na lista: a condição por fórmula é escolhida no campo ("Fórmula"). */
+const operadoresComuns = computed(() => operadores.value.filter((o) => o.valor !== 'Formula'))
+const etiquetaGatilho = computed(() => ['EtiquetaAdicionada', 'EtiquetaRemovida'].includes(gatilho.value))
+/** Campos oferecidos nas condições: os graváveis e, nos gatilhos de etiqueta, o dado do evento (a etiqueta). */
+const camposFiltro = computed(() => campos.value.filter((x) => x.soFiltro ? etiquetaGatilho.value : x.editavel !== false))
+/** Fórmula booleana sobre o registro: precisa de registro e de teste com um registro real (não vale no funil nem no periódico). */
+const podeFormula = computed(() => !periodico.value && entidadeAlvo.value !== 'Funil')
 const acoesDisponiveis = computed(() => props.catalogo.acoes.filter((a) => !a.entidades || a.entidades.includes(entidadeAlvo.value)))
 const titulo = computed(() => props.automacaoId ? 'Regras da automação' : 'Regras da automação (nova)')
 
 function acaoCat(tipo: string): AcaoCatalogo | undefined { return props.catalogo.acoes.find((a) => a.valor === tipo) }
 function campoCat(nomeCampo: string): CampoCatalogo | undefined { return campos.value.find((c) => c.nome === nomeCampo) }
 function operadorCat(v: string) { return operadores.value.find((o) => o.valor === v) }
+/** Valor do select de campo que representa a condição por fórmula. */
+const CAMPO_FORMULA = '$formula'
+const ehFormula = (c: Condicao) => c.campo === CAMPO_FORMULA
+const formulaAberta = ref<{ bloco: number; condicao: number } | null>(null)
+const formulaDaAberta = computed(() => {
+  const a = formulaAberta.value
+  return a ? blocos.value[a.bloco]?.condicoes[a.condicao]?.valor ?? '' : ''
+})
+function abrirFormula(bloco: number, condicao: number) { formulaAberta.value = { bloco, condicao } }
+function salvarFormula(valor: string) {
+  const a = formulaAberta.value
+  const c = a ? blocos.value[a.bloco]?.condicoes[a.condicao] : undefined
+  if (c) c.valor = valor
+  formulaAberta.value = null
+}
+const resumoFormula = (valor: string) => { const t = valor.replace(/\s+/g, ' ').trim(); return t.length > 70 ? `${t.slice(0, 70)}…` : t }
 
 function novaCondicao(): Condicao {
   const op = operadores.value.find((o) => o.implementado)
@@ -107,12 +132,21 @@ async function carregarOpcoes() {
       })
     } catch { return [] }
   }
-  const [s, e, t, ta, us, mp, cp] = await Promise.all([
-    ler('Negocios@Status?$orderby=Id'), lerEtapas(), ler('Etiquetas?$orderby=Id'), ler('Atividades@Tipos'),
+  // Só as etiquetas que valem para esta entidade (Vale para vazio = todas).
+  const lerEtiquetas = async (): Promise<Opcao[]> => {
+    try {
+      const lista = await odataTodos<Record<string, unknown>>('Etiquetas?$orderby=Id')
+      return lista
+        .filter((x) => { const v = (x.valePara ?? x.ValePara) as string[] | null | undefined; return !v?.length || v.includes(entidadeAlvo.value) })
+        .map((x) => ({ id: Number(x.id ?? x.Id), nome: String(x.nome ?? x.Nome ?? x.id ?? x.Id) }))
+    } catch { return [] }
+  }
+  const [s, e, t, ta, us, mp, cp, ti] = await Promise.all([
+    ler('Negocios@Status?$orderby=Id'), lerEtapas(), lerEtiquetas(), ler('Atividades@Tipos'),
     ler('Usuarios?$select=Id,Nome&$orderby=Nome'), ler('Negocios@MotivosPerda?$orderby=Id'),
-    ler(`Campos?$filter=${filtroCampos}&$select=Id,Nome&$orderby=Nome`),
+    ler(`Campos?$filter=${filtroCampos}&$select=Id,Nome&$orderby=Nome`), ler('TiposInteracao?$orderby=Ordem'),
   ])
-  status.value = s; etapas.value = e; etiquetas.value = t; tiposAtividade.value = ta
+  status.value = s; etapas.value = e; etiquetas.value = t; tiposAtividade.value = ta; tiposInteracao.value = ti
   usuarios.value = us; motivosPerda.value = mp; camposPersonalizados.value = cp
   try { variaveis.value = await automacaoApi.variaveisEmail(entidadeAlvo.value) } catch { variaveis.value = [] }
 }
@@ -140,7 +174,7 @@ function preencher(a: AutomacaoDto) {
   const grupos = new Map<number, Condicao[]>()
   for (const f of a.filtros) {
     const lista = grupos.get(f.grupo) ?? []
-    lista.push({ campo: f.campoReferencia, operador: f.operador, valor: f.valor ?? '' })
+    lista.push({ campo: f.operador === 'Formula' ? CAMPO_FORMULA : f.campoReferencia, operador: f.operador, valor: f.valor ?? '' })
     grupos.set(f.grupo, lista)
   }
   blocos.value = [...grupos.keys()].sort((x, y) => x - y).map((g) => ({ uid: ++seq, condicoes: grupos.get(g) ?? [] }))
@@ -176,7 +210,7 @@ const alterado = computed(() => !carregando.value && instantaneo !== '' && fotog
 // Teclado/foco: o UiSlideOver não prende o foco nem o devolve; o editor faz isso aqui.
 function painel(): HTMLElement | null { return document.querySelector<HTMLElement>('.so-panel[aria-label]') }
 function aoTeclar(e: KeyboardEvent) {
-  if (e.key !== 'Tab') return
+  if (e.key !== 'Tab' || formulaAberta.value) return
   const p = painel(); if (!p) return
   const foco = [...p.querySelectorAll<HTMLElement>('a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])')]
     .filter((el) => !(el as HTMLButtonElement).disabled && el.offsetParent !== null)
@@ -226,7 +260,11 @@ function duplicarBloco(i: number) {
 }
 function addCondicao(b: Bloco) { b.condicoes.push(novaCondicao()) }
 function removerCondicao(b: Bloco, i: number) { b.condicoes.splice(i, 1) }
-function trocouCampo(c: Condicao) { c.valor = '' }
+function trocouCampo(c: Condicao) {
+  c.valor = ''
+  if (ehFormula(c)) c.operador = 'Formula'
+  else if (c.operador === 'Formula') c.operador = operadoresComuns.value.find((o) => o.implementado)?.valor ?? 'Igual'
+}
 function tipoInput(c: Condicao): 'booleano' | 'enum' | 'data' | 'numero' | 'texto' {
   const t = campoCat(c.campo)?.tipo
   if (t === 'booleano' || t === 'enum' || t === 'data' || t === 'numero') return t
@@ -250,6 +288,7 @@ function opcoesRef(chave: string): Opcao[] {
   if (chave === 'statusId') return status.value
   if (chave === 'etapaId') return etapas.value
   if (chave === 'etiquetaId') return etiquetas.value
+  if (chave === 'tipoInteracaoId') return tiposInteracao.value
   if (chave === 'usuarioId' || chave === 'responsavelId') return usuarios.value
   if (chave === 'motivoPerdaId') return motivosPerda.value
   return []
@@ -355,6 +394,7 @@ function validar(): string[] {
   if (!gatilho.value) e.push('Escolha o gatilho.')
   if (periodico.value && !/^\d{2}:\d{2}$/.test(horario.value)) e.push('Informe o horário de execução (HH:mm).')
   blocos.value.forEach((b, bi) => b.condicoes.forEach((c, ci) => {
+    if (ehFormula(c)) { if (!texto(c.valor)) e.push(`Bloco ${bi + 1}, condição ${ci + 1}: escreva a fórmula.`); return }
     if (!c.campo) e.push(`Bloco ${bi + 1}, condição ${ci + 1}: escolha o campo.`)
     else if (operadorCat(c.operador)?.precisaValor && texto(c.valor) === '') e.push(`Bloco ${bi + 1}, condição ${ci + 1}: informe o valor.`)
   }))
@@ -381,8 +421,9 @@ async function salvar() {
     impedirCascata: impedirCascata.value, ativo: ativo.value,
     horarioExecucao: periodico.value ? horario.value : null,
     filtros: blocos.value.flatMap((b, g) => b.condicoes.map((c) => ({
-      grupo: g, campoReferencia: c.campo, operador: c.operador,
-      valor: operadorCat(c.operador)?.precisaValor ? texto(c.valor) : null,
+      grupo: g, campoReferencia: ehFormula(c) ? 'Formula' : c.campo, operador: ehFormula(c) ? 'Formula' : c.operador,
+      // A fórmula é guardada como veio (várias linhas); os demais valores vão aparados.
+      valor: ehFormula(c) ? String(c.valor ?? '').trim() : operadorCat(c.operador)?.precisaValor ? texto(c.valor) : null,
     }))),
     acoes: acoes.value.map((a) => ({ tipo: a.tipo, configuracao: montarConfig(a) })),
   }
@@ -402,7 +443,7 @@ async function salvar() {
 }
 // Esc, X e Cancelar passam por aqui: com alterações pendentes pede confirmação antes de descartar.
 function fechar() {
-  if (confirmandoSaida.value) return
+  if (confirmandoSaida.value || formulaAberta.value) return
   if (alterado.value && !salvando.value) { confirmandoSaida.value = true; return }
   emit('update:modelValue', false)
 }
@@ -472,17 +513,24 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
               <div class="cond">
                 <select v-model="c.campo" :aria-label="`Campo da condição ${ci + 1}`" @change="trocouCampo(c)">
                   <optgroup label="Campos do sistema">
-                    <option v-for="f in campos.filter((x) => x.editavel !== false)" :key="f.nome" :value="f.nome">{{ f.nome }}</option>
+                    <option v-for="f in camposFiltro" :key="f.nome" :value="f.nome">{{ f.soFiltro && f.nome === 'EtiquetaId' ? 'EtiquetaId (a etiqueta do evento)' : f.nome }}</option>
                   </optgroup>
                   <optgroup v-if="camposPersonalizados.length" label="Campos personalizados">
                     <option v-for="f in camposPersonalizados" :key="f.id" :value="`@${f.id}`">{{ f.nome }}</option>
                   </optgroup>
+                  <optgroup v-if="podeFormula" label="Condição avançada">
+                    <option :value="CAMPO_FORMULA">Fórmula (verdadeiro ou falso)</option>
+                  </optgroup>
                 </select>
-                <select v-model="c.operador" :aria-label="`Operador da condição ${ci + 1}`">
-                  <option v-for="o in operadores" :key="o.valor" :value="o.valor" :disabled="!o.implementado">
+                <button v-if="ehFormula(c)" type="button" class="formula-btn" :aria-label="`Fórmula da condição ${ci + 1}`" @click="abrirFormula(bi, ci)">
+                  <i class="mdi mdi-function-variant"></i>
+                  <code v-if="c.valor">{{ resumoFormula(c.valor) }}</code><span v-else>Escrever fórmula</span>
+                </button>
+                <select v-if="!ehFormula(c)" v-model="c.operador" :aria-label="`Operador da condição ${ci + 1}`">
+                  <option v-for="o in operadoresComuns" :key="o.valor" :value="o.valor" :disabled="!o.implementado">
                     {{ o.nome }}{{ o.implementado ? '' : ' (em breve)' }}</option>
                 </select>
-                <template v-if="operadorCat(c.operador)?.precisaValor !== false">
+                <template v-if="!ehFormula(c) && operadorCat(c.operador)?.precisaValor !== false">
                   <select v-if="tipoInput(c) === 'booleano'" v-model="c.valor" :aria-label="`Valor da condição ${ci + 1}`">
                     <option value="">Selecione...</option><option value="true">Sim</option><option value="false">Não</option>
                   </select>
@@ -495,10 +543,14 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
                     <option value="">Selecione...</option>
                     <option v-for="o in etapas" :key="o.id" :value="String(o.id)">{{ o.nome }}</option>
                   </select>
+                  <select v-else-if="c.campo === 'EtiquetaId' && etiquetas.length" v-model="c.valor" :aria-label="`Etiqueta da condição ${ci + 1}`">
+                    <option value="">Selecione...</option>
+                    <option v-for="o in etiquetas" :key="o.id" :value="String(o.id)">{{ o.nome }}</option>
+                  </select>
                   <input v-else-if="tipoInput(c) === 'numero'" v-model="c.valor" type="number" step="any" :aria-label="`Valor da condição ${ci + 1}`" />
                   <input v-else v-model="c.valor" :aria-label="`Valor da condição ${ci + 1}`" placeholder="Valor" />
                 </template>
-                <span v-else class="dica sem-valor">sem valor</span>
+                <span v-else-if="!ehFormula(c)" class="dica sem-valor">sem valor</span>
                 <button type="button" class="ico perigo" :aria-label="`Remover condição ${ci + 1}`" @click="removerCondicao(b, ci)"><i class="mdi mdi-close"></i></button>
               </div>
             </template>
@@ -506,6 +558,7 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
           </div>
         </template>
         <button type="button" class="btn sec" @click="addBloco"><i class="mdi mdi-plus"></i> Adicionar bloco (OU)</button>
+        <p v-if="etiquetaGatilho" class="dica">Para filtrar pela etiqueta, use a condição "EtiquetaId" e escolha a etiqueta.</p>
       </section>
 
       <!-- 4 Ações -->
@@ -594,7 +647,7 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
                   <option v-for="m in metodosHttp" :key="m" :value="m">{{ m }}</option>
                 </select>
                 <select v-else-if="opcoesRef(p.chave).length" v-model="a.cfg[p.chave]">
-                  <option value="">{{ p.chave === 'responsavelId' ? 'Responsável do registro' : p.chave === 'motivoPerdaId' ? 'Sem motivo' : 'Selecione...' }}</option>
+                  <option value="">{{ p.chave === 'responsavelId' ? 'Responsável do registro' : p.chave === 'motivoPerdaId' ? 'Sem motivo' : p.chave === 'tipoInteracaoId' ? 'Tipo padrão' : 'Selecione...' }}</option>
                   <option v-for="o in opcoesRef(p.chave)" :key="o.id" :value="String(o.id)">{{ o.nome }}</option>
                 </select>
                 <input v-else-if="p.chave === 'prazo' || /id$/i.test(p.chave) || /int|num/i.test(p.tipo)" v-model="a.cfg[p.chave]" type="number" min="0" />
@@ -620,6 +673,15 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
         </p>
       </section>
     </form>
+    <EditorFormula
+      v-if="formulaAberta"
+      :model-value="formulaDaAberta"
+      :entidade="entidadeAlvo"
+      titulo="Condição por fórmula"
+      tipo-retorno="booleano"
+      @salvar="salvarFormula"
+      @fechar="formulaAberta = null"
+    />
     <template #rodape>
       <div v-if="confirmandoSaida" class="sair" role="alertdialog" aria-label="Descartar alterações">
         <span>Descartar as alterações não salvas?</span>
@@ -664,6 +726,9 @@ textarea { resize: vertical; }
 .cond > select:first-child { flex: 1.2; }
 .cond > select, .cond > input { flex: 1; }
 .sem-valor { flex: 1; }
+.formula-btn { flex: 2; min-width: 0; display: flex; align-items: center; gap: 6px; text-align: left; background: var(--bg-secondary); border: 1px dashed var(--accent); border-radius: 6px; color: var(--text-primary); padding: 7px 9px; font-size: 13px; font-family: inherit; cursor: pointer; }
+.formula-btn code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.formula-btn span { color: var(--text-muted); }
 .acoes { list-style: none; display: flex; flex-direction: column; gap: 10px; padding: 0; margin: 0; }
 .acao { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-secondary); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .acao-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }

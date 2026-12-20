@@ -39,7 +39,7 @@ Erros (sempre `{ "erro": "mensagem em português", "status": N }`): 400 corpo in
 - `ativo` omitido no POST = `true`; no PUT omitido = mantém.
 - `filtros` pode ser vazio (sempre passa). Filtros do mesmo `grupo` = **E**; grupos diferentes = **OU**. A `ordem` do filtro é a posição no array.
 - `acoes` precisa ter **ao menos 1** item. Executadas em sequência na ordem do array. Se uma falha, a execução vira `Falha` e o item da fila é reprocessado (até 3 tentativas, backoff 10s·n²).
-- `cronExpressao`, `formulaCondicao`, `gatilhoCampoReferencia` **não são suportados** pelo motor: enviar valor não nulo → 422.
+- `cronExpressao`, `formulaCondicao`, `gatilhoCampoReferencia` **não são suportados** pelo motor (condição por fórmula: use um filtro com o operador `Formula`): enviar valor não nulo → 422.
 
 `Automacao` (resposta):
 ```json
@@ -100,7 +100,9 @@ Campos novos (B3):
 | Periodicamente | qualquer entidade | 1x/dia no `horarioExecucao` (UTC); roda **sem registro** → só aceita as ações `CriarTarefa`, `CriarRegistroInteracao`, `ExecutarWebhook` |
 | Vencido | Negocio | Negócio aberto que passou do prazo da etapa (`EtapaFunil.DiasParaExpirar` contado desde `Negocio.EtapaDesde`). Sai 1x por entrada na etapa (varredor a cada 10 min); filtre pela etapa com o campo `EtapaId` |
 
-**Não implementados** (sem emissor): `CampoAlterado`, `EtiquetaAdicionada`.
+**Etiqueta adicionada / removida** (`EtiquetaAdicionada`, `EtiquetaRemovida`; Cliente, PessoaContato, Negocio, Proposta, Atividade): emitidos por todo caminho que aplica ou retira etiqueta (tela do negócio, ações `AdicionarEtiqueta`/`RemoverEtiqueta`; o serviço `EtiquetasDoRegistro` é o caminho único). O evento leva `EtiquetaId` e `EtiquetaNome`: filtre pela etiqueta com o campo `EtiquetaId`. Respeitam "impedir cascata" e o limite de encadeamento como os demais.
+
+**Não implementado** (sem emissor): `CampoAlterado`.
 
 ### 3.2 Ações implementadas e `configuracao`
 | Ação | Entidades | Configuração |
@@ -122,6 +124,8 @@ Campos novos (B3):
 ### 3.3 Operadores
 Implementados (12): `Igual, Diferente, Contem, NaoContem, Maior, Menor, MaiorOuIgual, MenorOuIgual, Vazio, NaoVazio, ComecaCom, TerminaCom`. `Vazio`/`NaoVazio` não usam `valor`; os demais exigem `valor`.
 Não implementados (422): `MudouPara`, `MudouDe` (o evento não carrega o valor anterior).
+
+`Formula`: condição por fórmula booleana (mesma linguagem das fórmulas de campo, com `$registro`, `$cliente`, `$campos`...). Vai em `valor` (até 1000 caracteres) com `campoReferencia: "Formula"`; a sintaxe é validada ao salvar (422). Na execução, erro de avaliação ou tempo esgotado (200 ms) conta como filtro falso e a mensagem fica em `Detalhes.errosFormula` e em `Erro` da execução (status `FalhaFiltro`). Não vale no funil.
 
 ## 4. Validações (422)
 Nome obrigatório; `entidadeAlvo`/`gatilho`/`operador`/`tipo` precisam ser nomes válidos; gatilho precisa estar implementado **e** ser coerente com a entidade (tabela 3.1); pelo menos 1 ação; ação implementada e permitida para a entidade; `configuracao` conforme 3.2 (referências `statusId/etapaId/etiquetaId` conferidas na empresa); filtros com `campoReferencia` existente na entidade (`^[A-Za-z_][A-Za-z0-9_]*$`) e operador implementado; `Periodicamente` exige `horarioExecucao`.

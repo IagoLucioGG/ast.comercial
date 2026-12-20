@@ -19,6 +19,9 @@ public class RegistroAlteracao
     public EntidadeAlvo EntidadeAlvo { get; set; }
     public long RegistroId { get; set; }
     public string? Titulo { get; set; }
+    /// <summary>Tipo do registro de interação (ação CriarRegistroInteracao das automações). Nulo nas demais linhas do histórico.</summary>
+    public long? TipoInteracaoId { get; set; }
+    public TipoInteracao? TipoInteracao { get; set; }
     public DateTime DataHora { get; set; } = DateTime.UtcNow;
 
     /// <summary>

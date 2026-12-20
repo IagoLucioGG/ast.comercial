@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { useRouter } from 'vue-router'
 import { usePermissoes } from '@/composables/usePermissoes'
 import { limparTiposAtividade } from '@/composables/useTiposAtividade'
+import { limparTiposInteracao } from '@/composables/useTiposInteracao'
 import { CHAVE_RESTRICAO, definirRestricao } from '@/services/api'
 
 interface UsuarioLogado {
@@ -56,6 +57,7 @@ export const useAuthStore = defineStore('auth', () => {
     // Permissões do perfil (menus, botões e rotas); o servidor valida de qualquer forma.
     void usePermissoes().carregar(true)
     limparTiposAtividade()
+    limparTiposInteracao()
   }
 
   function logout() {
@@ -66,6 +68,7 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem(CHAVE_RESTRICAO)
     usePermissoes().limpar()
     limparTiposAtividade()
+    limparTiposInteracao()
     router.push({ name: 'login' })
   }
 

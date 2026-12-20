@@ -7,6 +7,7 @@ import UiModal from '@/components/ui/UiModal.vue'
 import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import BotaoMesclar from '@/components/mesclagem/BotaoMesclar.vue'
 import { aplicarMascaraTelefone, mascaraTelefone } from '@/composables/formatosRegionais'
+import BotaoLgpd from '@/components/lgpd/BotaoLgpd.vue'
 
 /**
  * Criar/editar pessoa de contato. Se `clienteId` vier preenchido o cliente é fixo;
@@ -165,6 +166,7 @@ async function salvar() {
           tipo="contatos" :registro-id="idContato() ?? 0" :cliente-id="props.clienteId ?? campo<number>(contato, 'ClienteId') ?? null"
           @mesclado="emit('salvo'); fechar()"
         />
+        <BotaoLgpd tipo="contato" :registro-id="idContato() ?? 0" :nome="String(campo(contato, 'Nome') ?? '')" class="cf-btn" @anonimizado="emit('salvo'); fechar()" />
       </span>
       <button class="cf-btn" type="button" :disabled="salvando" @click="fechar">Cancelar</button>
       <button class="cf-btn cf-primario" type="submit" form="form-contato" :disabled="salvando">{{ salvando ? 'Salvando...' : editando() ? 'Salvar' : 'Criar' }}</button>

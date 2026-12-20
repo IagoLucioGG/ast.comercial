@@ -8,8 +8,10 @@
 import { computed, ref, watch } from 'vue'
 import { apiRequest, montarQuery, odataRequest } from '@/services/api'
 import CampoDoFormulario from './CampoDoFormulario.vue'
-import { carregarDefinicoes, enviarArquivosPendentes, lerValores, mesmoValor, salvarValores, type CampoDef, campoValeParaGrupo, type ValorSimples } from '@/composables/useValoresCampo'
+import { carregarDefinicoes, enviarArquivosPendentes, enviarAssinaturaPendente, lerValores, mesmoValor, salvarValores, type CampoDef, campoValeParaGrupo, type ValorSimples } from '@/composables/useValoresCampo'
 import { extrairLista, lerCampo } from '@/composables/useFunilFormato'
+import { ehAssinatura, ehAssinaturaPendente, ehConsentimento } from '@/composables/camposRaros'
+import { carregarIdiomaConta, rotuloNoIdioma, useIdiomaConta } from '@/composables/useIdiomaConta'
 
 const props = withDefaults(defineProps<{
   /** EntidadeAlvo (Negocio, PessoaContato, Produto, Atividade, Proposta...). */
@@ -61,9 +63,16 @@ const visiveis = computed(() => campos.value.filter((c) => props.entidade !== 'P
 let seq = 0
 
 const vazio = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)
+// Consentimento só conta como preenchido se estiver aceito; assinatura, se existir ou estiver desenhada.
+function semValor(c: CampoExtra, v: unknown): boolean {
+  if (c.def.Tipo === 'Consentimento') return !(v === true || (ehConsentimento(v) && v.aceito))
+  if (c.def.Tipo === 'Assinatura') return !(ehAssinatura(v) || ehAssinaturaPendente(v))
+  return vazio(v)
+}
+const { idioma } = useIdiomaConta()
 // Só os campos do grupo do produto (visiveis). Anexo no cadastro novo conta como preenchido quando há arquivo
 // escolhido (ele sobe logo depois de criar o registro).
-const faltando = computed(() => new Set(visiveis.value.filter((c) => c.obrigatorio && !c.bloqueado && vazio(valores.value[c.chave])).map((c) => c.chave)))
+const faltando = computed(() => new Set(visiveis.value.filter((c) => c.obrigatorio && !c.bloqueado && semValor(c, valores.value[c.chave])).map((c) => c.chave)))
 
 async function idDoFormulario(): Promise<number | null> {
   if (props.formularioId) return props.formularioId
@@ -96,6 +105,7 @@ async function carregar() {
     const tipos: Record<string, any> = esquema?.['$registro']?.propriedades ?? {}
     const doForm = extrairLista(rc).filter((c) => lerCampo(c, 'Visivel') !== false)
     const defs = await carregarDefinicoes(doForm.map((c) => Number(lerCampo(c, 'CampoId'))).filter((id) => id > 0))
+    await carregarIdiomaConta()
     if (meu !== seq) return
 
     const fixos = new Set(props.fixos)
@@ -117,10 +127,12 @@ async function carregar() {
         // Produto: campo oculto só porque vale para outro grupo entra na lista; `visiveis` o mostra se o grupo escolhido no formulário for o dele.
         const foraDoGrupoGravado = props.entidade === 'Produto' && !!def && !campoValeParaGrupo(def, Number(props.registro?.GrupoProdutoId) || null)
         if (!def || (e?.oculto && !foraDoGrupoGravado) || (def.Tipo === 'Referencia' && !def.EntidadeReferencia)) continue
-        const bloqueado = bloqForm || !!e?.bloqueado
+        // Data relativa é calculada pelo servidor: só aparece (travada) num registro que já existe.
+        const bloqueado = bloqForm || !!e?.bloqueado || def.Tipo === 'DataRelativa'
         if (bloqueado && !props.registroId) continue // no cadastro novo não há o que mostrar num campo travado
         const chave = `c:${campoId}`
-        lista.push({ chave, propriedade: null, campoId, rotulo: rotuloForm || def.Nome, obrigatorio: obrigForm || !!e?.obrigatorio || (foraDoGrupoGravado && def.Obrigatorio), bloqueado, dica: dicaForm, largura, def })
+        const traduzido = rotuloNoIdioma(def, idioma.value)
+        lista.push({ chave, propriedade: null, campoId, rotulo: (traduzido !== def.Nome ? traduzido : '') || rotuloForm || def.Nome, obrigatorio: obrigForm || !!e?.obrigatorio || (foraDoGrupoGravado && def.Obrigatorio), bloqueado, dica: dicaForm, largura, def })
         v[chave] = paraEntrada(def.Tipo, (vals as Record<string, unknown>)[String(campoId)])
         continue
       }
@@ -182,8 +194,8 @@ function nativos(): Record<string, unknown> {
 async function salvar(registroId: number): Promise<void> {
   const corpo: Record<string, ValorSimples> = {}
   for (const c of visiveis.value) {
-    // Anexo: enviado e removido pelo próprio campo.
-    if (!c.campoId || c.bloqueado || c.def.Tipo === 'Anexo') continue
+    // Anexo e assinatura: enviados e removidos pelo próprio campo; data relativa: calculada pelo servidor.
+    if (!c.campoId || c.bloqueado || c.def.Tipo === 'Anexo' || c.def.Tipo === 'Assinatura' || c.def.Tipo === 'DataRelativa') continue
     const v = valores.value[c.chave] as ValorSimples
     if (props.registroId) { if (!mesmoValor(v, iniciais.value[c.chave] as ValorSimples)) corpo[String(c.campoId)] = vazio(v) ? null : v }
     else if (!vazio(v)) corpo[String(c.campoId)] = v
@@ -198,6 +210,14 @@ async function salvar(registroId: number): Promise<void> {
       if (r.erro) falhas.push(r.erro)
       // Reenvia a lista que subiu: o servidor confere aí o anexo obrigatório (inclusive com campo vazio).
       corpo[String(c.campoId)] = r.valor.map((a) => a.id) as unknown as ValorSimples
+    }
+  }
+  // Cadastro novo: a assinatura desenhada sobe agora que o registro existe.
+  if (!props.registroId) {
+    for (const c of campos.value) {
+      if (!c.campoId || c.bloqueado || c.def.Tipo !== 'Assinatura') continue
+      const erro = await enviarAssinaturaPendente(props.entidade, registroId, c.def, valores.value[c.chave], c.rotulo)
+      if (erro) falhas.push(erro)
     }
   }
   if (Object.keys(corpo).length) {

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using AST.Comercial.Domain.Autorizacao;
@@ -150,7 +150,7 @@ public static class CatalogoImportacao
     [
         TipoCampo.Texto, TipoCampo.TextoLongo, TipoCampo.Numero, TipoCampo.Decimal, TipoCampo.Moeda, TipoCampo.Data,
         TipoCampo.DataHora, TipoCampo.Booleano, TipoCampo.Lista, TipoCampo.Email, TipoCampo.Telefone, TipoCampo.Cpf,
-        TipoCampo.Cnpj, TipoCampo.Cep, TipoCampo.Percentagem
+        TipoCampo.Cnpj, TipoCampo.Cep, TipoCampo.Percentagem, TipoCampo.Duracao, TipoCampo.Cor
     ];
 
     public static bool TipoPersonalizadoSuportado(TipoCampo tipo) => TiposPersonalizadosSuportados.Contains(tipo);

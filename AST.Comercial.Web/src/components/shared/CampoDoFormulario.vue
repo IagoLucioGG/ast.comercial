@@ -4,6 +4,9 @@ import { buscarOpcoesCampo, ehMultiplo, ehReferencia, temFiltroItens, type Campo
 import CampoReferencia from './CampoReferencia.vue'
 import CampoAnexo from './CampoAnexo.vue'
 import CampoMultiplosValores from './CampoMultiplosValores.vue'
+import CampoRaro from './CampoRaro.vue'
+import { ehTipoRaro } from '@/composables/camposRaros'
+import { useIdiomaConta } from '@/composables/useIdiomaConta'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import { aplicarMascara, exemploMascara } from '@/composables/mascaraCampo'
 
@@ -26,7 +29,12 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:modelValue': [valor: unknown] }>()
 
-const rotulo = computed(() => props.campo.Rotulo || props.def?.Nome || props.campo.NomeCampoFixo || '')
+const { rotuloDoCampo } = useIdiomaConta()
+// Título no idioma da conta (quando o campo tem tradução); senão o do formulário e, por fim, o nome em pt-BR.
+const rotulo = computed(() => {
+  const traduzido = props.def && !props.def.Nativo ? rotuloDoCampo(props.def) : ''
+  return (traduzido && traduzido !== props.def?.Nome ? traduzido : '') || props.campo.Rotulo || props.def?.Nome || props.campo.NomeCampoFixo || ''
+})
 const tipo = computed(() => props.def?.Tipo ?? 'Texto')
 // Quem usa o componente já combina a regra fixa com o estado do servidor (fórmula e \"obrigatório para\").
 const obrigatorio = computed(() => props.campo.Obrigatorio)
@@ -130,6 +138,8 @@ const descritoPor = computed(() => (dica.value ? idDica : undefined))
     <CampoAnexo v-else-if="tipo === 'Anexo' && def" :id-controle="idControle" :rotulo="rotulo" :def="def" :model-value="modelValue"
       :entidade="entidade" :registro-id="registroId" :disabled="campo.SomenteLeitura" @update:model-value="atualizar" />
 
+    <CampoRaro v-else-if="ehTipoRaro(tipo) && def" :id-controle="idControle" :rotulo="rotulo" :def="def" :model-value="modelValue" :entidade="entidade"
+      :registro-id="registroId" :disabled="campo.SomenteLeitura" :descrito-por="descritoPor" @update:model-value="atualizar" />
     <CampoMultiplosValores v-else-if="multiplo" :id-controle="idControle" :rotulo="rotulo" :tipo-input="tipoInput" :mascara="mascara || undefined"
       :placeholder="placeholder" :maxlength="maxlength" :disabled="campo.SomenteLeitura" :descrito-por="descritoPor" :model-value="modelValue"
       @update:model-value="atualizar" />

@@ -9,6 +9,7 @@ import { useToast } from '@/composables/useToast'
 import { inicialDe } from '@/composables/useEntidadeDetalhe'
 import { msgErro, nomePerfil, ehIntegracao, dataHoraBr } from './comum/adminApi'
 import { listarPerfis, type PerfilAcesso } from './permissoes/permissoesApi'
+import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import './comum/admin-comum.css'
 
 interface Usuario {
@@ -142,9 +143,13 @@ function validar(criando: boolean): boolean {
   return Object.keys(e).length === 0
 }
 
+const extras = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
+const FIXOS_USUARIO = ['Nome', 'Email', 'Perfil', 'Tipo']
+
 async function salvar() {
   const criando = editando.value === null
   if (salvando.value || !validar(criando)) return
+  if (extras.value && !extras.value.validar()) { toast.error(`Preencha o campo "${extras.value.primeiroFaltando()}".`); return }
   salvando.value = true
   try {
     const f = form.value
@@ -155,10 +160,13 @@ async function salvar() {
       FotoUrl: f.FotoUrl.trim() || null,
     }
     if (criando) {
-      await odataRequest('POST', 'Usuarios', { ...base, Senha: f.Senha })
+      const criado = await odataRequest<{ Id: number }>('POST', 'Usuarios', { ...base, Senha: f.Senha })
+      // Campos personalizados do usuário (Configurações > Campos e formulários > Usuários).
+      await extras.value?.salvar(criado.Id)
       toast.success('Usuário criado.')
     } else {
       await odataRequest('PATCH', `Usuarios(${editando.value!.Id})`, base)
+      await extras.value?.salvar(editando.value!.Id)
       toast.success('Usuário atualizado.')
     }
     modalAberto.value = false
@@ -379,6 +387,7 @@ async function copiarSenha() {
           <span class="adm-ajuda">{{ ajudaSenha }}. Repasse ao usuário por um canal seguro.</span>
           <span v-if="erros.Senha" class="adm-invalido" role="alert">{{ erros.Senha }}</span>
         </div>
+        <div class="adm-campo largo"><CamposExtrasFormulario ref="extras" entidade="Usuario" :fixos="FIXOS_USUARIO" :registro-id="editando?.Id ?? null" /></div>
       </form>
       <template #rodape>
         <button class="adm-btn" type="button" @click="modalAberto = false">Cancelar</button>

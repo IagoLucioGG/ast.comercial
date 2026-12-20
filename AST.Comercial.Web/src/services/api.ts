@@ -279,6 +279,13 @@ export async function apiEnviarArquivo<T>(path: string, arquivo: File): Promise<
   return (await lerCorpo(res)) as T
 }
 
+/** Busca uma imagem (ou arquivo) protegido por token e devolve um endereço local para <img src>. Quem chama libera com URL.revokeObjectURL. */
+export async function apiUrlDoArquivo(path: string): Promise<string> {
+  const url = `${BASE}${path}`
+  const res = await fetchComRefresh(url, { headers: cabecalhoToken(), signal: new AbortController().signal })
+  if (!res.ok) await tratarErro(res, url)
+  return URL.createObjectURL(await res.blob())
+}
 /** Baixa um arquivo protegido por token e dispara o "salvar como" com o nome informado. */
 export async function apiBaixarArquivo(path: string, nome: string): Promise<void> {
   const url = `${BASE}${path}`

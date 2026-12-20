@@ -175,6 +175,8 @@ public class FormulasController(AppDbContext db) : ControllerBase
     private static string NomeTipo(TipoCampo t) => t switch
     {
         TipoCampo.Numero => "número inteiro",
+        TipoCampo.Duracao => "duração (minutos)",
+        TipoCampo.DataRelativa => "data",
         TipoCampo.Decimal => "número com decimais",
         TipoCampo.Moeda => "moeda",
         TipoCampo.Percentagem => "percentagem",

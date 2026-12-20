@@ -2,7 +2,8 @@
 import { ref, onMounted, computed } from 'vue'
 import { ApiError, apiRequest, odataGet, odataRequest, odataDelete } from '@/services/api'
 import CampoDoFormulario from './CampoDoFormulario.vue'
-import { carregarDefinicoes, enviarArquivosPendentes, lerValores, salvarValores, type CampoDef, type ValorSimples } from '@/composables/useValoresCampo'
+import { carregarDefinicoes, enviarArquivosPendentes, enviarAssinaturaPendente, lerValores, salvarValores, type CampoDef, type ValorSimples } from '@/composables/useValoresCampo'
+import { ehAssinatura, ehAssinaturaPendente, ehConsentimento } from '@/composables/camposRaros'
 
 interface SecaoForm { Id: number; Nome: string; Ordem: number; Colunas: number; Colapsavel: boolean; IniciaColapsada: boolean }
 interface CampoForm {
@@ -102,12 +103,18 @@ async function carregarDados() {
 }
 
 const vazio = (v: unknown) => v === undefined || v === '' || v === null || (Array.isArray(v) && v.length === 0)
+/** Obrigatório: consentimento só vale aceito; assinatura, existente ou desenhada. */
+function semValor(def: CampoDef | undefined, v: unknown): boolean {
+  if (def?.Tipo === 'Consentimento') return !(v === true || (ehConsentimento(v) && v.aceito))
+  if (def?.Tipo === 'Assinatura') return !(ehAssinatura(v) || ehAssinaturaPendente(v))
+  return vazio(v)
+}
 
 async function salvar() {
   erro.value = ''
   const faltando = campos.value.find((c) => {
     const e = efetivo(c)
-    return c.Visivel && !estadoDe(c)?.oculto && e.Obrigatorio && !e.SomenteLeitura && (!c.CampoId || defs.value[c.CampoId]) && vazio(valores.value[chave(c)])
+    return c.Visivel && !estadoDe(c)?.oculto && e.Obrigatorio && !e.SomenteLeitura && (!c.CampoId || defs.value[c.CampoId]) && semValor(defDe(c), valores.value[chave(c)])
   })
   if (faltando) { erro.value = `Preencha o campo \"${faltando.Rotulo || defDe(faltando)?.Nome || faltando.NomeCampoFixo}\".`; return }
   salvando.value = true
@@ -119,8 +126,9 @@ async function salvar() {
       const v = valores.value[chave(c)]
       if (c.CampoId) {
         // campo personalizado: ao editar envia também os vazios (para limpar o valor)
-        // Anexo: os arquivos são enviados e removidos pelo próprio campo.
-        if (defs.value[c.CampoId] && defs.value[c.CampoId]!.Tipo !== 'Anexo' && !estadoDe(c)?.oculto && (modoEdicao.value || !vazio(v))) personalizados[String(c.CampoId)] = vazio(v) ? null : v
+        // Anexo e assinatura: enviados e removidos pelo próprio campo. Data relativa: calculada. Consentimento: só o aceite marcado agora (boolean).
+        const tipo = defs.value[c.CampoId]?.Tipo
+        if (tipo && !['Anexo', 'Assinatura', 'DataRelativa'].includes(tipo) && !(tipo === 'Consentimento' && typeof v !== 'boolean') && !estadoDe(c)?.oculto && (modoEdicao.value || !vazio(v))) personalizados[String(c.CampoId)] = vazio(v) ? null : v
       } else if (c.NomeCampoFixo && !vazio(v)) {
         payload[c.NomeCampoFixo] = v
       }
@@ -153,6 +161,15 @@ async function salvar() {
         if (r.erro) falhasEnvio.push(r.erro)
         // Reenvia a lista que subiu: o servidor confere aí o anexo obrigatório (inclusive com campo vazio).
         personalizados[String(c.CampoId)] = r.valor.map((a) => a.id) as unknown as ValorSimples
+      }
+    }
+    // Cadastro novo: a assinatura desenhada sobe agora que o registro existe.
+    if (!eraEdicao) {
+      for (const c of campos.value) {
+        const def = c.CampoId ? defs.value[c.CampoId] : undefined
+        if (!def || def.Tipo !== 'Assinatura' || estadoDe(c)?.oculto) continue
+        const falha = await enviarAssinaturaPendente(props.entidade, registroId.value!, def, valores.value[chave(c)], c.Rotulo || def.Nome)
+        if (falha) falhasEnvio.push(falha)
       }
     }
     if (Object.keys(personalizados).length) {

@@ -33,6 +33,14 @@ public static class AvaliadorFormula
           return Math.round((ub - ua) / 86400000);
         }
         function adicionarDias(data, dias) { if (vazio(data)) return null; var r = new Date(data); r.setDate(r.getDate() + (dias || 0)); return r; }
+        function adicionarMeses(data, meses) {
+          if (vazio(data)) return null;
+          var r = new Date(data), dia = r.getDate();
+          r.setDate(1); r.setMonth(r.getMonth() + (meses || 0));
+          r.setDate(Math.min(dia, new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate()));
+          return r;
+        }
+        function diaCivil(data) { if (vazio(data)) return null; var d = new Date(data); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); }
         function arredondar(numero, casas) { if (vazio(numero)) return null; var f = Math.pow(10, casas || 0); return Math.round(Number(numero) * f) / f; }
         function primeiroPreenchido() { for (var i = 0; i < arguments.length; i++) { if (!vazio(arguments[i])) return arguments[i]; } return null; }
         """;

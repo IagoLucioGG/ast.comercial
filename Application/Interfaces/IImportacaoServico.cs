@@ -1,4 +1,4 @@
-using AST.Comercial.Application.Importacoes;
+﻿using AST.Comercial.Application.Importacoes;
 
 namespace AST.Comercial.Application.Interfaces;
 
@@ -10,7 +10,7 @@ public sealed record SugestaoMapeamentoDto(int Coluna, string Cabecalho, string 
 public sealed record AnaliseImportacaoDto(
     string Entidade, string EntidadeRotulo, string NomeArquivo, string Codificacao, string Separador, int TotalLinhas,
     string[] Cabecalhos, string[][] Amostra, List<CampoImportavelDto> Campos, List<SugestaoMapeamentoDto> Sugestao,
-    List<ChaveDuplicidadeDto> ChavesDuplicidade);
+    List<ChaveDuplicidadeDto> ChavesDuplicidade, List<string>? Avisos = null);
 
 public sealed record ChaveDuplicidadeDto(string Chave, string Rotulo);
 

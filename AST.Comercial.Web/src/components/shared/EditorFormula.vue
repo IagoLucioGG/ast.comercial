@@ -115,6 +115,7 @@ const funcoes = [
   { nome: 'hoje()', inserir: 'hoje()', dica: 'A data de hoje (sem hora).' },
   { nome: 'diasEntre(início, fim)', inserir: 'diasEntre(hoje(), )', dica: 'Quantos dias há entre duas datas.' },
   { nome: 'adicionarDias(data, dias)', inserir: 'adicionarDias(hoje(), 30)', dica: 'Soma dias a uma data.' },
+  { nome: 'adicionarMeses(data, meses)', inserir: 'adicionarMeses(hoje(), 1)', dica: 'Soma meses a uma data (31/01 + 1 mês = 28/02).' },
   { nome: 'arredondar(número, casas)', inserir: 'arredondar(, 2)', dica: 'Arredonda para o número de casas decimais.' },
   { nome: 'primeiroPreenchido(a, b, ...)', inserir: 'primeiroPreenchido(, )', dica: 'O primeiro valor que não estiver vazio.' },
   { nome: 'condição ? se sim : se não', inserir: ' ?  : ', dica: 'Escolhe um resultado conforme a condição (se/senão).' },
@@ -154,6 +155,7 @@ const TIPOS_DECLARADOS = `
 /** A data de hoje, sem hora. */ declare function hoje(): Date;
 /** Dias entre duas datas (fim - início). */ declare function diasEntre(inicio: any, fim: any): number | null;
 /** Soma dias a uma data. */ declare function adicionarDias(data: any, dias: number): Date | null;
+/** Soma meses a uma data. */ declare function adicionarMeses(data: any, meses: number): Date | null;
 /** Arredonda para a quantidade de casas. */ declare function arredondar(numero: any, casas?: number): number | null;
 /** Primeiro valor preenchido. */ declare function primeiroPreenchido(...valores: any[]): any;
 declare const $registro: any; declare const $campos: any; declare const $usuario: any; declare const $empresa: any;

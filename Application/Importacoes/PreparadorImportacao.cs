@@ -1,4 +1,5 @@
-using AST.Comercial.Domain.Autorizacao;
+﻿using AST.Comercial.Domain.Autorizacao;
+using AST.Comercial.Application.Campos;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -608,6 +609,13 @@ public sealed class PreparadorImportacao(AppDbContext db)
             case TipoCampo.Numero:
                 if (!Conversores.Inteiro(valor, out var n, out var e5)) { erro(nome, e5!, valor); return; }
                 item.Inteiro = n; break;
+            case TipoCampo.Duracao:
+                // "1h30", "1:30", "90" (minutos).
+                if (DuracaoCampo.Ler(valor) is not { } minutos) { erro(nome, "Duração inválida. Use 1h30, 1:30 ou o total em minutos.", valor); return; }
+                item.Inteiro = minutos; break;
+            case TipoCampo.Cor:
+                if (CorCampo.Normalizar(valor) is not { } cor) { erro(nome, "Cor inválida. Use o formato #RRGGBB.", valor); return; }
+                item.Texto = cor; break;
             case TipoCampo.Decimal:
             case TipoCampo.Moeda:
             case TipoCampo.Percentagem:

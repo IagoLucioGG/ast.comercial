@@ -468,8 +468,28 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<string>("ChaveExterna")
                         .HasColumnType("text");
 
+                    b.Property<string>("ConsentimentoTexto")
+                        .HasColumnType("text");
+
+                    b.Property<int>("ConsentimentoVersao")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("DadoPessoal")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("DataRelativaBase")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<int?>("DataRelativaQuantidade")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DataRelativaUnidade")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Descricao")
                         .HasMaxLength(500)
@@ -560,6 +580,14 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.Property<bool>("PermiteMultiplosValores")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("RotuloEnUs")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("RotuloEs")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<bool>("SomenteLeitura")
                         .HasColumnType("boolean");
@@ -1474,6 +1502,78 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("ConfiguracaoIa");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.ConsentimentoCampo", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("CampoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ChaveExterna")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("DataHora")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("EmpresaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("EntidadeAlvo")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Evento")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Motivo")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Origem")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<long>("RegistroId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("TextoTermo")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("UsuarioId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("UsuarioNome")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("VersaoTermo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampoId");
+
+                    b.HasIndex("EntidadeAlvo", "RegistroId", "CampoId");
+
+                    b.ToTable("ConsentimentoCampo");
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.Departamento", b =>
@@ -7326,6 +7426,17 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Navigation("EtapaFunil");
 
                     b.Navigation("Funil");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.ConsentimentoCampo", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.Campo", "Campo")
+                        .WithMany()
+                        .HasForeignKey("CampoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Campo");
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.Departamento", b =>

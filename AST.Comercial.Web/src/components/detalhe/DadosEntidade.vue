@@ -8,6 +8,9 @@ import DetalheEstado from './DetalheEstado.vue'
 import CampoMoeda from './CampoMoeda.vue'
 import CampoDoFormulario from '@/components/shared/CampoDoFormulario.vue'
 import CampoAnexo from '@/components/shared/CampoAnexo.vue'
+import CampoRaro from '@/components/shared/CampoRaro.vue'
+import { ehAssinatura, ehAssinaturaPendente, ehConsentimento, ehTipoRaro, formatarDuracao, resumirConsentimento } from '@/composables/camposRaros'
+import { carregarIdiomaConta, rotuloNoIdioma, useIdiomaConta } from '@/composables/useIdiomaConta'
 import { EXPAND_OPCOES, ehReferencia, lerValores, mesmoValor, paraEnvio, salvarValores, type CampoDef as DefPersonalizado, type ValorSimples } from '@/composables/useValoresCampo'
 
 /**
@@ -175,7 +178,19 @@ interface Personalizado extends DefPersonalizado { Descricao?: string | null; So
 const personalizados = ref<Personalizado[]>([])
 const valoresPersonalizados = ref<Record<string, ValorSimples>>({})
 const edicaoPersonalizados = ref<Record<string, ValorSimples>>({})
-const calculado = (c: Personalizado) => !!c.Formula?.trim()
+const calculado = (c: Personalizado) => !!c.Formula?.trim() || c.Tipo === 'DataRelativa'
+const { idioma } = useIdiomaConta()
+/** Título do campo: o traduzido (idioma da conta), senão o do formulário e, por fim, o nome em pt-BR. */
+function rotuloPers(p: Personalizado, doForm?: string | null): string {
+  const t = rotuloNoIdioma(p, idioma.value)
+  return (t !== p.Nome ? t : '') || doForm || p.Nome
+}
+/** Obrigatório: consentimento só vale aceito; assinatura, existente ou desenhada. */
+function vazioPers(c: Personalizado, v: unknown): boolean {
+  if (c.Tipo === 'Consentimento') return !(v === true || (ehConsentimento(v) && v.aceito))
+  if (c.Tipo === 'Assinatura') return !(ehAssinatura(v) || ehAssinaturaPendente(v))
+  return v === '' || v === null || v === undefined || (Array.isArray(v) && !v.length)
+}
 
 // ---- regras condicionais (fórmulas de ocultar / obrigatório / bloquear), avaliadas pelo servidor com os dados salvos
 interface EstadoCampo { oculto: boolean; obrigatorio: boolean; bloqueado: boolean }
@@ -219,11 +234,12 @@ const estiloLargura = (c: CampoDef, colunas: number) => (c.largura && c.largura 
 async function carregarPersonalizados() {
   const q = montarQuery({
     $filter: `EntidadeAlvo eq '${lit(props.entidade)}' and Nativo eq false and Visivel eq true`,
-    $select: 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,Descricao,SomenteLeitura,Formula,Visivel,Ordem,EntidadeReferencia,Mascara,ExibirComoInterruptor,PermiteMultiplosValores,ArquivoTamanhoMaximoMb,ArquivoTiposPermitidos,FiltroItens,FormulaFiltroItens',
+    $select: 'Id,Nome,Chave,Tipo,Nativo,Obrigatorio,TamanhoMaximo,Descricao,SomenteLeitura,Formula,Visivel,Ordem,EntidadeReferencia,Mascara,ExibirComoInterruptor,PermiteMultiplosValores,ArquivoTamanhoMaximoMb,ArquivoTiposPermitidos,FiltroItens,FormulaFiltroItens,RotuloEnUs,RotuloEs,ConsentimentoTexto,ConsentimentoVersao,DataRelativaBase,DataRelativaQuantidade,DataRelativaUnidade,ValorMinimo,ValorMaximo',
     $expand: EXPAND_OPCOES,
     $orderby: 'Ordem asc,Id asc',
   })
   personalizados.value = await odataTodos<Personalizado>(`Campos${q}`).catch(() => [])
+  await carregarIdiomaConta()
   await carregarValoresPersonalizados()
 }
 
@@ -241,6 +257,12 @@ function exibirPersonalizado(c: Personalizado): string {
     return (c.Opcoes ?? []).filter((o) => (v as unknown[]).includes(o.Id)).map((o) => o.Rotulo).join(', ') || '-'
   if (c.Tipo === 'Referencia') return ehReferencia(v) ? v.nome : '-'
   if (c.Tipo === 'Anexo') return Array.isArray(v) ? (v as unknown[]).map((a) => (a as { nome: string }).nome).join(', ') : '-'
+  if (c.Tipo === 'Consentimento') return ehConsentimento(v) && (v.aceito || v.revogado)
+    ? resumirConsentimento(v, (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })) : '-'
+  if (c.Tipo === 'Assinatura') return ehAssinatura(v)
+    ? `Assinado${v.usuarioNome ? ` por ${v.usuarioNome}` : ''} em ${new Date(v.assinadaEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : '-'
+  if (c.Tipo === 'Duracao') return typeof v === 'number' ? formatarDuracao(v) : '-'
+  if (c.Tipo === 'DataRelativa') return formatarData(String(v))
   // Vários valores (texto, e-mail, telefone, número): separados por vírgula.
   if (Array.isArray(v)) return (v as unknown[]).map((x) => (c.Tipo === 'Numero' ? Number(x).toLocaleString(localeConta()) : String(x))).join(', ')
   switch (c.Tipo) {
@@ -265,11 +287,13 @@ function entradaPersonalizado(c: Personalizado): ValorSimples {
 const personalizadosAlterados = computed(() => {
   const dif: Record<string, ValorSimples> = {}
   for (const c of personalizados.value) {
-    // Anexo: os arquivos já foram enviados/removidos pelo próprio campo.
-    if (bloqPers(c) || ocultoPers(c) || c.Tipo === 'Anexo') continue
+    // Anexo e assinatura: já foram enviados/removidos pelo próprio campo. Data relativa: calculada pelo servidor.
+    // Consentimento: só vai o aceite marcado agora (boolean); revogar é feito pelo próprio campo.
+    if (bloqPers(c) || ocultoPers(c) || c.Tipo === 'Anexo' || c.Tipo === 'Assinatura' || c.Tipo === 'DataRelativa') continue
     const k = String(c.Id)
     const novo = edicaoPersonalizados.value[k] ?? null
     const antigo = valoresPersonalizados.value[k] ?? null
+    if (c.Tipo === 'Consentimento') { if (typeof novo === 'boolean' && !(novo === false && !ehConsentimento(antigo))) dif[k] = novo; continue }
     if (!mesmoValor(novo, antigo)) dif[k] = novo === '' ? null : novo
   }
   return dif
@@ -278,7 +302,8 @@ const personalizadosAlterados = computed(() => {
 /** Valor digitado; anexo já foi gravado pelo próprio campo, então vale também para a leitura. */
 function atualizarPersonalizado(c: Personalizado, v: ValorSimples) {
   edicaoPersonalizados.value[String(c.Id)] = v
-  if (c.Tipo === 'Anexo') valoresPersonalizados.value = { ...valoresPersonalizados.value, [String(c.Id)]: v }
+  // Anexo, assinatura e revogação de consentimento já foram gravados pelo próprio campo: a leitura acompanha.
+  if (c.Tipo === 'Anexo' || c.Tipo === 'Assinatura' || (c.Tipo === 'Consentimento' && ehConsentimento(v))) valoresPersonalizados.value = { ...valoresPersonalizados.value, [String(c.Id)]: v }
 }
 
 function reiniciarValores() {
@@ -375,8 +400,8 @@ async function salvar() {
   }
   for (const c of personalizados.value) {
     const v = edicaoPersonalizados.value[String(c.Id)]
-    if (obrigPers(c) && !bloqPers(c) && (v === '' || v === null || v === undefined || (Array.isArray(v) && !v.length))) {
-      toast.error(`Preencha o campo "${c.Nome}".`)
+    if (obrigPers(c) && !bloqPers(c) && vazioPers(c, v)) {
+      toast.error(`Preencha o campo "${rotuloPers(c)}".`)
       return
     }
   }
@@ -384,8 +409,8 @@ async function salvar() {
     const p = persPorId(c.campoId)
     if (!p || ocultoPers(p) || bloqPers(p) || !obrigNoForm(p, c)) continue
     const v = edicaoPersonalizados.value[String(p.Id)]
-    if (v === '' || v === null || v === undefined || (Array.isArray(v) && !v.length)) {
-      toast.error(`Preencha o campo \"${c.rotulo || p.Nome}\".`)
+    if (vazioPers(p, v)) {
+      toast.error(`Preencha o campo \"${c.rotulo || rotuloPers(p)}\".`)
       return
     }
   }
@@ -462,12 +487,14 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
             </template>
             <template v-else>
               <label>
-                {{ c.rotulo || persPorId(c.campoId)!.Nome }}
+                {{ rotuloPers(persPorId(c.campoId)!, c.rotulo) }}
                 <span v-if="calculado(persPorId(c.campoId)!)" class="dd-calc" title="Calculado automaticamente pela fórmula do campo"><i class="mdi mdi-function-variant" aria-hidden="true"></i> calculado</span>
                 <i v-else-if="editando && bloqPers(persPorId(c.campoId)!)" class="mdi mdi-lock-outline dd-cadeado" title="Bloqueado para edição" aria-label="bloqueado"></i>
               </label>
               <CampoAnexo v-if="persPorId(c.campoId)!.Tipo === 'Anexo'" leitura :def="persPorId(c.campoId)!" :rotulo="c.rotulo || persPorId(c.campoId)!.Nome"
                 :model-value="valoresPersonalizados[String(c.campoId)]" :entidade="entidade" :registro-id="Number(registro.Id) || null" class="dd-valor" />
+              <CampoRaro v-else-if="ehTipoRaro(persPorId(c.campoId)!.Tipo) && persPorId(c.campoId)!.Tipo !== 'Duracao' && persPorId(c.campoId)!.Tipo !== 'DataRelativa'" leitura :def="persPorId(c.campoId)!"
+                :rotulo="rotuloPers(persPorId(c.campoId)!, c.rotulo)" :model-value="valoresPersonalizados[String(c.campoId)]" :entidade="entidade" :registro-id="Number(registro.Id) || null" class="dd-valor" />
               <div v-else class="dd-valor">{{ exibirPersonalizado(persPorId(c.campoId)!) }}</div>
             </template>
           </template>
@@ -506,11 +533,13 @@ onMounted(() => { void carregarLayout(); void carregarPersonalizados(); void car
           </template>
           <template v-else>
             <label>
-              {{ c.Nome }}
+              {{ rotuloPers(c) }}
               <span v-if="calculado(c)" class="dd-calc" title="Calculado automaticamente pela fórmula do campo"><i class="mdi mdi-function-variant" aria-hidden="true"></i> calculado</span>
               <i v-else-if="editando && bloqPers(c)" class="mdi mdi-lock-outline dd-cadeado" title="Bloqueado para edição" aria-label="bloqueado"></i>
             </label>
             <CampoAnexo v-if="c.Tipo === 'Anexo'" leitura :def="c" :rotulo="c.Nome" :model-value="valoresPersonalizados[String(c.Id)]"
+              :entidade="entidade" :registro-id="Number(registro.Id) || null" class="dd-valor" />
+            <CampoRaro v-else-if="ehTipoRaro(c.Tipo) && c.Tipo !== 'Duracao' && c.Tipo !== 'DataRelativa'" leitura :def="c" :rotulo="rotuloPers(c)" :model-value="valoresPersonalizados[String(c.Id)]"
               :entidade="entidade" :registro-id="Number(registro.Id) || null" class="dd-valor" />
             <div v-else class="dd-valor">{{ exibirPersonalizado(c) }}</div>
           </template>

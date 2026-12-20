@@ -15,6 +15,7 @@ import DetalheEstado from '@/components/detalhe/DetalheEstado.vue'
 import ColaboradoresRegistro from '@/components/detalhe/ColaboradoresRegistro.vue'
 import AtividadeForm from '@/components/atividades/AtividadeForm.vue'
 import BotaoMesclar from '@/components/mesclagem/BotaoMesclar.vue'
+import BotaoLgpd from '@/components/lgpd/BotaoLgpd.vue'
 import { usePermissoes } from '@/composables/usePermissoes'
 import { carregarResumoClientes, haQuanto, valorCurto, type ResumoCliente } from '@/composables/resumoClientes'
 
@@ -42,6 +43,9 @@ const todasAbas: AbaConfig[] = [
 ]
 // Módulo desligado (empresa ou perfil) esconde a aba correspondente.
 const abas = computed(() => todasAbas.filter((a) => (a.chave !== 'propostas' || moduloAtivo('propostas')) && (a.chave !== 'atividades' || moduloAtivo('atividades'))))
+
+/** Pessoa física = cliente sem CNPJ (documento diferente de 14 dígitos): só ela tem exportar/anonimizar dados pessoais. */
+const clientePessoaFisica = computed(() => String(campo(cliente.value, 'Documento') ?? '').replace(/\D/g, '').length !== 14)
 
 const camposPadrao = computed<CampoDef[]>(() => [
   { nome: 'Nome', rotulo: 'Nome', tipo: 'texto', obrigatorio: true },
@@ -180,6 +184,7 @@ onMounted(iniciar)
                 <a v-if="linkTelefone" class="cd-btn" :href="linkTelefone" :title="`Ligar para ${telefone}`"><i class="mdi mdi-phone-outline" aria-hidden="true"></i> Ligar</a>
                 <a v-if="linkEmail" class="cd-btn" :href="linkEmail" :title="`E-mail para ${email}`"><i class="mdi mdi-email-outline" aria-hidden="true"></i> E-mail</a>
                 <BotaoMesclar tipo="clientes" :registro-id="id" class="cd-btn" @mesclado="recarregar" />
+                <BotaoLgpd tipo="cliente" :registro-id="id" :nome="String(campo(cliente, 'Nome') ?? '')" :pessoa-fisica="clientePessoaFisica" class="cd-btn" @anonimizado="recarregar" />
               </div>
             </div>
             <div class="cd-meta">

@@ -65,7 +65,7 @@ public static partial class CatalogoAutomacao
         new(TipoGatilho.PropostaEnviada, "Proposta enviada", true, [EntidadeAlvo.Proposta], "Disparado ao compartilhar a proposta pela primeira vez."),
         new(TipoGatilho.PropostaVisualizada, "Proposta visualizada", true, [EntidadeAlvo.Proposta], "Disparado quando o cliente abre o link pela primeira vez."),
         new(TipoGatilho.Periodicamente, "Periodicamente", true, EntidadesAlvo,
-            "Executa uma vez por dia no horário informado (UTC), sem registro associado; só aceita as ações CriarTarefa, CriarRegistroInteracao, ExecutarWebhook e EnviarEmail (este só para usuário ou e-mails fixos)."),
+            "Executa uma vez por dia no horário informado (fuso da conta), sem registro associado; só aceita as ações CriarTarefa, CriarRegistroInteracao, ExecutarWebhook e EnviarEmail (este só para usuário ou e-mails fixos)."),
         new(TipoGatilho.CampoAlterado, "Campo alterado", false, [], "Ainda não há emissor do evento."),
         new(TipoGatilho.Vencido, "Vencido", true, [EntidadeAlvo.Negocio], "Negócio aberto que passou do prazo da etapa (dias para expirar). Sai uma vez por entrada na etapa; filtre pela etapa com o campo EtapaId."),
         new(TipoGatilho.PropostaExpirada, "Proposta expirada", true, [EntidadeAlvo.Proposta], "Disparado quando a validade termina sem resposta do cliente (revisão atual)."),

@@ -16,6 +16,7 @@ public class PermissaoPerfilConfiguracao : IEntityTypeConfiguration<PermissaoPer
         builder.Property(p => p.PodeGanharPerder).HasDefaultValue(true);
         builder.Property(p => p.PodeReabrir).HasDefaultValue(true);
         builder.Property(p => p.PodeRemanejar).HasDefaultValue(true);
+        builder.Property(p => p.PodeMesclar).HasDefaultValue(false);
         builder.HasOne(p => p.PerfilAcesso).WithMany().HasForeignKey(p => p.PerfilAcessoId).OnDelete(DeleteBehavior.Cascade);
     }
 }

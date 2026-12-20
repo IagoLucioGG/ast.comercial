@@ -144,6 +144,9 @@ function itemDeAlteracao(r: Registro): ItemLinha | null {
   const base = { chave: `a-${campo(r, 'Id')}`, data: String(campo(r, 'DataHora') ?? ''), usuario }
   if (acao === 'Criacao') return { ...base, icone: 'mdi-plus-circle-outline', tom: 'sucesso', titulo: 'Criou o registro', frases: [] }
   if (acao === 'Exclusao') return { ...base, icone: 'mdi-delete-outline', tom: 'perigo', titulo: 'Excluiu o registro', frases: [] }
+  if (acao === 'Mesclagem') {
+    return { ...base, icone: 'mdi-call-merge', tom: 'info', titulo: campo<string>(r, 'Titulo') || 'Mesclado com outro registro', frases: [] }
+  }
   if (acao === 'AutomacaoExecutada') {
     const t = campo<string>(r, 'Titulo')
     return { ...base, icone: 'mdi-robot-outline', tom: 'info', titulo: t ? `Automação executada: ${t}` : 'Automação executada', frases: [] }

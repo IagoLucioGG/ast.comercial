@@ -10,7 +10,7 @@ import {
   type EntidadeCatalogo, type LinhaPermissao, type EscopoChave, type PerfilAcesso, type PermissoesGerais,
 } from './permissoesApi'
 
-type CampoAcao = 'podeVer' | 'podeCriar' | 'podeEditar' | 'podeExcluir' | 'podeGanharPerder' | 'podeReabrir' | 'podeRemanejar'
+type CampoAcao = 'podeVer' | 'podeCriar' | 'podeEditar' | 'podeExcluir' | 'podeGanharPerder' | 'podeReabrir' | 'podeRemanejar' | 'podeMesclar'
 type CampoEscopo = 'escopo' | 'escopoEditar' | 'escopoExcluir'
 
 const toast = useToast()
@@ -45,6 +45,7 @@ function igual(a: LinhaPermissao | undefined, b: LinhaPermissao | undefined): bo
   return a.podeVer === b.podeVer && a.podeCriar === b.podeCriar && a.podeEditar === b.podeEditar
     && a.podeExcluir === b.podeExcluir && a.escopo === b.escopo && a.escopoEditar === b.escopoEditar
     && a.escopoExcluir === b.escopoExcluir && a.podeGanharPerder === b.podeGanharPerder && a.podeReabrir === b.podeReabrir && a.podeRemanejar === b.podeRemanejar
+    && a.podeMesclar === b.podeMesclar
 }
 
 function mudou(entidade: string): boolean {
@@ -78,9 +79,13 @@ function alternar(entidade: string, campo: CampoAcao, valor: boolean) {
     l.podeGanharPerder = false
     l.podeReabrir = false
     l.podeRemanejar = false
+    l.podeMesclar = false
   } else if (campo !== 'podeVer' && valor) {
     l.podeVer = true
+    // Mesclar exige poder editar os dois registros.
+    if (campo === 'podeMesclar') l.podeEditar = true
   }
+  if (campo === 'podeEditar' && !valor) l.podeMesclar = false
 }
 
 function definirEscopo(entidade: string, campo: CampoEscopo, escopo: EscopoChave) {
@@ -407,6 +412,16 @@ onMounted(carregar)
                         <input type="checkbox" :checked="linha(e.chave)?.podeRemanejar ?? false" :disabled="somenteLeitura"
                                @change="alternar(e.chave, 'podeRemanejar', ($event.target as HTMLInputElement).checked)" />
                         Remanejar para outro funil
+                      </label>
+                    </td>
+                  </tr>
+                  <tr v-if="e.acaoMesclar" class="perm-sub" :class="{ alterada: mudou(e.chave) }">
+                    <th scope="row" class="perm-nome perm-sub-nome">Duplicados</th>
+                    <td colspan="7">
+                      <label class="perm-toggle">
+                        <input type="checkbox" :checked="linha(e.chave)?.podeMesclar ?? false" :disabled="somenteLeitura"
+                               @change="alternar(e.chave, 'podeMesclar', ($event.target as HTMLInputElement).checked)" />
+                        Mesclar registros duplicados
                       </label>
                     </td>
                   </tr>

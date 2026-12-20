@@ -72,6 +72,13 @@ const categorias: AdminCategoria[] = [
     ],
   },
   {
+    titulo: 'Gestão de dados',
+    icon: 'mdi-database-cog-outline',
+    items: [
+      { icon: 'mdi-call-merge', label: 'Duplicados', componente: 'Duplicados', slug: 'duplicados', descricao: 'Encontrar e mesclar clientes e contatos duplicados' },
+    ],
+  },
+  {
     titulo: 'Opções pré-cadastradas',
     icon: 'mdi-format-list-bulleted',
     items: [

@@ -127,6 +127,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<PerfilAcesso> PerfisAcesso => Set<PerfilAcesso>();
     public DbSet<Etiqueta> Etiquetas => Set<Etiqueta>();
     public DbSet<EtiquetaRegistro> EtiquetasRegistro => Set<EtiquetaRegistro>();
+    public DbSet<ChaveExternaMesclada> ChavesExternasMescladas => Set<ChaveExternaMesclada>();
     public DbSet<Localidade> Localidades => Set<Localidade>();
     public DbSet<FluxoAprovacao> FluxosAprovacao => Set<FluxoAprovacao>();
     public DbSet<FiltroFluxoAprovacao> FiltrosFluxoAprovacao => Set<FiltroFluxoAprovacao>();

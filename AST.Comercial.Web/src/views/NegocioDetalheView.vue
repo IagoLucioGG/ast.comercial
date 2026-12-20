@@ -22,6 +22,7 @@ import ChecklistNegocio from '@/components/negocio/ChecklistNegocio.vue'
 import { usePermissoes } from '@/composables/usePermissoes'
 import ColaboradoresRegistro from '@/components/detalhe/ColaboradoresRegistro.vue'
 import RemanejarNegocioModal from '@/components/negocio/RemanejarNegocioModal.vue'
+import BotaoMesclar from '@/components/mesclagem/BotaoMesclar.vue'
 import AtividadeForm from '@/components/atividades/AtividadeForm.vue'
 import { useIndicadoresNegocio } from '@/composables/useIndicadoresNegocio'
 
@@ -121,17 +122,18 @@ const camposPadrao = computed<CampoDef[]>(() => [
 /** Formulário da aba Dados definido no funil do negócio (nulo = formulário padrão de Negócio). */
 const formularioDoFunil = ref<number | null>(null)
 /** O funil pode desligar ganhar, perder e gerar propostas (o servidor também recusa). */
-const opcoesFunil = ref({ podeGanhar: true, podePerder: true, podeGerarPropostas: true })
+const opcoesFunil = ref({ podeGanhar: true, podePerder: true, podeGerarPropostas: true, podeMesclarNegocios: true })
 
 async function carregarAuxiliares() {
   const neg = negocio.value
   if (!neg) return
   const funilId = campo<number>(neg, 'FunilId')
-  odataRequest<Registro>('GET', `Funis(${funilId})?$select=Id,FormularioId,PodeGanhar,PodePerder,PodeGerarPropostas`)
+  odataRequest<Registro>('GET', `Funis(${funilId})?$select=Id,FormularioId,PodeGanhar,PodePerder,PodeGerarPropostas,PodeMesclarNegocios`)
     .then((f) => {
       formularioDoFunil.value = campo<number | null>(f, 'FormularioId') ?? null
       opcoesFunil.value = {
         podeGanhar: campo(f, 'PodeGanhar') !== false, podePerder: campo(f, 'PodePerder') !== false, podeGerarPropostas: campo(f, 'PodeGerarPropostas') !== false,
+        podeMesclarNegocios: campo(f, 'PodeMesclarNegocios') !== false,
       }
     })
     .catch(() => { formularioDoFunil.value = null })
@@ -282,6 +284,7 @@ onMounted(iniciar)
                 <button v-if="opcoesFunil.podePerder" class="nd-btn nd-perder" :disabled="processando" @click="perderAberto = true"><i class="mdi mdi-close-circle-outline"></i> Perder</button>
               </template>
               <button v-else-if="fechado && pode('Negocio', 'reabrir')" class="nd-btn" :disabled="processando" @click="aoReabrir"><i class="mdi mdi-restore"></i> Reabrir</button>
+              <BotaoMesclar tipo="negocios" :registro-id="id" :funil-id="campo(negocio, 'FunilId') ?? null" :oculto="!opcoesFunil.podeMesclarNegocios" class="nd-btn" @mesclado="iniciar" />
             </div>
           </div>
 

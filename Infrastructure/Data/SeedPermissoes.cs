@@ -94,6 +94,8 @@ public static class SeedPermissoes
             PodeGanharPerder = !ehNegocio || editar,
             PodeReabrir = !ehNegocio || perfil.Base is PerfilUsuario.Administrador or PerfilUsuario.Gerente,
             PodeRemanejar = !ehNegocio || editar,
+            // Mesclar elimina um dos registros: por padrão vale o mesmo que excluir.
+            PodeMesclar = excluir && CatalogoEntidades.PodeMesclar(entidade.Chave),
         };
     }
 

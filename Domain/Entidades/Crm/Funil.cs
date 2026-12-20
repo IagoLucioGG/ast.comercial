@@ -37,6 +37,9 @@ public class Funil : EntidadeBase
     /// <summary>Se falso, não se criam propostas ligadas a negócios deste funil.</summary>
     public bool PodeGerarPropostas { get; set; } = true;
 
+    /// <summary>Se falso, negócios deste funil não podem ser mesclados com outros.</summary>
+    public bool PodeMesclarNegocios { get; set; } = true;
+
     /// <summary>Visualização em quadro (kanban) disponível na tela de negócios. Ao menos uma das duas fica marcada.</summary>
     public bool PermiteKanban { get; set; } = true;
 

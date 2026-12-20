@@ -10,6 +10,8 @@ export interface EntidadeCatalogo {
   suportaEscopo: boolean
   /** Negócio: tem as ações próprias Ganhar/Perder e Reabrir. */
   acoesNegocio: boolean
+  /** Cliente, Contato e Negócio: tem a ação Mesclar (duplicados). */
+  acaoMesclar?: boolean
 }
 
 /** Permissões gerais do perfil (valem em qualquer entidade). */
@@ -47,6 +49,8 @@ export interface LinhaPermissao {
   podeReabrir: boolean
   /** Negócio: pode mover para outro funil. */
   podeRemanejar: boolean
+  /** Cliente, Contato e Negócio: pode mesclar duplicados. */
+  podeMesclar: boolean
 }
 
 export const ESCOPOS: { chave: EscopoChave; rotulo: string }[] = [

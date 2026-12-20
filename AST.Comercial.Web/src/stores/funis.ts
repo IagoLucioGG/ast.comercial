@@ -23,6 +23,7 @@ export interface FunilItem {
   podeGanhar: boolean
   podePerder: boolean
   podeGerarPropostas: boolean
+  podeMesclarNegocios: boolean
   permiteKanban: boolean
   permiteTabela: boolean
 }
@@ -93,6 +94,7 @@ export const useFunisStore = defineStore('funis', () => {
           podeGanhar: lerCampo(f, 'PodeGanhar') !== false,
           podePerder: lerCampo(f, 'PodePerder') !== false,
           podeGerarPropostas: lerCampo(f, 'PodeGerarPropostas') !== false,
+          podeMesclarNegocios: lerCampo(f, 'PodeMesclarNegocios') !== false,
           permiteKanban: lerCampo(f, 'PermiteKanban') !== false,
           permiteTabela: lerCampo(f, 'PermiteTabela') !== false,
         }

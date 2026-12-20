@@ -103,6 +103,7 @@ builder.Services.AddScoped<IEtiquetaServico, EtiquetaServico>();
 builder.Services.AddScoped<IMetaServico, MetaServico>();
 builder.Services.AddScoped<IIndicadoresNegocioServico, IndicadoresNegocioServico>();
 builder.Services.AddScoped<IColaboradorServico, ColaboradorServico>();
+builder.Services.AddScoped<IMesclagemServico, MesclagemServico>();
 // Ast (copiloto de IA): briefing por regras + assistente com modelo configurável por empresa.
 builder.Services.AddScoped<AST.Comercial.Application.Ast.IBriefingServico, AST.Comercial.Application.Ast.BriefingServico>();
 builder.Services.AddScoped<AST.Comercial.Application.Ast.IAssistenteAst, AST.Comercial.Application.Ast.AssistenteAst>();

@@ -63,6 +63,22 @@ describe('usePermissoes', () => {
     expect(p.pode('Negocio', 'reabrir')).toBe(false)
   })
 
+  it('mesclar só vale com a flag do perfil e com permissão de editar', async () => {
+    const perfil = {
+      ...vendedor,
+      permissoes: [
+        { entidade: 'Cliente', podeVer: true, podeCriar: false, podeEditar: true, podeExcluir: false, escopo: 'Todos', podeMesclar: true },
+        { entidade: 'Negocio', podeVer: true, podeCriar: false, podeEditar: false, podeExcluir: false, escopo: 'Todos', podeMesclar: true },
+        { entidade: 'PessoaContato', podeVer: true, podeCriar: false, podeEditar: true, podeExcluir: false, escopo: 'Todos' },
+      ],
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(resposta(200, perfil)))
+    const p = usePermissoes()
+    await p.carregar()
+    expect(p.pode('Cliente', 'mesclar')).toBe(true)
+    expect(p.pode('Negocio', 'mesclar')).toBe(false) // sem editar
+    expect(p.pode('PessoaContato', 'mesclar')).toBe(false) // sem a flag
+  })
   it('administrador pode tudo, menos módulo desligado', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(resposta(200, { ...vendedor, administrador: true, permissoes: [] })))
     const p = usePermissoes()

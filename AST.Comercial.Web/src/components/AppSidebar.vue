@@ -71,7 +71,7 @@ async function carregarContadores() {
 // ---- meta do mês ----
 interface Meta {
   nome: string; metrica: string; alvo: number; realizado: number; percentual: number; noRitmo: boolean
-  usuarioId: number | null; moedaSimbolo?: string | null; escopo?: 'usuario' | 'equipe' | 'empresa'; equipeNome?: string | null
+  usuarioId: number | null; moedaId?: number | null; moedaSimbolo?: string | null; escopo?: 'usuario' | 'equipe' | 'empresa'; equipeNome?: string | null
 }
 const meta = ref<Meta | null>(null)
 const metaCarregada = ref(false)
@@ -88,7 +88,7 @@ async function carregarMeta() {
   } catch { meta.value = null }
   finally { metaCarregada.value = true }
 }
-const ehValor = computed(() => meta.value?.metrica === 'ValorGanho')
+const ehValor = computed(() => meta.value?.metrica === 'ValorGanho' || (meta.value?.metrica === 'Personalizada' && meta.value.moedaId != null))
 function fmt(v: number) {
   if (!ehValor.value) return v.toLocaleString('pt-BR')
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })

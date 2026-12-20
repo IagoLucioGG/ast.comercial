@@ -13,7 +13,7 @@ namespace AST.Comercial.Application.Servicos;
 /// de campos (valor, agrupamento, filtro, período) já mapeados para expressões tipadas; o cliente só escolhe
 /// chaves dessa lista, operadores fixos e valores que são convertidos para o tipo do campo.
 /// </summary>
-public static class RelatorioMotor
+public static partial class RelatorioMotor
 {
     public static readonly string[] Agregacoes = ["Contagem", "Soma", "Media"];
 
@@ -212,6 +212,7 @@ public static class RelatorioMotor
         item.Filtros.Add(Cmp<ItemNegocio, DateTime?>("CriadoEm", "Data de criação", "data", e => e.CriadoEm));
         item.Periodos.Add("CriadoEm");
         dic[item.Chave] = item;
+        ConfigurarMeta(dic);
 
         return dic;
     }
@@ -302,9 +303,12 @@ public static class RelatorioMotor
         EntidadeCatalogoDto Catalogo();
         void Validar(DefinicaoGraficoDto def);
         Task<RespostaDadosDto> ExecutarAsync(AppDbContext db, ConsultaDadosDto consulta, CancellationToken ct);
+        bool AceitaFunilMeta { get; }
+        Task<InfoMeta> ValidarMetaAsync(AppDbContext db, ConsultaMeta consulta, CancellationToken ct);
+        Task<List<BucketMeta>> AgregarMetaAsync(AppDbContext db, ConsultaMeta consulta, CancellationToken ct);
     }
 
-    public sealed class EntidadeRel<T> : IEntidadeRel where T : class
+    public sealed partial class EntidadeRel<T> : IEntidadeRel where T : class
     {
         private readonly Func<AppDbContext, IQueryable<T>> _fonte;
         private readonly Expression<Func<T, long?>>? _moeda;
@@ -387,6 +391,11 @@ public static class RelatorioMotor
         {
             var campo = Filtros.FirstOrDefault(c => c.Chave == f.Campo)
                 ?? throw new RegraNegocioException($"Campo de filtro '{f.Campo}' não está disponível para {Rotulo}.");
+            return MontarFiltro(campo, f);
+        }
+
+        internal Expression<Func<T, bool>> MontarFiltro(CampoRel<T> campo, FiltroRelatorioDto f)
+        {
             var op = (f.Operador ?? "").ToLowerInvariant();
             if (!OperadoresPorTipo[campo.Tipo].Contains(op))
                 throw new RegraNegocioException($"Operador '{f.Operador}' não é permitido para o campo '{campo.Rotulo}'.");
@@ -647,6 +656,7 @@ public static class RelatorioReferencias
 
     private static readonly Dictionary<string, Func<AppDbContext, IQueryable<Opc>>> Mapa = new()
     {
+        ["Etiqueta"] = db => db.Etiquetas.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
         ["Funil"] = db => db.Funis.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
         ["EtapaFunil"] = db => db.EtapasFunil.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Funil.Nome + " › " + x.Nome }),
         ["Usuario"] = db => db.Usuarios.AsNoTracking().Where(x => x.Tipo == TipoUsuario.Normal).Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),

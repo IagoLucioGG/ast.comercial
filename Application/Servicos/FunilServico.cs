@@ -1,4 +1,6 @@
+using AST.Comercial.Application.Dtos;
 using AST.Comercial.Application.Interfaces;
+using AST.Comercial.Application.Negocios;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.AspNetCore.OData.Deltas;
@@ -27,6 +29,7 @@ public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador, 
         funil.EmpresaId = db.EmpresaIdAtual;
         ValidarNomeFunil(funil);
         await ValidarAcessoERemanejamentoAsync(funil, ct);
+        await ValidarStatusNegocioAsync(funil, ct);
         if (!alterados.Contains(nameof(Funil.Ordem)))
             funil.Ordem = ((await db.Funis.MaxAsync(f => (int?)f.Ordem, ct)) ?? -1) + 1;
 
@@ -56,6 +59,7 @@ public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador, 
         funil.EmpresaId = empresaId;
         ValidarNomeFunil(funil);
         await ValidarAcessoERemanejamentoAsync(funil, ct);
+        await ValidarStatusNegocioAsync(funil, ct);
         await db.SaveChangesAsync(ct);
         permissoes.InvalidarEmpresa(db.EmpresaIdAtual);
 
@@ -169,6 +173,24 @@ public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador, 
         await db.SaveChangesAsync(ct);
     }
 
+    public async Task<IReadOnlyList<StatusFunilDto>?> ObterStatusNegocioAsync(long funilId, CancellationToken ct = default)
+    {
+        var funil = await ObterTodos().FirstOrDefaultAsync(f => f.Id == funilId, ct);
+        if (funil is null) return null;
+        var todos = await db.StatusNegocios.AsNoTracking().OrderBy(s => s.Ordem).ThenBy(s => s.Id).ToListAsync(ct);
+        var padrao = StatusPorFunil.PadraoConfigurado(funil);
+        IEnumerable<StatusNegocio> andamento = todos.Where(s => s.TipoBase == TipoStatusNegocio.Aberto);
+        if (StatusPorFunil.TemConfiguracao(funil))
+            andamento = funil.StatusNegocioIds.Select(id => todos.FirstOrDefault(s => s.Id == id && s.TipoBase == TipoStatusNegocio.Aberto)).OfType<StatusNegocio>();
+        var lista = andamento.ToList();
+        var resultado = new List<StatusFunilDto>();
+        foreach (var s in lista)
+            resultado.Add(new StatusFunilDto(s.Id, s.Nome, s.Cor, s.TipoBase.ToString(), resultado.Count, padrao is null ? s.Padrao : s.Id == padrao));
+        foreach (var s in todos.Where(s => s.TipoBase != TipoStatusNegocio.Aberto))
+            resultado.Add(new StatusFunilDto(s.Id, s.Nome, s.Cor, s.TipoBase.ToString(), resultado.Count, false));
+        return resultado;
+    }
+
     /// <summary>
     /// Listas de acesso e de funis de destino: sem repetidos, só com registros ativos da empresa.
     /// Remanejar "para alguns funis" exige ao menos um destino.
@@ -200,6 +222,23 @@ public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador, 
             throw new RegraNegocioException("Escolha ao menos um funil de destino para o remanejamento.");
         if (await db.Funis.CountAsync(f => destinos.Contains(f.Id), ct) != destinos.Count)
             throw new RegraNegocioException("Algum funil de destino informado não existe.");
+    }
+
+    /// <summary>
+    /// Status de andamento do funil: só os do tipo Aberto, sem repetidos e existentes. Lista vazia = sem configuração
+    /// (aceita todos). O padrão precisa estar na lista; sem padrão informado, vale o primeiro da lista.
+    /// </summary>
+    private async Task ValidarStatusNegocioAsync(Funil funil, CancellationToken ct)
+    {
+        funil.StatusNegocioIds = [.. funil.StatusNegocioIds.Distinct()];
+        var ids = funil.StatusNegocioIds;
+        if (ids.Count == 0) { funil.StatusNegocioPadraoId = null; return; }
+        var abertos = await db.StatusNegocios.CountAsync(s => ids.Contains(s.Id) && s.TipoBase == TipoStatusNegocio.Aberto, ct);
+        if (abertos != ids.Count)
+            throw new RegraNegocioException("Escolha apenas status de andamento existentes. Ganho e Perdido valem em todos os funis.");
+        if (funil.StatusNegocioPadraoId is null) funil.StatusNegocioPadraoId = ids[0];
+        else if (!ids.Contains(funil.StatusNegocioPadraoId.Value))
+            throw new RegraNegocioException("O status padrão do funil precisa estar entre os status escolhidos.");
     }
 
     private static void ValidarNomeFunil(Funil funil)

@@ -65,6 +65,13 @@ public class Funil : EntidadeBase
     /// <summary>Restringe quem vê o funil (alguma das listas preenchida)?</summary>
     public bool TemRestricaoDeAcesso() => UsuariosPermitidos.Count + EquipesPermitidas.Count + PerfisPermitidos.Count > 0;
 
+    /// <summary>
+    /// Status de andamento (tipo Aberto) que este funil usa, na ordem em que aparecem. Vazio = sem configuração:
+    /// o funil aceita todos os status. Os status de Ganho e Perdido valem em qualquer funil e não entram na lista.
+    /// </summary>
+    public List<long> StatusNegocioIds { get; set; } = [];
+    /// <summary>Status de andamento padrão ao criar ou reabrir negócios do funil (um dos de <see cref="StatusNegocioIds"/>).</summary>
+    public long? StatusNegocioPadraoId { get; set; }
     public ICollection<EtapaFunil> Etapas { get; set; } = [];
     public ICollection<Negocio> Negocios { get; set; } = [];
     public ICollection<ValorCampo> OutrasPropriedades { get; set; } = [];

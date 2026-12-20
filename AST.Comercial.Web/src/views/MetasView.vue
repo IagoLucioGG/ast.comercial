@@ -8,7 +8,7 @@ import FormMeta from '@/components/metas/FormMeta.vue'
 import { ApiError, odataRequest, odataTodos } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { useAuthStore } from '@/stores/auth'
-import { formatarValor, iniciais, infoMetrica, type ProgressoMeta } from '@/components/metas/tipos'
+import { descreverMeta, formatarValor, iniciais, type ProgressoMeta } from '@/components/metas/tipos'
 
 const toast = useToast()
 const auth = useAuthStore()
@@ -202,12 +202,12 @@ const escopos: { v: Escopo; r: string }[] = [{ v: 'minhas', r: 'Minhas' }, { v: 
     </div>
 
     <div v-else class="grade">
-      <article v-for="m in metas" :key="m.id" class="card">
+      <article v-for="m in metas" :key="m.id" class="card" :class="{ colorido: !!m.cor }" :style="m.cor ? { '--cor-meta': m.cor } : undefined">
         <header class="ch">
           <div class="tt">
             <h3>{{ m.nome }}</h3>
             <div class="tags">
-              <UiBadge>{{ infoMetrica(m.metrica).rotulo }}</UiBadge>
+              <UiBadge>{{ descreverMeta(m) }}</UiBadge>
               <span class="resp"><span class="av" aria-hidden="true">{{ iniciais(responsavelRotulo(m)) }}</span>{{ responsavelRotulo(m) }}</span>
               <span v-if="m.funilNome" class="resp"><i class="mdi mdi-filter-variant"></i>{{ m.funilNome }}</span>
             </div>
@@ -223,7 +223,7 @@ const escopos: { v: Escopo; r: string }[] = [{ v: 'minhas', r: 'Minhas' }, { v: 
           <span>{{ fmt(m, m.realizado) }} de {{ fmt(m, m.alvo) }}</span>
         </div>
         <div class="barra" role="progressbar" :aria-valuenow="Math.round(m.percentual)" aria-valuemin="0" aria-valuemax="100" :aria-label="`Progresso de ${m.nome}`">
-          <div class="preench" :class="{ ok: m.percentual >= 100 }" :style="{ width: larguraBarra(m) }"></div>
+          <div class="preench" :class="{ ok: m.percentual >= 100 && !m.cor }" :style="{ width: larguraBarra(m), ...(m.cor ? { background: m.cor } : {}) }"></div>
         </div>
 
         <p class="proj" :class="m.projecao === null ? 'neutro' : m.noRitmo ? 'bom' : 'ruim'">
@@ -308,6 +308,7 @@ const escopos: { v: Escopo; r: string }[] = [{ v: 'minhas', r: 'Minhas' }, { v: 
 .barra { height: 8px; background: var(--bg-elevated); border-radius: 99px; overflow: hidden; }
 .preench { height: 100%; background: var(--accent); border-radius: 99px; transition: width .3s ease; }
 .preench.ok { background: #22c55e; }
+.card.colorido { border-left: 4px solid var(--cor-meta); }
 .proj { font-size: 12.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .proj.bom { color: #22c55e; }
 .proj.ruim { color: #f59e0b; }

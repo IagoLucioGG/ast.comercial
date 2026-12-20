@@ -64,6 +64,14 @@ public class FunisController(IFunilServico servico) : ODataController
         return removido ? NoContent() : NotFound();
     }
 
+    /// <summary>Status que um negócio deste funil pode ter (andamento do funil, depois Ganho e Perdido).</summary>
+    [HttpGet("api/funis/{key}/status-negocio")]
+    public async Task<ActionResult> StatusNegocio(long key, CancellationToken ct)
+    {
+        var lista = await servico.ObterStatusNegocioAsync(key, ct);
+        return lista is null ? NotFound() : Ok(lista);
+    }
+
     /// <summary>Corpo: { "Ids": [etapa1, etapa2, ...] } na nova ordem.</summary>
     [HttpPost("odata/Funis({key})/ReordenarEtapas")]
     public async Task<ActionResult> ReordenarEtapas(long key, [FromBody] ReordenarItensRequest? corpo, CancellationToken ct)

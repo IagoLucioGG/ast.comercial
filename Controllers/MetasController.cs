@@ -1,3 +1,4 @@
+using AST.Comercial.Application.Dtos;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Entidades;
 using Microsoft.AspNetCore.Mvc;
@@ -48,4 +49,12 @@ public class MetasController(IMetaServico servico) : ODataController
         var lista = await servico.ObterProgressoAsync(inicio, fim, usuarioId, equipeId, escopo, ct);
         return Ok(lista);
     }
+
+    /// <summary>Campos que a meta personalizada pode usar (valor, data do período, filtros), por entidade.</summary>
+    [HttpGet("api/metas/catalogo")]
+    public async Task<ActionResult> Catalogo(CancellationToken ct) => Ok(await servico.ObterCatalogoAsync(ct));
+
+    /// <summary>Realizado atual de uma meta personalizada ainda não salva (mesma conta do progresso).</summary>
+    [HttpPost("api/metas/previa")]
+    public async Task<ActionResult> Previa([FromBody] PreviaMetaDto corpo, CancellationToken ct) => Ok(await servico.PreviaAsync(corpo, ct));
 }

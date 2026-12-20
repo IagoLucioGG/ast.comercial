@@ -40,13 +40,17 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         if (db.FunisOcultosAtual.Contains(negocio.FunilId))
             throw new AcessoNegadoException("Você não tem acesso a este funil.");
 
-        // Sem status informado, assume o status padrão (tipo Aberto)
+        // Sem status informado, assume o status padrão do funil (tipo Aberto)
         if (negocio.StatusId is null)
         {
-            negocio.StatusId = await db.StatusNegocios
-                .Where(s => s.TipoBase == TipoStatusNegocio.Aberto)
-                .OrderByDescending(s => s.Padrao).ThenBy(s => s.Ordem)
-                .Select(s => (long?)s.Id).FirstOrDefaultAsync(ct);
+            var funilNovo = await db.Funis.AsNoTracking().FirstOrDefaultAsync(f => f.Id == negocio.FunilId, ct);
+            negocio.StatusId = await StatusPorFunil.PadraoAsync(db, funilNovo, ct);
+        }
+        else
+        {
+            var statusInformado = await db.StatusNegocios.AsNoTracking().FirstOrDefaultAsync(s => s.Id == negocio.StatusId, ct)
+                ?? throw new RegraNegocioException("O status informado não existe.");
+            await StatusPorFunil.GarantirAsync(db, negocio.FunilId, statusInformado, ct);
         }
 
         db.Negocios.Add(negocio);
@@ -97,6 +101,9 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
                 motivoAnteriorId, negocio.MotivoPerdaId,
                 negocio.EtapaId != etapaAnteriorId || negocio.FunilId != funilAnteriorId);
             if (bloqueio is not null) throw new RegraNegocioException(bloqueio);
+
+            if (negocio.StatusId != statusAnteriorId || negocio.FunilId != funilAnteriorId)
+                await AjustarStatusAoFunilAsync(negocio, statusAnteriorId, funilAnteriorId, ct);
 
             if (negocio.MotivoPerdaId != motivoAnteriorId && negocio.MotivoPerdaId is not null
                 && !await db.MotivosPerda.AnyAsync(m => m.Id == negocio.MotivoPerdaId, ct))
@@ -300,7 +307,8 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         if (bloqueio is not null) throw new RegraNegocioException(bloqueio);
         negocio.FechadoEm = null;
         negocio.MotivoPerdaId = null;
-        negocio.StatusId = await ObterStatusPorTipoAsync(TipoStatusNegocio.Aberto, negocio.StatusId, ct);
+        var funilDoNegocio = await db.Funis.AsNoTracking().FirstOrDefaultAsync(f => f.Id == negocio.FunilId, ct);
+        negocio.StatusId = await StatusPorFunil.PadraoAsync(db, funilDoNegocio, ct) ?? negocio.StatusId;
         await db.SaveChangesAsync(ct);
 
         await publicador.PublicarEventoAsync(new EventoAutomacao
@@ -358,6 +366,26 @@ public class NegocioServico(AppDbContext db, IFilaAutomacaoPublicador publicador
 
     private async Task<TipoStatusNegocio> ObterSituacaoAsync(Negocio negocio, CancellationToken ct)
         => RegrasFechamentoNegocio.Situacao(await ObterTipoStatusAsync(negocio.StatusId, ct), negocio.FechadoEm);
+
+    /// <summary>
+    /// Status de andamento do negócio frente ao funil de destino: um status novo precisa ser do funil (422 se não for);
+    /// ao remanejar para outro funil, troca para o padrão do novo funil quando o atual não existe lá.
+    /// </summary>
+    private async Task AjustarStatusAoFunilAsync(Negocio negocio, long? statusAnteriorId, long funilAnteriorId, CancellationToken ct)
+    {
+        var funil = await db.Funis.AsNoTracking().FirstOrDefaultAsync(f => f.Id == negocio.FunilId, ct);
+        if (funil is null || !StatusPorFunil.TemConfiguracao(funil)) return;
+        if (negocio.StatusId is null) return;
+        var status = await db.StatusNegocios.AsNoTracking().FirstOrDefaultAsync(s => s.Id == negocio.StatusId, ct)
+            ?? throw new RegraNegocioException("O status informado não existe.");
+        if (StatusPorFunil.Permite(funil, status)) return;
+        if (negocio.StatusId == statusAnteriorId && negocio.FunilId != funilAnteriorId)
+        {
+            negocio.StatusId = await StatusPorFunil.PadraoAsync(db, funil, ct) ?? negocio.StatusId;
+            return;
+        }
+        throw new RegraNegocioException($"O status \"{status.Nome}\" não está disponível no funil \"{funil.Nome}\".");
+    }
 
     /// <summary>Status do tipo pedido (preferindo o padrão); se não existir, mantém o atual.</summary>
     private async Task<long?> ObterStatusPorTipoAsync(TipoStatusNegocio tipo, long? atual, CancellationToken ct)

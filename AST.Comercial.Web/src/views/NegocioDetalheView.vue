@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
-import { ApiError, odataRequest, odataTodos, montarQuery } from '@/services/api'
+import { ApiError, apiRequest, odataRequest, odataTodos, montarQuery } from '@/services/api'
 import {
   campo, lista, mensagemErro, formatarValorMoeda, formatarData, carregarMoedas, type Registro, type MoedaInfo,
 } from '@/composables/useEntidadeDetalhe'
@@ -55,6 +55,10 @@ const { pode } = usePermissoes()
 interface EtapaItem { id: number; nome: string; ordem: number }
 const etapas = ref<EtapaItem[]>([])
 const statusLista = ref<Registro[]>([])
+/** Status de andamento que o funil do negÃ³cio oferece (o servidor recusa os de fora dele). */
+interface StatusFunil { id: number; nome: string; tipoBase: string; padrao: boolean }
+const statusFunil = ref<StatusFunil[]>([])
+const trocandoStatus = ref(false)
 const moedas = ref<MoedaInfo[]>([])
 const usuarios = ref<{ id: number; nome: string }[]>([])
 const editandoResp = ref(false)
@@ -127,6 +131,9 @@ async function carregarAuxiliares() {
   const neg = negocio.value
   if (!neg) return
   const funilId = campo<number>(neg, 'FunilId')
+  apiRequest<StatusFunil[]>('GET', `/api/funis/${funilId}/status-negocio`)
+    .then((l) => { statusFunil.value = l.filter((s) => s.tipoBase === 'Aberto') })
+    .catch(() => { statusFunil.value = [] })
   odataRequest<Registro>('GET', `Funis(${funilId})?$select=Id,FormularioId,PodeGanhar,PodePerder,PodeGerarPropostas`)
     .then((f) => {
       formularioDoFunil.value = campo<number | null>(f, 'FormularioId') ?? null
@@ -193,6 +200,26 @@ async function recarregar() {
   await carregar(id.value, true)
   chaveTimeline.value++
   indicadores.recarregar([id.value])
+}
+
+const statusAtualId = computed(() => campo<number | null>(negocio.value, 'StatusId') ?? null)
+/** A troca manual sÃ³ aparece com mais de um status de andamento no funil. */
+const podeTrocarStatus = computed(() => !fechado.value && statusFunil.value.length > 1 && pode('Negocio', 'editar'))
+
+async function trocarStatus(valor: string) {
+  const novo = Number(valor)
+  if (!novo || novo === statusAtualId.value) return
+  trocandoStatus.value = true
+  try {
+    await odataRequest('PATCH', `Negocios(${id.value})`, { StatusId: novo })
+    toast.success('Status atualizado.')
+    await recarregar()
+  } catch (err) {
+    toast.error(mensagemErro(err, 'NÃ£o foi possÃ­vel trocar o status'))
+    await recarregar()
+  } finally {
+    trocandoStatus.value = false
+  }
 }
 
 async function irParaEtapa(e: EtapaItem) {
@@ -270,7 +297,10 @@ onMounted(iniciar)
           <div class="nd-cab-topo">
             <div class="nd-titulo">
               <h1>{{ campo(negocio, 'Titulo') }}</h1>
-              <UiBadge :tom="tomStatus">{{ rotuloStatus }}</UiBadge>
+              <select v-if="podeTrocarStatus" class="nd-status" aria-label="Status do negÃ³cio" :value="statusAtualId" :disabled="trocandoStatus" @change="trocarStatus(($event.target as HTMLSelectElement).value)">
+                <option v-for="s in statusFunil" :key="s.id" :value="s.id">{{ s.nome }}</option>
+              </select>
+              <UiBadge v-else :tom="tomStatus">{{ rotuloStatus }}</UiBadge>
             </div>
             <div class="nd-acoes">
               <template v-if="!fechado">
@@ -420,6 +450,8 @@ onMounted(iniciar)
 .nd-info dd { margin: 0; font-size: 14px; color: var(--text-primary); overflow-wrap: anywhere; }
 .nd-info dt label { cursor: pointer; }
 .nd-resp { display: flex; align-items: center; gap: 6px; }
+.nd-status { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 999px; color: var(--text-primary); padding: 3px 10px; font-size: 12px; font-family: inherit; }
+.nd-status:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .nd-resp-btn { width: 24px; height: 24px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 14px; }
 .nd-resp-btn:hover:not(:disabled) { background: var(--bg-elevated); color: var(--text-primary); }
 .nd-select { min-width: 0; flex: 1; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-primary); color: var(--text-primary); font-size: 13px; }

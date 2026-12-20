@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import BuscaAssincrona from './BuscaAssincrona.vue'
 import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
@@ -21,7 +21,7 @@ const clienteNome = ref('')
 const negocioId = ref<number | null>(null)
 const negocioNome = ref('')
 const modeloId = ref<number | null>(null)
-const modelos = ref<{ Id: number; Nome: string; Padrao?: boolean }[]>([])
+const modelos = ref<{ Id: number; Nome: string; Padrao?: boolean; FormularioId?: number | null }[]>([])
 const tipo = ref<'Proposta' | 'Documento'>('Proposta')
 /** Destinatário: contato do cliente escolhido. */
 const contatoId = ref<number | null>(null)
@@ -33,22 +33,24 @@ const FIXOS = ['Titulo', 'ClienteId', 'NegocioId', 'Data', 'Numero', 'Valor', 'D
 const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
 const abertura = ref(0)
 
+/** Formulário do modelo escolhido: os campos, as seções e os obrigatórios dele valem no lugar do padrão. */
+const formularioDoModelo = computed(() => modelos.value.find((m) => m.Id === modeloId.value)?.FormularioId ?? null)
 /**
- * Modelos que o usuário pode usar neste negócio (pelas equipes dele e pelo funil); o padrão do funil (ou da empresa)
- * já vem escolhido. Trocar o negócio troca a lista.
+ * Modelos do tipo escolhido que o usuário pode usar neste negócio (pelas equipes dele e pelo funil); o padrão do tipo
+ * (do funil ou da empresa) já vem escolhido. Trocar o negócio ou o tipo troca a lista.
  */
 async function carregarModelos() {
   try {
-    const consulta = negocioId.value ? `?negocioId=${negocioId.value}` : ''
-    const r = await apiRequest<{ id: number; nome: string; padrao: boolean }[]>('GET', `/api/modelos-documento/disponiveis${consulta}`)
-    modelos.value = r.map((m) => ({ Id: m.id, Nome: m.nome, Padrao: m.padrao }))
+    const consulta = `?tipo=${tipo.value}${negocioId.value ? `&negocioId=${negocioId.value}` : ''}`
+    const r = await apiRequest<{ id: number; nome: string; padrao: boolean; formularioId?: number | null }[]>('GET', `/api/modelos-documento/disponiveis${consulta}`)
+    modelos.value = r.map((m) => ({ Id: m.id, Nome: m.nome, Padrao: m.padrao, FormularioId: m.formularioId ?? null }))
     if (modeloId.value === null || !modelos.value.some((m) => m.Id === modeloId.value))
       modeloId.value = modelos.value.find((x) => x.Padrao)?.Id ?? null
   } catch {
     modelos.value = []
   }
 }
-watch(negocioId, () => { modeloId.value = null; carregarModelos() })
+watch([negocioId, tipo], () => { modeloId.value = null; carregarModelos() })
 
 async function preencherDaRota() {
   try {
@@ -168,7 +170,7 @@ async function criar() {
           <option v-for="m in modelos" :key="m.Id" :value="m.Id">{{ m.Nome }}</option>
         </select>
       </label>
-      <CamposExtrasFormulario v-if="modelValue" ref="extrasRef" :key="abertura" entidade="Proposta" :fixos="FIXOS" />
+      <CamposExtrasFormulario v-if="modelValue" ref="extrasRef" :key="abertura" entidade="Proposta" :fixos="FIXOS" :formulario-id="formularioDoModelo" />
       <p v-if="erro" class="erro" role="alert">{{ erro }}</p>
     </form>
     <template #rodape>

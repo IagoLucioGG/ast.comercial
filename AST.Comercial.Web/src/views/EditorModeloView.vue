@@ -17,7 +17,7 @@ interface GrupoCatalogo { raiz: string; rotulo: string; repeticao: string | null
 interface Modelo {
   Id: number; Nome: string; CabecalhoHtml?: string | null; RodapeHtml?: string | null
   MargemSuperior?: number | null; MargemInferior?: number | null; MargemLateral?: number | null; QuebraEntreSecoes?: boolean
-  AlturaCabecalho?: number | null; AlturaRodape?: number | null; NumerarPaginas?: boolean; Padrao?: boolean; EquipesPermitidas?: number[]; FunisPermitidos?: number[]; FunisPadrao?: number[]
+  AlturaCabecalho?: number | null; AlturaRodape?: number | null; NumerarPaginas?: boolean; Tipo?: string; FormularioId?: number | null; Padrao?: boolean; EquipesPermitidas?: number[]; FunisPermitidos?: number[]; FunisPadrao?: number[]
 }
 
 const route = useRoute()
@@ -37,14 +37,18 @@ const configAberta = ref(false)
 // ---------- uso: equipes, funis e padrão ----------
 const equipes = ref<{ Id: number; Nome: string }[]>([])
 const funis = ref<{ Id: number; Nome: string }[]>([])
+/** Formulários de proposta que o modelo pode usar no lugar do padrão. */
+const formularios = ref<{ Id: number; Nome: string }[]>([])
 async function carregarListas() {
   // Cada lista por si (uma falha não esconde a outra); o servidor limita a 100 por consulta.
-  const [e, f] = await Promise.allSettled([
+  const [e, f, fo] = await Promise.allSettled([
     odataRequest<{ value: { Id: number; Nome: string }[] }>('GET', `Equipes${montarQuery({ $select: 'Id,Nome', $orderby: 'Nome', $top: 100 })}`),
     odataRequest<{ value: { Id: number; Nome: string }[] }>('GET', `Funis${montarQuery({ $select: 'Id,Nome', $orderby: 'Ordem,Nome', $top: 100 })}`),
+    odataRequest<{ value: { Id: number; Nome: string }[] }>('GET', `Formularios${montarQuery({ $filter: "EntidadeAlvo eq 'Proposta'", $select: 'Id,Nome', $orderby: 'Nome', $top: 100 })}`),
   ])
   equipes.value = e.status === 'fulfilled' ? e.value.value ?? [] : []
   funis.value = f.status === 'fulfilled' ? f.value.value ?? [] : []
+  formularios.value = fo.status === 'fulfilled' ? fo.value.value ?? [] : []
 }
 type Lista = 'EquipesPermitidas' | 'FunisPermitidos' | 'FunisPadrao'
 const marcado = (lista: Lista, id: number) => (modelo.value?.[lista] ?? []).includes(id)
@@ -251,6 +255,7 @@ async function salvarTudo(avisar = true) {
         MargemSuperior: numeroOuNulo(m.MargemSuperior), MargemInferior: numeroOuNulo(m.MargemInferior), MargemLateral: numeroOuNulo(m.MargemLateral),
         QuebraEntreSecoes: m.QuebraEntreSecoes !== false,
         AlturaCabecalho: numeroOuNulo(m.AlturaCabecalho), AlturaRodape: numeroOuNulo(m.AlturaRodape), NumerarPaginas: m.NumerarPaginas !== false,
+        Tipo: m.Tipo === 'Documento' ? 'Documento' : 'Proposta', FormularioId: m.FormularioId || null,
         Padrao: !!m.Padrao, EquipesPermitidas: m.EquipesPermitidas ?? [], FunisPermitidos: m.FunisPermitidos ?? [], FunisPadrao: m.FunisPadrao ?? [],
       } as Partial<Modelo>)
     }
@@ -371,6 +376,19 @@ onMounted(async () => { await carregar(); await Promise.all([carregarCatalogo(),
   <div class="em-config">
   <div v-if="modelo" class="em-uso" role="group" aria-label="Uso do modelo">
     <h4>Uso</h4>
+    <label class="em-linha">Tipo do modelo
+      <select :value="modelo.Tipo === 'Documento' ? 'Documento' : 'Proposta'" @change="modelo.Tipo = ($event.target as HTMLSelectElement).value">
+        <option value="Proposta">Proposta</option>
+        <option value="Documento">Documento</option>
+      </select>
+    </label>
+    <label class="em-linha">Formulário da proposta
+      <select :value="modelo.FormularioId ?? ''" @change="modelo.FormularioId = Number(($event.target as HTMLSelectElement).value) || null">
+        <option value="">Padrão da empresa</option>
+        <option v-for="f in formularios" :key="f.Id" :value="f.Id">{{ f.Nome }}</option>
+      </select>
+    </label>
+    <p class="em-dica">Com formulário, a proposta que usa este modelo mostra os campos, as seções e os obrigatórios dele.</p>
     <label class="em-check"><input :checked="!!modelo.Padrao" type="checkbox" @change="modelo.Padrao = ($event.target as HTMLInputElement).checked" /> Modelo padrão da empresa</label>
     <fieldset>
       <legend>Equipes que usam <small>(nenhuma marcada = todos)</small></legend>
@@ -549,6 +567,8 @@ onMounted(async () => { await carregar(); await Promise.all([carregarCatalogo(),
 .em-alterado{display:inline-flex;align-items:center;font-size:12px;color:#f59e0b}
 .em-btn-sec{display:flex;align-items:center;gap:4px;padding:6px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg-surface);color:var(--text-primary);font-size:12px;cursor:pointer}.em-btn-sec:hover{border-color:var(--accent)}.em-btn-sec.ativo{border-color:var(--accent);color:var(--accent)}.em-btn-sec:disabled{opacity:.4}
 .em-uso{display:flex;flex-direction:column;gap:12px;font-size:13px;color:var(--text-secondary)}
+.em-linha{display:flex;flex-direction:column;gap:4px}
+.em-linha select{padding:6px 8px;background:var(--bg-surface);border:1px solid var(--border);border-radius:6px;color:var(--text-primary);font-size:13px}
 .em-uso fieldset{border:1px solid var(--border);border-radius:8px;padding:6px 10px;display:flex;flex-direction:column;gap:4px;max-height:200px;overflow:auto}
 .em-uso legend{font-weight:600;color:var(--text-primary);padding:0 4px}
 .em-uso small{font-weight:400;color:var(--text-muted)}

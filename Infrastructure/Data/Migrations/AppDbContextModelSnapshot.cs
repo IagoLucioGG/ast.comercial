@@ -3701,6 +3701,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("bigint[]");
 
+                    b.Property<long?>("FormularioId")
+                        .HasColumnType("bigint");
+
                     b.PrimitiveCollection<List<long>>("FunisPadrao")
                         .IsRequired()
                         .HasColumnType("bigint[]");
@@ -3742,9 +3745,18 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<string>("RodapeHtml")
                         .HasColumnType("text");
 
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValueSql("'Proposta'");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EquipeId");
+
+                    b.HasIndex("FormularioId");
 
                     b.HasIndex("EmpresaId", "EntidadeAlvo", "Nome");
 
@@ -6752,6 +6764,11 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.HasOne("AST.Comercial.Domain.Entidades.Equipe", "Equipe")
                         .WithMany()
                         .HasForeignKey("EquipeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("AST.Comercial.Domain.Entidades.Formulario", null)
+                        .WithMany()
+                        .HasForeignKey("FormularioId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Equipe");

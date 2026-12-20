@@ -74,7 +74,7 @@ public partial class PropostaServico
     }
 
     /// <summary>
-    /// Negócio e cliente batem (sem cliente, vem o do negócio); destinatário é contato do cliente; modelo é de proposta.
+    /// Negócio e cliente batem (sem cliente, vem o do negócio); destinatário é contato do cliente; modelo é do mesmo tipo (proposta ou documento).
     /// </summary>
     private async Task ValidarVinculosAsync(Proposta p, CancellationToken ct, long? modeloAntes = null, bool validarFunil = true)
     {
@@ -97,7 +97,7 @@ public partial class PropostaServico
             throw new RegraNegocioException("O destinatário precisa ser um contato do cliente da proposta.");
         // Modelo novo na proposta: precisa estar disponível ao usuário (equipes) e no funil do negócio.
         if (p.ModeloDocumentoId is { } modeloId && modeloId != modeloAntes)
-            await Documentos.DisponibilidadeModelos.ExigirAsync(db, modeloId, await Documentos.DisponibilidadeModelos.FunilDoNegocioAsync(db, p.NegocioId, ct), ct);
+            await Documentos.DisponibilidadeModelos.ExigirAsync(db, modeloId, await Documentos.DisponibilidadeModelos.FunilDoNegocioAsync(db, p.NegocioId, ct), p.Tipo, ct);
     }
 
     // ---------------- Numeração (Configurações) ----------------

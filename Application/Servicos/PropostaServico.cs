@@ -40,7 +40,9 @@ public partial class PropostaServico(
         // Sem modelo escolhido: o padrão do funil do negócio (ou da empresa) disponível para quem cria.
         if (!entidade.IsTemplate && entidade.ModeloDocumentoId is null)
             entidade.ModeloDocumentoId = await Documentos.DisponibilidadeModelos.PadraoAsync(db,
-                await Documentos.DisponibilidadeModelos.FunilDoNegocioAsync(db, entidade.NegocioId, ct), ct);
+                await Documentos.DisponibilidadeModelos.FunilDoNegocioAsync(db, entidade.NegocioId, ct), entidade.Tipo, ct);
+        // Formulário do modelo: os campos do sistema que ele marca como obrigatórios.
+        if (!entidade.IsTemplate) await Propostas.FormularioDoModelo.ExigirFixosAsync(db, entidade, todos: true, ct);
         // Código gerado pelo servidor (sequencial por empresa e tipo); nasce na revisão 1. Modelo não tem número.
         entidade.Revisao = 1;
         entidade.UltimaRevisao = true;
@@ -106,6 +108,7 @@ public partial class PropostaServico(
         {
             // O funil só barra proposta nova num negócio: editar proposta que já existe no negócio segue valendo.
             await ValidarVinculosAsync(entidade, ct, modeloAntes, validarFunil: entidade.NegocioId != negocioAntes);
+            if (!entidade.IsTemplate) await Propostas.FormularioDoModelo.ExigirFixosAsync(db, entidade, todos: entidade.ModeloDocumentoId != modeloAntes, ct);
             if (!entidade.IsTemplate && entidade.Numero != numeroAntes)
             {
                 if (await TemOutrasRevisoesAsync(entidade, numeroAntes, ct))

@@ -308,9 +308,25 @@ const salvandoCondicoes = ref(false)
 // A aba Condições edita os campos do sistema da proposta; do formulário vêm os personalizados.
 const FIXOS_PROPOSTA = ['Titulo', 'ClienteId', 'NegocioId', 'Data', 'Numero', 'Valor', 'Desconto', 'CustoFrete', 'FormaPagamento', 'PrazoEntrega', 'ModalFrete', 'Observacoes', 'DataExpiracao', 'NumeroParcelas', 'Tipo', 'Prefixo', 'Revisao', 'PessoaContatoId', 'ModeloDocumentoId']
 const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
+// Formulário do modelo da proposta (vazio = o padrão): campos, seções e obrigatórios dele valem aqui.
+const formularioDoModelo = ref<number | null>(null)
+watch(() => proposta.value?.ModeloDocumentoId ?? null, async (modeloId) => {
+  formularioDoModelo.value = null
+  if (!modeloId) return
+  try {
+    const m = await odataRequest<{ FormularioId?: number | null }>('GET', `ModelosDocumento(${modeloId})${montarQuery({ $select: 'Id,FormularioId' })}`)
+    if (proposta.value?.ModeloDocumentoId === modeloId) formularioDoModelo.value = m.FormularioId ?? null
+  } catch { formularioDoModelo.value = null }
+}, { immediate: true })
+// Campos do sistema (da aba Condições) que o formulário marca como obrigatórios.
+const obrigatoriosFixos = ref<string[]>([])
+const ROTULO_FIXO: Record<string, string> = { Observacoes: 'Observações', FormaPagamento: 'Forma de pagamento', PrazoEntrega: 'Prazo de entrega', ModalFrete: 'Modalidade do frete', DataExpiracao: 'Validade', NumeroParcelas: 'Número de parcelas' }
 async function salvarCondicoes() {
   if (!proposta.value) return
   if (extrasRef.value && !extrasRef.value.validar()) { toast.error(`Preencha o campo \"${extrasRef.value.primeiroFaltando()}\".`); return }
+  const f0 = form.value as unknown as Record<string, unknown>
+  const faltaFixo = obrigatoriosFixos.value.find((p) => ROTULO_FIXO[p] && !String(f0[p === 'DataExpiracao' ? 'Validade' : p] ?? '').trim())
+  if (faltaFixo) { toast.error(`Preencha o campo \"${ROTULO_FIXO[faltaFixo]}\".`); return }
   salvandoCondicoes.value = true
   try {
     const f = form.value
@@ -586,7 +602,7 @@ watch(id, carregar)
           </div>
           <label class="campo"><span>Observações</span>
             <textarea v-model="form.Observacoes" rows="4" maxlength="4000"></textarea></label>
-          <CamposExtrasFormulario ref="extrasRef" entidade="Proposta" :fixos="FIXOS_PROPOSTA" :colunas="2" :registro-id="id" :registro="(proposta as unknown as Record<string, unknown>)" :somente-leitura="somenteLeitura" />
+          <CamposExtrasFormulario ref="extrasRef" entidade="Proposta" :fixos="FIXOS_PROPOSTA" :formulario-id="formularioDoModelo" :colunas="2" @obrigatorios-fixos="obrigatoriosFixos = $event" :registro-id="id" :registro="(proposta as unknown as Record<string, unknown>)" :somente-leitura="somenteLeitura" />
 
           <dl class="resumo">
             <div><dt>Subtotal</dt><dd>{{ formatarMoeda(totais.subtotal.value, moeda) }}</dd></div>
@@ -602,7 +618,7 @@ watch(id, carregar)
 
         <PropostaDocumentoTab
           v-else :proposta-id="id" :modelo-inicial="modeloInicial ?? proposta.ModeloDocumentoId ?? null" :versao="versaoDoc"
-          :somente-leitura="somenteLeitura" :respondida="respostaNome !== 'Aguardando'" @gerado="proposta.DocumentoGeradoEm = new Date().toISOString()"
+          :somente-leitura="somenteLeitura" :respondida="respostaNome !== 'Aguardando'" @gerado="(modelo) => { proposta!.DocumentoGeradoEm = new Date().toISOString(); if (modelo) proposta!.ModeloDocumentoId = modelo }"
         />
       </section>
 

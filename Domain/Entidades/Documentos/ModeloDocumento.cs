@@ -19,6 +19,10 @@ public class ModeloDocumento : EntidadeBase
     public string Nome { get; set; } = string.Empty;
     public string? Descricao { get; set; }
     public EntidadeAlvo EntidadeAlvo { get; set; } = EntidadeAlvo.Proposta;
+    /// <summary>Tipo de registro que usa o modelo (Proposta ou Documento). Padrão, lista e escolha são por tipo.</summary>
+    public TipoProposta Tipo { get; set; } = TipoProposta.Proposta;
+    /// <summary>Formulário (da entidade Proposta) que a proposta usa com este modelo. Vazio = formulário padrão.</summary>
+    public long? FormularioId { get; set; }
     public bool Padrao { get; set; }
     public int Ordem { get; set; }
 

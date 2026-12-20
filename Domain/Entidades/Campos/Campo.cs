@@ -103,7 +103,17 @@ public class Campo : EntidadeBase
     public int? TamanhoMaximo { get; set; }
     public decimal? ValorMinimo { get; set; }
     public decimal? ValorMaximo { get; set; }
+    /// <summary>
+    /// Máscara de preenchimento (campo Texto): <c>9</c> dígito, <c>A</c> letra, <c>*</c> qualquer caractere;
+    /// <c>#</c> também vale como dígito; o resto é literal (ex.: AAA-9999).
+    /// </summary>
     public string? Mascara { get; set; }
+
+    /// <summary>Campo chave: dois registros da mesma entidade (e empresa) não podem ter o mesmo valor.</summary>
+    public bool ValorUnico { get; set; }
+
+    /// <summary>Campo Booleano: a tela mostra um interruptor em vez de caixa de seleção.</summary>
+    public bool ExibirComoInterruptor { get; set; }
 
     // Vinculação a etapa específica do funil (se aplicável)
     public long? EtapaFunilId { get; set; }

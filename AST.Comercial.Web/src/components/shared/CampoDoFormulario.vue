@@ -2,6 +2,8 @@
 import { computed, useId } from 'vue'
 import { ehReferencia, type CampoDef } from '@/composables/useValoresCampo'
 import CampoReferencia from './CampoReferencia.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
+import { aplicarMascara, exemploMascara } from '@/composables/mascaraCampo'
 
 /** Um campo do formulário dinâmico: campo do sistema (texto) ou campo personalizado (conforme o tipo). */
 export interface CampoDoFormularioDados {
@@ -36,6 +38,23 @@ const tipoInput = computed(() => {
 
 function atualizar(valor: unknown) { emit('update:modelValue', valor) }
 
+// Máscara de preenchimento (campo Texto): formata ao digitar; o servidor confere o valor de novo.
+const mascara = computed(() => (tipo.value === 'Texto' ? props.def?.Mascara?.trim() || '' : ''))
+function digitarComMascara(e: Event) {
+  const el = e.target as HTMLInputElement
+  const apagando = (e as InputEvent).inputType?.startsWith('delete') ?? false
+  const formatado = aplicarMascara(mascara.value, el.value, apagando)
+  if (el.value !== formatado) el.value = formatado
+  atualizar(formatado)
+}
+const placeholder = computed(() => props.campo.Placeholder || (mascara.value ? exemploMascara(mascara.value) : undefined))
+const maxlength = computed(() => (mascara.value ? [...mascara.value].length : props.def?.TamanhoMaximo ?? undefined))
+
+// Dica: a do formulário e, na falta dela, o texto informativo do campo.
+const dica = computed(() => props.campo.Dica || props.def?.Descricao || '')
+
+const interruptor = computed(() => tipo.value === 'Booleano' && !!props.def?.ExibirComoInterruptor)
+
 // MultiLista: lista de ids das opções marcadas.
 const marcadas = computed<number[]>(() => (Array.isArray(props.modelValue) ? (props.modelValue as number[]) : []))
 function alternar(id: number, marcado: boolean) {
@@ -45,27 +64,29 @@ function alternar(id: number, marcado: boolean) {
 
 // Liga o rótulo ao controle (leitor de tela e clique no rótulo).
 const idControle = `cf-${useId()}`
+const idDica = `${idControle}-dica`
+const descritoPor = computed(() => (dica.value ? idDica : undefined))
 </script>
 
 <template>
   <div class="cf-campo">
-    <label v-if="tipo !== 'MultiLista'" :for="tipo === 'Booleano' ? undefined : idControle" :class="{ obrig: obrigatorio }">{{ rotulo }}</label>
+    <label v-if="tipo !== 'MultiLista'" :for="tipo === 'Booleano' && !interruptor ? undefined : idControle" :class="{ obrig: obrigatorio }">{{ rotulo }}</label>
 
     <textarea
       v-if="tipo === 'TextoLongo' || tipo === 'Html'" :id="idControle" rows="3" :value="(modelValue as string) ?? ''"
-      :placeholder="campo.Placeholder || undefined" :disabled="campo.SomenteLeitura"
+      :placeholder="campo.Placeholder || undefined" :disabled="campo.SomenteLeitura" :aria-describedby="descritoPor"
       @input="atualizar(($event.target as HTMLTextAreaElement).value)"
     ></textarea>
 
     <select
-      v-else-if="tipo === 'Lista'" :id="idControle" :value="modelValue ?? ''" :disabled="campo.SomenteLeitura"
+      v-else-if="tipo === 'Lista'" :id="idControle" :value="modelValue ?? ''" :disabled="campo.SomenteLeitura" :aria-describedby="descritoPor"
       @change="atualizar(($event.target as HTMLSelectElement).value === '' ? null : Number(($event.target as HTMLSelectElement).value))"
     >
       <option value="">Selecione</option>
       <option v-for="o in def?.Opcoes ?? []" :key="o.Id" :value="o.Id">{{ o.Rotulo }}</option>
     </select>
 
-    <fieldset v-else-if="tipo === 'MultiLista'" class="cf-multi" :disabled="campo.SomenteLeitura">
+    <fieldset v-else-if="tipo === 'MultiLista'" class="cf-multi" :disabled="campo.SomenteLeitura" :aria-describedby="descritoPor">
       <legend :class="{ obrig: obrigatorio }">{{ rotulo }}</legend>
       <label v-for="o in def?.Opcoes ?? []" :key="o.Id" class="cf-check">
         <input type="checkbox" :checked="marcadas.includes(o.Id)" @change="alternar(o.Id, ($event.target as HTMLInputElement).checked)" />
@@ -77,18 +98,23 @@ const idControle = `cf-${useId()}`
     <CampoReferencia v-else-if="tipo === 'Referencia'" :id-controle="idControle" :rotulo="rotulo" :entidade="def?.EntidadeReferencia"
       :model-value="ehReferencia(modelValue) ? modelValue : null" :disabled="campo.SomenteLeitura" @update:model-value="atualizar" />
 
+    <span v-else-if="interruptor" class="cf-check">
+      <UiSwitch :id="idControle" :model-value="modelValue === true" :disabled="campo.SomenteLeitura" :aria-describedby="descritoPor" @update:model-value="atualizar" />
+      <span aria-hidden="true">{{ modelValue === true ? 'Sim' : 'Não' }}</span>
+    </span>
+
     <label v-else-if="tipo === 'Booleano'" class="cf-check">
-      <input type="checkbox" :aria-label="rotulo" :checked="modelValue === true" :disabled="campo.SomenteLeitura" @change="atualizar(($event.target as HTMLInputElement).checked)" />
+      <input type="checkbox" :aria-label="rotulo" :checked="modelValue === true" :disabled="campo.SomenteLeitura" :aria-describedby="descritoPor" @change="atualizar(($event.target as HTMLInputElement).checked)" />
       <span>Sim</span>
     </label>
 
     <input
       v-else :id="idControle" :type="tipoInput" :step="tipoInput === 'number' && tipo !== 'Numero' ? '0.01' : undefined"
-      :value="(modelValue as string | number) ?? ''" :placeholder="campo.Placeholder || undefined"
-      :maxlength="def?.TamanhoMaximo ?? undefined" :disabled="campo.SomenteLeitura" :required="obrigatorio"
-      @input="atualizar(($event.target as HTMLInputElement).value)"
+      :value="(modelValue as string | number) ?? ''" :placeholder="placeholder"
+      :maxlength="maxlength" :disabled="campo.SomenteLeitura" :required="obrigatorio" :aria-describedby="descritoPor"
+      @input="mascara ? digitarComMascara($event) : atualizar(($event.target as HTMLInputElement).value)"
     />
-    <small v-if="campo.Dica" class="cf-dica">{{ campo.Dica }}</small>
+    <small v-if="dica" :id="idDica" class="cf-dica">{{ dica }}</small>
   </div>
 </template>
 

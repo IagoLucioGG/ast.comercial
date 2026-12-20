@@ -40,6 +40,9 @@ interface CampoExtra {
   rotulo: string
   obrigatorio: boolean
   bloqueado: boolean
+  dica: string | null
+  /** Colunas da grade que o campo ocupa (do formulário). */
+  largura: number | null
   def: CampoDef
 }
 interface EstadoCampo { oculto: boolean; obrigatorio: boolean; bloqueado: boolean }
@@ -99,6 +102,8 @@ async function carregar() {
       const rotuloForm = lerCampo<string | null>(c, 'Rotulo') ?? null
       const obrigForm = lerCampo(c, 'Obrigatorio') === true
       const bloqForm = lerCampo(c, 'SomenteLeitura') === true
+      const dicaForm = lerCampo<string | null>(c, 'Dica') || null
+      const largura = Number(lerCampo(c, 'LarguraColunas')) || null
       if (prop && fixos.has(prop)) { if (obrigForm) obrigFixos.push(prop); continue }
       if (campoId) {
         const def = defs[campoId]
@@ -107,7 +112,7 @@ async function carregar() {
         const bloqueado = bloqForm || !!e?.bloqueado
         if (bloqueado && !props.registroId) continue // no cadastro novo não há o que mostrar num campo travado
         const chave = `c:${campoId}`
-        lista.push({ chave, propriedade: null, campoId, rotulo: rotuloForm || def.Nome, obrigatorio: obrigForm || !!e?.obrigatorio, bloqueado, def })
+        lista.push({ chave, propriedade: null, campoId, rotulo: rotuloForm || def.Nome, obrigatorio: obrigForm || !!e?.obrigatorio, bloqueado, dica: dicaForm, largura, def })
         v[chave] = paraEntrada(def.Tipo, (vals as Record<string, unknown>)[String(campoId)])
         continue
       }
@@ -119,7 +124,7 @@ async function carregar() {
       if (bloqueado && !props.registroId) continue
       const tipo = TIPO_NATIVO[String(tipos[prop]?.tipo ?? '')] ?? 'Texto'
       const rotulo = rotuloForm || prop
-      lista.push({ chave: prop, propriedade: prop, campoId: null, rotulo, obrigatorio: obrigForm || !!e?.obrigatorio, bloqueado,
+      lista.push({ chave: prop, propriedade: prop, campoId: null, rotulo, obrigatorio: obrigForm || !!e?.obrigatorio, bloqueado, dica: dicaForm, largura,
         def: { Id: 0, Nome: rotulo, Chave: `${props.entidade}_${prop}`, Tipo: tipo, Nativo: true, Obrigatorio: false } })
       v[prop] = paraEntrada(tipo, props.registro?.[prop])
     }
@@ -183,10 +188,10 @@ defineExpose({ validar, primeiroFaltando, nativos, salvar, recarregar: carregar,
 </script>
 
 <template>
-  <div v-if="campos.length" class="cef" :style="{ gridTemplateColumns: `repeat(${colunas}, minmax(0, 1fr))` }">
-    <div v-for="c in campos" :key="c.chave" class="cef-campo">
+  <div v-if="campos.length" class="cef" :style="{ '--cef-colunas': colunas }">
+    <div v-for="c in campos" :key="c.chave" class="cef-campo" :style="c.largura ? { '--cef-span': Math.min(Math.max(c.largura, 1), colunas) } : undefined">
       <CampoDoFormulario
-        :campo="{ Id: c.def.Id, NomeCampoFixo: c.propriedade, CampoId: c.campoId, Rotulo: c.rotulo, Placeholder: null, Dica: null, Obrigatorio: c.obrigatorio && !c.bloqueado, SomenteLeitura: c.bloqueado || somenteLeitura }"
+        :campo="{ Id: c.def.Id, NomeCampoFixo: c.propriedade, CampoId: c.campoId, Rotulo: c.rotulo, Placeholder: null, Dica: c.dica, Obrigatorio: c.obrigatorio && !c.bloqueado, SomenteLeitura: c.bloqueado || somenteLeitura }"
         :def="c.def" :model-value="valores[c.chave] ?? null" @update:model-value="valores[c.chave] = $event" />
       <small v-if="tentou && faltando.has(c.chave)" class="cef-erro" role="alert">Preencha {{ c.rotulo }}.</small>
     </div>
@@ -194,7 +199,12 @@ defineExpose({ validar, primeiroFaltando, nativos, salvar, recarregar: carregar,
 </template>
 
 <style scoped>
-.cef { display: grid; gap: 12px 14px; }
-.cef-campo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cef { display: grid; grid-template-columns: repeat(var(--cef-colunas, 1), minmax(0, 1fr)); gap: 12px 14px; }
+.cef-campo { display: flex; flex-direction: column; gap: 4px; min-width: 0; grid-column: span var(--cef-span, 1); }
+/* No celular a grade tem sempre uma coluna. */
+@media (max-width: 640px) {
+  .cef { grid-template-columns: minmax(0, 1fr); }
+  .cef-campo { grid-column: auto; }
+}
 .cef-erro { color: var(--danger); font-size: 11px; }
 </style>

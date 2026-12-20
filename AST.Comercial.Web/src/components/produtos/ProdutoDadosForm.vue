@@ -4,8 +4,9 @@ import { odataRequest } from '@/services/api'
 import { campo, mensagemErro, type Registro, type MoedaInfo } from '@/composables/useEntidadeDetalhe'
 import { useToast } from '@/composables/useToast'
 import { usePermissoes } from '@/composables/usePermissoes'
-import { CATEGORIAS, numeroOuNulo, type Opcao } from './tiposProduto'
+import { CATEGORIAS, numeroOuNulo, OUTRA_UNIDADE, selecaoUnidade, UNIDADES, type Opcao } from './tiposProduto'
 import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
+import CampoMoeda from '@/components/detalhe/CampoMoeda.vue'
 
 /** Aba "Dados" do produto: edita os campos reais de Produto.cs. */
 const props = defineProps<{
@@ -36,6 +37,7 @@ function preencher() {
   form.Codigo = campo(p, 'Codigo') ?? ''
   form.Descricao = campo(p, 'Descricao') ?? ''
   form.Unidade = campo(p, 'Unidade') ?? ''
+  unidadeSel.value = selecaoUnidade(form.Unidade)
   const cat = campo(p, 'Categoria')
   form.Categoria = typeof cat === 'number' ? (CATEGORIAS[cat]?.valor ?? 'Produto') : (cat ?? 'Produto')
   form.Preco = campo(p, 'Preco') ?? 0
@@ -46,6 +48,14 @@ function preencher() {
   form.Disponivel = campo(p, 'Disponivel') !== false
   Object.keys(erros).forEach((k) => delete erros[k])
 }
+// Unidade em lista; "Outra…" libera o texto livre (unidade antiga fora da lista aparece como Outra).
+const unidadeSel = ref('')
+function aoMudarUnidade() { if (unidadeSel.value !== OUTRA_UNIDADE) form.Unidade = unidadeSel.value }
+/** Símbolo da moeda escolhida, para os campos de valor. */
+const simbolo = computed(() => {
+  const m = props.moedas.find((x) => x.id === numeroOuNulo(form.MoedaId))
+  return m?.simbolo || m?.codigo || ''
+})
 watch(() => props.produto, preencher, { immediate: true })
 
 // Grupos da família escolhida (grupos sem família aparecem sempre).
@@ -112,7 +122,15 @@ async function salvar() {
         <small v-if="erros.Nome" class="pd-erro" role="alert">{{ erros.Nome }}</small>
       </label>
       <label class="pd-campo"><span>Código</span><input v-model="form.Codigo" maxlength="100" /></label>
-      <label class="pd-campo"><span>Unidade</span><input v-model="form.Unidade" maxlength="30" placeholder="un, h, mês..." /></label>
+      <div class="pd-campo">
+        <label for="pd-unidade">Unidade</label>
+        <select id="pd-unidade" v-model="unidadeSel" @change="aoMudarUnidade">
+          <option value="">Não informada</option>
+          <option v-for="u in UNIDADES" :key="u.valor" :value="u.valor">{{ u.rotulo }}</option>
+          <option :value="OUTRA_UNIDADE">Outra…</option>
+        </select>
+        <input v-if="unidadeSel === OUTRA_UNIDADE" v-model="form.Unidade" maxlength="30" aria-label="Outra unidade" placeholder="Ex.: pacote" />
+      </div>
       <label class="pd-campo">
         <span>Categoria</span>
         <select v-model="form.Categoria"><option v-for="c in CATEGORIAS" :key="c.valor" :value="c.valor">{{ c.rotulo }}</option></select>
@@ -124,16 +142,17 @@ async function salvar() {
           <option v-for="m in moedas" :key="m.id" :value="m.id">{{ m.simbolo }} · {{ m.codigo }}</option>
         </select>
       </label>
-      <label class="pd-campo">
-        <span>Preço base *</span>
-        <input v-model="form.Preco" type="number" min="0" step="0.01" :aria-invalid="!!erros.Preco" />
+      <!-- Máscara de moeda: os dígitos entram pelos centavos (como no Novo produto). -->
+      <div class="pd-campo">
+        <label for="pd-preco">Preço base *</label>
+        <CampoMoeda id="pd-preco" v-model="form.Preco" :simbolo="simbolo" aria-label="Preço base *" />
         <small v-if="erros.Preco" class="pd-erro" role="alert">{{ erros.Preco }}</small>
-      </label>
-      <label class="pd-campo">
-        <span>Preço de custo</span>
-        <input v-model="form.PrecoCusto" type="number" min="0" step="0.01" :aria-invalid="!!erros.PrecoCusto" />
+      </div>
+      <div class="pd-campo">
+        <label for="pd-custo">Preço de custo</label>
+        <CampoMoeda id="pd-custo" v-model="form.PrecoCusto" :simbolo="simbolo" aria-label="Preço de custo" />
         <small v-if="erros.PrecoCusto" class="pd-erro" role="alert">{{ erros.PrecoCusto }}</small>
-      </label>
+      </div>
       <label class="pd-campo">
         <span>Família</span>
         <select v-model="form.FamiliaProdutoId" @change="aoMudarFamilia">

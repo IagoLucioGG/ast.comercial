@@ -243,6 +243,7 @@ function montarConfig(a: AcaoLocal): Record<string, unknown> {
     } else {
       const v = texto(a.cfg[p.chave])
       if (v === '') continue
+      if (p.tipo === 'booleano') { if (v === 'true') out[p.chave] = true; continue }
       const numerico = /id$/i.test(p.chave) || p.chave === 'prazo' || /int|num/i.test(p.tipo)
       out[p.chave] = numerico && !isNaN(Number(v)) ? Number(v) : v
     }
@@ -440,7 +441,13 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
 
             <!-- Demais ações: formulário por parâmetro do catálogo -->
             <div v-else class="cfg">
-              <label v-for="p in paramsSimples(a)" :key="p.chave" class="campo">
+              <template v-for="p in paramsSimples(a)" :key="p.chave">
+              <label v-if="p.tipo === 'booleano'" class="campo-check">
+                <input type="checkbox" :checked="a.cfg[p.chave] === 'true'"
+                  @change="a.cfg[p.chave] = ($event.target as HTMLInputElement).checked ? 'true' : ''" />
+                <span>{{ rotuloParam(p) }}</span>
+              </label>
+              <label v-else class="campo">
                 <span>{{ rotuloParam(p) }}{{ p.obrigatorio ? ' *' : '' }}</span>
                 <select v-if="p.chave === 'tipoAtividadeId'" v-model="a.cfg[p.chave]">
                   <option value="">{{ a.tipo === 'CriarTarefa' ? 'Tipo padrão' : 'Todos os tipos' }}</option>
@@ -457,6 +464,7 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
                 <textarea v-else-if="p.chave === 'corpo' || p.chave === 'descricao'" v-model="a.cfg[p.chave]" rows="3"></textarea>
                 <input v-else v-model="a.cfg[p.chave]" :type="p.chave === 'url' ? 'url' : 'text'" />
               </label>
+              </template>
               <label v-if="a.tipo === 'ExecutarWebhook'" class="campo"><span>Cabeçalhos (um por linha, "Nome: valor")</span>
                 <textarea v-model="a.headersTexto" rows="2"></textarea></label>
             </div>
@@ -498,6 +506,8 @@ function descartar() { confirmandoSaida.value = false; emit('update:modelValue',
 .num { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .num.sm { width: 20px; height: 20px; font-size: 11px; }
 .campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); flex: 1; }
+.campo-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-primary); cursor: pointer; }
+.campo-check input { width: 16px; height: 16px; padding: 0; }
 input, select, textarea { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); padding: 7px 9px; font-size: 13px; font-family: inherit; min-width: 0; }
 input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 textarea { resize: vertical; }

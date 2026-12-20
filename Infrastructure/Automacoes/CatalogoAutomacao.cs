@@ -86,7 +86,8 @@ public static partial class CatalogoAutomacao
             new("descricao", "texto", false, "Descrição da tarefa (até 2000)."),
             new("tipoAtividadeId", "numero", false, "Id do tipo de atividade (vazio = tipo padrão)."),
             new("responsavelId", "numero", false, "Responsável pela tarefa (vazio = o responsável do registro)."),
-            new("prazo", "numero", false, "Prazo em dias a partir da execução (0 a 3650; padrão 3).")
+            new("prazo", "numero", false, "Prazo em dias a partir da execução (0 a 3650; padrão 3)."),
+            new("naoRepetir", "booleano", false, "Não cria se já houver tarefa aberta com o mesmo título no registro.")
         ]),
         new(TipoAcao.AlterarStatus, "Alterar status", true, [EntidadeAlvo.Negocio],
             [new("statusId", "numero", true, "Status do negócio (ganho e perda passam pelas regras do funil).")]),
@@ -262,6 +263,8 @@ public static partial class CatalogoAutomacao
                 if (c.TryGetProperty("descricao", out var de) && de.ValueKind != JsonValueKind.Null
                     && (de.ValueKind != JsonValueKind.String || de.GetString()!.Length > 2000))
                     erros.Add($"{prefixo}: 'descricao' deve ser texto de até 2000 caracteres.");
+                if (c.TryGetProperty("naoRepetir", out var nr) && nr.ValueKind is not (JsonValueKind.Null or JsonValueKind.True or JsonValueKind.False))
+                    erros.Add($"{prefixo}: 'naoRepetir' deve ser verdadeiro ou falso.");
                 IdOpcional(c, "responsavelId", prefixo, erros);
                 break;
             }

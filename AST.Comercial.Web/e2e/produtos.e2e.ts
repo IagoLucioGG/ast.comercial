@@ -60,10 +60,10 @@ test.describe('Produtos', () => {
     await criarPelaTela(page, nome, '30000')
 
     const dados = page.getByRole('region', { name: 'Dados' })
-    await dados.getByLabel('Unidade', { exact: true }).fill('h')
+    await dados.getByLabel('Unidade', { exact: true }).selectOption('h')
     // O <label> envolve o <select>: o texto das opções entra no nome, então o seletor vai pelo rótulo.
     await dados.locator('label', { has: page.getByText('Categoria', { exact: true }) }).locator('select').selectOption('Servico')
-    await dados.getByLabel('Preço de custo', { exact: true }).fill('120')
+    await dados.getByLabel('Preço de custo', { exact: true }).fill('12000') // centavos: 120,00
     await dados.getByRole('button', { name: /Salvar/ }).click()
     await expect(toast(page, 'Produto salvo.')).toBeVisible()
 

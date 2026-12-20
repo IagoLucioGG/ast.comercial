@@ -11,7 +11,7 @@ import UiModal from '@/components/ui/UiModal.vue'
 import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import ListasPrecoPainel from '@/components/produtos/ListasPrecoPainel.vue'
 import CampoMoeda from '@/components/detalhe/CampoMoeda.vue'
-import { numeroOuNulo } from '@/components/produtos/tiposProduto'
+import { numeroOuNulo, UNIDADES, OUTRA_UNIDADE } from '@/components/produtos/tiposProduto'
 
 const route = useRoute()
 const router = useRouter()
@@ -47,13 +47,8 @@ const criando = ref(false)
 const moedas = ref<MoedaInfo[]>([])
 const novo = reactive({ Nome: '', Codigo: '', Preco: '' as number | string, PrecoCusto: '' as number | string, MoedaId: '' as number | string, Unidade: '' })
 // Unidades comuns; 'Outra…' libera um texto livre (o texto escolhido é o que se grava).
-const UNIDADES = [
-  { valor: 'un', rotulo: 'Unidade (un)' }, { valor: 'h', rotulo: 'Hora (h)' }, { valor: 'mês', rotulo: 'Mês' },
-  { valor: 'ano', rotulo: 'Ano' }, { valor: 'licença', rotulo: 'Licença' }, { valor: 'usuário', rotulo: 'Usuário' },
-  { valor: 'kg', rotulo: 'Kg' }, { valor: 'm', rotulo: 'Metro (m)' }, { valor: 'caixa', rotulo: 'Caixa' },
-]
 const unidadeSel = ref('')
-const OUTRA = '__outra__'
+const OUTRA = OUTRA_UNIDADE
 function aoMudarUnidade() { novo.Unidade = unidadeSel.value === OUTRA ? '' : unidadeSel.value }
 const simboloMoeda = computed(() => moedas.value.find((m) => m.id === Number(novo.MoedaId))?.simbolo ?? '')
 const erros = reactive<Record<string, string>>({})

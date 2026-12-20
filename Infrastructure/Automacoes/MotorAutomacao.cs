@@ -382,6 +382,17 @@ public class MotorAutomacao(
                     break;
             }
         }
+        // "Não repetir": se já há tarefa aberta com o mesmo título nos mesmos vínculos, não cria outra.
+        if (config.TryGetProperty("naoRepetir", out var nr) && nr.ValueKind == JsonValueKind.True)
+        {
+            var (cli, neg, pes) = (atividade.ClienteId, atividade.NegocioId, atividade.PessoaContatoId);
+            var existente = await db.Atividades.AsNoTracking()
+                .Where(a => a.EmpresaId == fila.EmpresaId && !a.Concluida && a.Titulo == atividade.Titulo
+                    && a.ClienteId == cli && a.NegocioId == neg && a.PessoaContatoId == pes)
+                .Select(a => (long?)a.Id).FirstOrDefaultAsync(ct);
+            if (existente is not null) return $"ignorada (já existe tarefa aberta igual: atividade {existente})";
+        }
+
         long? responsavelId = config.TryGetProperty("responsavelId", out var rEl) && rEl.ValueKind == JsonValueKind.Number && rEl.TryGetInt64(out var rv) ? rv : null;
         if (responsavelId is not null && !await UsuarioAtivoAsync(responsavelId.Value, ct)) responsavelId = null;
         atividade.ResponsavelId = responsavelId ?? responsavelDoRegistro;

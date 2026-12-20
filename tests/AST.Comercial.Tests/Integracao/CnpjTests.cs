@@ -83,6 +83,23 @@ public class CnpjTests(ApiFixture api) : TesteApi(api)
     }
 
     [Fact]
+    public async Task Consulta_devolve_os_dados_404_quando_nao_existe_e_502_quando_o_servico_cai()
+    {
+        using var admin = await ComoAsync(Cenario.EmailAdminA);
+
+        var ok = await admin.GetAsync($"/api/cnpj/{CnpjFalso.Existe}");
+        await EsperarAsync(ok, HttpStatusCode.OK);
+        var d = await LerJsonAsync(ok);
+        Assert.Equal("EMPRESA EXEMPLO LTDA", Prop(d, "RazaoSocial").GetString());
+        Assert.Equal("SP", Prop(d, "Estado").GetString());
+
+        await EsperarAsync(await admin.GetAsync($"/api/cnpj/{CnpjFalso.NaoExiste}"), HttpStatusCode.NotFound);
+        var fora = await admin.GetAsync($"/api/cnpj/{CnpjFalso.ForaDoAr}");
+        Assert.Equal(HttpStatusCode.BadGateway, fora.StatusCode);
+        Assert.Contains("manualmente", await fora.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Consulta_exige_usuario_autenticado()
     {
         using var anonimo = Api.ClienteAnonimo();

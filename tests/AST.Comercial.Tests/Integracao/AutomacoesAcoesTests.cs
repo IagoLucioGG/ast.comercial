@@ -160,6 +160,33 @@ public class AutomacoesAcoesTests(ApiFixture api) : TesteApi(api)
     }
 
     [Fact]
+    public async Task Criar_tarefa_com_nao_repetir_nao_duplica_a_tarefa_aberta()
+    {
+        var marca = Marca();
+        using var admin = await ComoAsync(Cenario.EmailAdminA);
+        var automacao = await AutomacaoAsync(admin, marca, "Criado",
+            Acao("CriarTarefa", new { titulo = $"Retornar {marca}" }),
+            Acao("CriarTarefa", new { titulo = $"Retornar {marca}", naoRepetir = true }),
+            Acao("CriarTarefa", new { titulo = $"Retornar {marca}" }));
+
+        var id = await NegocioPelaApiAsync(admin, $"Repete {marca}");
+        await Api.ProcessarFilaAsync(id);
+
+        // A segunda ação é ignorada (já há uma aberta igual); a terceira, sem a opção, cria normalmente.
+        var tarefas = await Api.NoBancoAsync(C.EmpresaA, db => db.Atividades.AsNoTracking()
+            .Where(a => a.NegocioId == id && a.Titulo == $"Retornar {marca}").CountAsync());
+        Assert.Equal(2, tarefas);
+        Assert.Equal(StatusExecucao.Sucesso, (await ExecucoesAsync(automacao)).Single().Status);
+
+        var invalida = await admin.PostAsJsonAsync("/api/automacoes", new
+        {
+            nome = $"Inválida {marca}", entidadeAlvo = "Negocio", gatilho = "Criado", ativo = true,
+            acoes = new[] { Acao("CriarTarefa", new { titulo = "x", naoRepetir = "sim" }) },
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalida.StatusCode);
+    }
+
+    [Fact]
     public async Task Concluir_tarefa_no_negocio_conclui_as_abertas_dele()
     {
         var marca = Marca();

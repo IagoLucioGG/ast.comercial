@@ -53,6 +53,9 @@ public sealed class ApiFixture : IAsyncLifetime
                 foreach (var d in hospedados) s.Remove(d);
                 foreach (var d in s.Where(d => d.ServiceType == typeof(AST.Comercial.Infrastructure.Email.IEnvioEmail)).ToList()) s.Remove(d);
                 s.AddSingleton<AST.Comercial.Infrastructure.Email.IEnvioEmail>(Emails);
+                // Consulta de CNPJ sem internet: respostas fixas por CNPJ (ver CnpjFalso).
+                foreach (var d in s.Where(d => d.ServiceType == typeof(AST.Comercial.Application.Clientes.ICnpjConsulta)).ToList()) s.Remove(d);
+                s.AddSingleton<AST.Comercial.Application.Clientes.ICnpjConsulta>(new CnpjFalso());
             });
         });
 

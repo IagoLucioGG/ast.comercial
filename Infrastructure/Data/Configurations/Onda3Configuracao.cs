@@ -28,6 +28,7 @@ public class PerfilAcessoConfiguracao : IEntityTypeConfiguration<PerfilAcesso>
         builder.HasKey(p => p.Id);
         builder.Property(p => p.Nome).IsRequired().HasMaxLength(80);
         builder.Property(p => p.Descricao).HasMaxLength(300);
+        builder.Property(p => p.ModulosDesativados).IsRequired().HasMaxLength(200).HasDefaultValue("");
         builder.HasIndex(p => new { p.EmpresaId, p.Nome });
     }
 }

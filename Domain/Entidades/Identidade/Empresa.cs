@@ -25,6 +25,9 @@ public class Empresa : EntidadeBase
     /// <summary>Nome do ERP, só para exibição (opcional).</summary>
     public string? NomeErp { get; set; }
 
+    /// <summary>Módulos desligados para a empresa toda, inclusive o Administrador (chaves separadas por vírgula). Vazio = todos ligados.</summary>
+    public string ModulosDesativados { get; set; } = string.Empty;
+
     // ---- Política de senha e MFA (padrão = comportamento anterior: só o tamanho mínimo de 8) ----
 
     /// <summary>Tamanho mínimo da senha.</summary>

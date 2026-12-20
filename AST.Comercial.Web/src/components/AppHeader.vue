@@ -90,7 +90,7 @@ onBeforeUnmount(() => {
         <input type="text" disabled placeholder="Ast não configurado" aria-label="Ast não configurado" />
         <router-link v-if="administrador" class="hd-ast-cfg" :to="{ name: 'admin-painel', params: { painel: 'ast' } }">Configurar</router-link>
       </div>
-      <BuscaGlobal v-else ref="busca" modo-ast placeholder="Pergunte ao Ast… ex.: quais propostas vencem essa semana?" @perguntar="ast.perguntar" />
+      <BuscaGlobal v-else ref="busca" :modo-ast="ast.moduloAtivo.value" :placeholder="ast.moduloAtivo.value ? 'Pergunte ao Ast… ex.: quais propostas vencem essa semana?' : 'Buscar… ( / )'" @perguntar="ast.perguntar" />
     </div>
 
     <div class="hd-dir">
@@ -108,7 +108,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <router-link to="/atividades" class="hd-ic hd-sino" :title="atrasadas ? `${atrasadas} atividade(s) atrasada(s)` : 'Atividades'" :aria-label="atrasadas ? `${atrasadas} atividades atrasadas` : 'Atividades'">
+      <router-link v-if="pode('Atividade', 'ver')" to="/atividades" class="hd-ic hd-sino" :title="atrasadas ? `${atrasadas} atividade(s) atrasada(s)` : 'Atividades'" :aria-label="atrasadas ? `${atrasadas} atividades atrasadas` : 'Atividades'">
         <i class="mdi mdi-bell-outline" aria-hidden="true"></i>
         <span v-if="atrasadas" class="hd-ponto" aria-hidden="true"></span>
       </router-link>

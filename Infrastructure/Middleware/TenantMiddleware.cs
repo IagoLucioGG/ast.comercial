@@ -88,6 +88,7 @@ public class TenantMiddleware(RequestDelegate next)
                     db.EquipesAtual = contexto.Equipes ?? [];
                     db.IntegracaoAtual = contexto.Tipo == TipoUsuario.Integracao;
                     db.PermissoesGeraisAtual = contexto.Gerais ?? PermissoesGerais.Todas;
+                    db.ModulosDesativadosAtual = contexto.ModulosDesativados ?? [];
                     await PreencherEscopoAsync(db, permissoes, contexto);
                 }
             }

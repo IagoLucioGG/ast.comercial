@@ -28,7 +28,9 @@ public class EmpresaServico(AppDbContext db, IModulosEmpresaServico modulos) : I
 
         var fusoAntes = empresa.FusoHorario;
 
+        var modulosDesativados = empresa.ModulosDesativados;
         delta.Patch(empresa);
+        empresa.ModulosDesativados = modulosDesativados; // só api/permissoes/modulos altera os módulos
 
         // Campos de controle não podem ser alterados pelo cliente.
         empresa.Id = idOriginal;

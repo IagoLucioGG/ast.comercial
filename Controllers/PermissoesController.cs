@@ -16,12 +16,16 @@ public record PermissaoItemDto(
 public record SalvarPermissoesRequest(List<PermissaoItemDto>? Permissoes);
 
 /// <summary>Permissões gerais do perfil (valem em qualquer entidade). Todas ligadas por padrão.</summary>
-public record PermissoesGeraisDto(bool Exportar, bool Importar, bool VerAtividadesDeTodos, bool ConfigurarEtiquetas, bool ConfigurarGrades);
+public record PermissoesGeraisDto(bool Exportar, bool Importar, bool VerAtividadesDeTodos, bool ConfigurarEtiquetas, bool ConfigurarGrades,
+    bool? ClientesDeNegociosDaEquipe = null);
 
 public record PerfilAcessoDto(long Id, string Nome, string? Descricao, bool Administrador, bool Padrao, string Base, int Ordem, int Usuarios,
-    PermissoesGeraisDto Gerais);
+    PermissoesGeraisDto Gerais, string[] ModulosDesativados);
 
 public record SalvarPerfilRequest(string? Nome, string? Descricao, long? CopiarDeId);
+
+/// <summary>Módulos desligados (chaves de <c>ModulosSistema</c>); o que não estiver na lista fica ligado.</summary>
+public record SalvarModulosRequest(string[]? Desativados);
 
 /// <summary>
 /// Perfis de acesso e matriz de permissões (perfil × entidade). Catálogo e "minhas" servem a qualquer usuário
@@ -85,6 +89,8 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
             VerAtividadesDeTodos = modelo?.VerAtividadesDeTodos ?? true,
             PodeConfigurarEtiquetas = modelo?.PodeConfigurarEtiquetas ?? true,
             PodeConfigurarGrades = modelo?.PodeConfigurarGrades ?? true,
+            ClientesDeNegociosDaEquipe = modelo?.ClientesDeNegociosDaEquipe ?? false,
+            ModulosDesativados = modelo?.ModulosDesativados ?? string.Empty,
             // Cópia do Administrador vira um perfil comum com a matriz completa (editável).
             Base = modelo is null ? PerfilUsuario.Vendedor
                 : modelo.Administrador || modelo.Base == PerfilUsuario.Administrador ? PerfilUsuario.Gerente : modelo.Base,
@@ -151,10 +157,78 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
         perfil.VerAtividadesDeTodos = corpo.VerAtividadesDeTodos;
         perfil.PodeConfigurarEtiquetas = corpo.ConfigurarEtiquetas;
         perfil.PodeConfigurarGrades = corpo.ConfigurarGrades;
+        if (corpo.ClientesDeNegociosDaEquipe is { } ampliar) perfil.ClientesDeNegociosDaEquipe = ampliar;
         await db.SaveChangesAsync(ct);
         servico.InvalidarEmpresa(db.EmpresaIdAtual);
         return Ok((await ListarPerfisAsync(ct)).First(p => p.Id == id));
     }
+
+    /// <summary>Liga ou desliga módulos inteiros para o perfil. O perfil Administrador sempre tem todos.</summary>
+    [HttpPut("perfis/{id:long}/modulos")]
+    public async Task<ActionResult> SalvarModulosDoPerfil(long id, [FromBody] SalvarModulosRequest? corpo, CancellationToken ct)
+    {
+        if (!EhAdministrador) return Erro(403, "Somente o Administrador gerencia perfis.");
+        if (corpo is null) return Erro(400, "Informe os módulos desativados.");
+        var invalido = corpo.Desativados?.FirstOrDefault(c => !ModulosSistema.Existe(c?.Trim().ToLowerInvariant()));
+        if (invalido is not null) return Erro(400, $"Módulo inválido: {invalido}.");
+        var perfil = await db.PerfisAcesso.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (perfil is null) return Erro(404, "Perfil não encontrado.");
+        if (perfil.Administrador) return Erro(422, "O perfil Administrador sempre tem todos os módulos e não pode ser restringido.");
+
+        perfil.ModulosDesativados = ModulosSistema.Gravar(corpo.Desativados);
+        await db.SaveChangesAsync(ct);
+        servico.InvalidarEmpresa(db.EmpresaIdAtual);
+        return Ok((await ListarPerfisAsync(ct)).First(p => p.Id == id));
+    }
+
+    // ------------------------------------------------------------------ módulos da empresa
+
+    /// <summary>Módulos do sistema e se estão ligados para a empresa (Pedidos também respeita o ERP).</summary>
+    [HttpGet("modulos")]
+    public async Task<ActionResult> Modulos(CancellationToken ct)
+    {
+        if (!EhAdministrador) return Erro(403, "Somente o Administrador gerencia os módulos.");
+        return Ok(await ListarModulosAsync(ct));
+    }
+
+    /// <summary>Liga ou desliga módulos para a empresa toda, inclusive o Administrador.</summary>
+    [HttpPut("modulos")]
+    public async Task<ActionResult> SalvarModulos([FromBody] SalvarModulosRequest? corpo, CancellationToken ct)
+    {
+        if (!EhAdministrador) return Erro(403, "Somente o Administrador gerencia os módulos.");
+        if (corpo is null) return Erro(400, "Informe os módulos desativados.");
+        var invalido = corpo.Desativados?.FirstOrDefault(c => !ModulosSistema.Existe(c?.Trim().ToLowerInvariant()));
+        if (invalido is not null) return Erro(400, $"Módulo inválido: {invalido}.");
+
+        var empresa = await db.Empresas.FirstOrDefaultAsync(e => e.Id == db.EmpresaIdAtual, ct);
+        if (empresa is null) return Erro(404, "Empresa não encontrada.");
+        empresa.ModulosDesativados = ModulosSistema.Gravar(corpo.Desativados);
+        await db.SaveChangesAsync(ct);
+        modulosEmpresa.Invalidar(empresa.Id);
+        servico.InvalidarEmpresa(empresa.Id);
+        return Ok(await ListarModulosAsync(ct));
+    }
+
+    private async Task<object> ListarModulosAsync(CancellationToken ct)
+    {
+        var estado = await modulosEmpresa.ObterAsync(db.EmpresaIdAtual, ct);
+        return new
+        {
+            modulos = ModulosSistema.Todos.Select(m => new
+            {
+                chave = m.Chave,
+                rotulo = m.Rotulo,
+                ativo = estado.Ativo(m.Chave),
+                // Pedidos desligado pelo ERP não é escolha da tela: a integração manda.
+                bloqueadoPeloErp = m.Chave == ModulosSistema.Pedidos && estado.VendasIntegradasErp,
+            }),
+            nomeErp = estado.NomeErp,
+        };
+    }
+
+    /// <summary>Módulo ligado para este usuário: ligado na empresa e no perfil.</summary>
+    private bool ModuloLigado(ModulosEmpresa empresa, string modulo)
+        => empresa.Ativo(modulo) && !db.ModulosDesativadosAtual.Contains(modulo);
 
     /// <summary>Exclui o perfil transferindo os usuários dele para outro perfil.</summary>
     [HttpDelete("perfis/{id:long}")]
@@ -344,11 +418,24 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
                 verAtividadesDeTodos = db.PermissoesGeraisAtual.VerAtividadesDeTodos,
                 configurarEtiquetas = db.PermissoesGeraisAtual.ConfigurarEtiquetas,
                 configurarGrades = db.PermissoesGeraisAtual.ConfigurarGrades,
+                clientesDeNegociosDaEquipe = db.PermissoesGeraisAtual.ClientesDeNegociosDaEquipe,
             },
             // Quem divide alguma equipe com o usuário (inclui ele): base do filtro "Minha equipe".
             equipe,
             // Módulos da empresa: com as vendas integradas ao ERP, Pedidos fica desativado para todos os perfis.
-            modulos = new { pedidos = modulos.PedidosAtivos, vendasIntegradasErp = modulos.VendasIntegradasErp, nomeErp = modulos.NomeErp }
+            modulos = new
+            {
+                pedidos = ModuloLigado(modulos, ModulosSistema.Pedidos),
+                vendasIntegradasErp = modulos.VendasIntegradasErp,
+                nomeErp = modulos.NomeErp,
+                atividades = ModuloLigado(modulos, ModulosSistema.Atividades),
+                propostas = ModuloLigado(modulos, ModulosSistema.Propostas),
+                produtos = ModuloLigado(modulos, ModulosSistema.Produtos),
+                metas = ModuloLigado(modulos, ModulosSistema.Metas),
+                relatorios = ModuloLigado(modulos, ModulosSistema.Relatorios),
+                aprovacoes = ModuloLigado(modulos, ModulosSistema.Aprovacoes),
+                ast = ModuloLigado(modulos, ModulosSistema.Ast),
+            }
         });
     }
 
@@ -363,8 +450,10 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
             .Select(p => new PerfilAcessoDto(p.Id, p.Nome, p.Descricao, p.Administrador, p.Padrao, p.Base.ToString(), p.Ordem,
                 contagem.GetValueOrDefault(p.Id),
                 p.Administrador
-                    ? new PermissoesGeraisDto(true, true, true, true, true)
-                    : new PermissoesGeraisDto(p.PodeExportar, p.PodeImportar, p.VerAtividadesDeTodos, p.PodeConfigurarEtiquetas, p.PodeConfigurarGrades)))
+                    ? new PermissoesGeraisDto(true, true, true, true, true, false)
+                    : new PermissoesGeraisDto(p.PodeExportar, p.PodeImportar, p.VerAtividadesDeTodos, p.PodeConfigurarEtiquetas, p.PodeConfigurarGrades,
+                        p.ClientesDeNegociosDaEquipe),
+                p.Administrador ? [] : ModulosSistema.Ler(p.ModulosDesativados)))
             .ToList();
     }
 

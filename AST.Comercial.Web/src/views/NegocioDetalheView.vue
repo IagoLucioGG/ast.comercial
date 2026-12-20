@@ -19,7 +19,7 @@ import TimelineEntidade from '@/components/detalhe/TimelineEntidade.vue'
 import DetalheEstado from '@/components/detalhe/DetalheEstado.vue'
 import ProdutosNegocio from '@/components/negocio/ProdutosNegocio.vue'
 import ChecklistNegocio from '@/components/negocio/ChecklistNegocio.vue'
-import { usePermissoes } from '@/composables/usePermissoes'
+import { moduloDaEntidade, usePermissoes } from '@/composables/usePermissoes'
 import ColaboradoresRegistro from '@/components/detalhe/ColaboradoresRegistro.vue'
 import RemanejarNegocioModal from '@/components/negocio/RemanejarNegocioModal.vue'
 import BotaoMesclar from '@/components/mesclagem/BotaoMesclar.vue'
@@ -51,7 +51,7 @@ async function carregar(idNegocio: number, silencioso = false) {
   }
 }
 const { reabrir, processando } = useAcoesNegocio()
-const { pode } = usePermissoes()
+const { pode, moduloAtivo } = usePermissoes()
 
 interface EtapaItem { id: number; nome: string; ordem: number }
 const etapas = ref<EtapaItem[]>([])
@@ -73,7 +73,7 @@ const abaAtiva = ref('dados')
 const chaveTimeline = ref(0)
 const auxPronto = ref(false)
 
-const abas: AbaConfig[] = [
+const todasAbas: AbaConfig[] = [
   { chave: 'dados', rotulo: 'Dados', icone: 'mdi-form-select' },
   { chave: 'contatos', rotulo: 'Contatos', icone: 'mdi-account-multiple-outline' },
   { chave: 'atividades', rotulo: 'Atividades', icone: 'mdi-calendar-check-outline' },
@@ -82,6 +82,10 @@ const abas: AbaConfig[] = [
   { chave: 'checklist', rotulo: 'Checklist', icone: 'mdi-checkbox-marked-outline' },
   { chave: 'historico', rotulo: 'Histórico', icone: 'mdi-history' },
 ]
+// Módulo desligado (empresa ou perfil) esconde a aba correspondente.
+const entidadeDaAba: Record<string, string> = { atividades: 'Atividade', propostas: 'Proposta', produtos: 'Produto' }
+const abas = computed(() => todasAbas.filter((a) => !entidadeDaAba[a.chave] || moduloDaAbaAtivo(entidadeDaAba[a.chave]!)))
+function moduloDaAbaAtivo(entidade: string) { return !moduloDaEntidade(entidade) || moduloAtivo(moduloDaEntidade(entidade)!) }
 
 const tipoStatus = computed<'aberto' | 'ganho' | 'perdido'>(() => {
   const t = campo(campo(negocio.value, 'Status'), 'TipoBase')

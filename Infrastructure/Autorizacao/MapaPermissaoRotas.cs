@@ -192,6 +192,54 @@ public static partial class MapaPermissaoRotas
             || nome.Equals("EtapasPedido", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Módulo (chave de <see cref="ModulosSistema"/>) a que a rota pertence, ou nulo quando não é de módulo.
+    /// Módulo desligado na empresa ou no perfil: 403 antes da matriz. Cadastros auxiliares (tipos de atividade) ficam de fora.
+    /// </summary>
+    public static string? ModuloDaRota(string metodo, PathString caminho)
+    {
+        if (metodo.Equals("OPTIONS", StringComparison.OrdinalIgnoreCase)) return null;
+        var seg = (caminho.Value ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (seg.Length < 2) return null;
+        if (!seg[0].Equals("odata", StringComparison.OrdinalIgnoreCase) && !seg[0].Equals("api", StringComparison.OrdinalIgnoreCase)) return null;
+
+        var nome = seg[1];
+        var fim = nome.IndexOf('(');
+        if (fim >= 0) nome = nome[..fim];
+        string? sub = null;
+        var arroba = nome.IndexOf('@');
+        if (arroba >= 0) { sub = nome[(arroba + 1)..]; nome = nome[..arroba]; }
+        var acao = seg.Length > 2 ? seg[2] : null;
+        var pedeAprovacao = acao is not null && (acao.Equals("SolicitarAprovacao", StringComparison.OrdinalIgnoreCase)
+            || acao.Equals("Aprovar", StringComparison.OrdinalIgnoreCase) || acao.Equals("Rejeitar", StringComparison.OrdinalIgnoreCase));
+
+        switch (nome.ToLowerInvariant())
+        {
+            case "atividades":
+                return string.Equals(sub, "Tipos", StringComparison.OrdinalIgnoreCase) ? null : ModulosSistema.Atividades;
+            case "propostas":
+                return pedeAprovacao ? ModulosSistema.Aprovacoes : ModulosSistema.Propostas;
+            case "negocios":
+                return pedeAprovacao ? ModulosSistema.Aprovacoes : null;
+            case "itensproposta" or "secoesproposta" or "parcelasproposta" or "numeracao-propostas":
+                return ModulosSistema.Propostas;
+            case "pedidos" or "itenspedido" or "etapaspedido":
+                return ModulosSistema.Pedidos;
+            case "produtos" or "listaspreco" or "listas-preco" or "itenslistapreco":
+                return ModulosSistema.Produtos;
+            case "metas":
+                return ModulosSistema.Metas;
+            case "paineisrelatorio" or "graficosrelatorio" or "relatorios" or "paineis":
+                return ModulosSistema.Relatorios;
+            case "aprovacoes" or "fluxosaprovacao" or "fluxos-aprovacao" or "solicitacoesaprovacao":
+                return ModulosSistema.Aprovacoes;
+            case "ast":
+                return ModulosSistema.Ast;
+            default:
+                return null;
+        }
+    }
+
     private static AcaoPermissao? AcaoDoVerbo(string metodo) => metodo.ToUpperInvariant() switch
     {
         "GET" or "HEAD" => AcaoPermissao.Ver,

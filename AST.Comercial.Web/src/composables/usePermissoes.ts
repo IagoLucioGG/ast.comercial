@@ -34,6 +34,7 @@ export interface PermissoesGeraisPerfil {
   verAtividadesDeTodos: boolean
   configurarEtiquetas: boolean
   configurarGrades: boolean
+  clientesDeNegociosDaEquipe?: boolean
 }
 export type PermissaoGeralChave = keyof PermissoesGeraisPerfil
 
@@ -42,6 +43,27 @@ interface ModulosEmpresa {
   pedidos: boolean
   vendasIntegradasErp: boolean
   nomeErp: string | null
+  /** Ligado na empresa e no perfil do usuário. Ausente (servidor antigo) = ligado. */
+  atividades?: boolean
+  propostas?: boolean
+  produtos?: boolean
+  metas?: boolean
+  relatorios?: boolean
+  aprovacoes?: boolean
+  ast?: boolean
+}
+
+export type ModuloSistema = 'atividades' | 'propostas' | 'pedidos' | 'produtos' | 'metas' | 'relatorios' | 'aprovacoes' | 'ast'
+
+/** Módulo a que cada entidade do catálogo pertence (módulo desligado esconde a entidade para todos, inclusive o Administrador). */
+const MODULO_DA_ENTIDADE: Record<string, ModuloSistema> = {
+  Atividade: 'atividades', Proposta: 'propostas', Pedido: 'pedidos', Produto: 'produtos', ListaPreco: 'produtos',
+  Meta: 'metas', PainelRelatorio: 'relatorios', FluxoAprovacao: 'aprovacoes',
+}
+
+/** Módulo a que a entidade pertence, se pertencer a algum. */
+export function moduloDaEntidade(entidade: string): ModuloSistema | undefined {
+  return MODULO_DA_ENTIDADE[entidade]
 }
 
 interface MinhasPermissoes {
@@ -147,10 +169,15 @@ export function usePermissoes() {
   const vendasIntegradas = computed(() => dados.value?.modulos?.vendasIntegradasErp === true)
   const nomeErp = computed(() => dados.value?.modulos?.nomeErp ?? null)
 
+  /** Módulo ligado para o usuário (empresa e perfil). Sem dados carregados vale true: o servidor é quem recusa (403). */
+  function moduloAtivo(modulo: ModuloSistema): boolean {
+    return dados.value?.modulos?.[modulo] !== false
+  }
   function pode(entidade: EntidadeChave | string, acao: AcaoPermissao = 'ver'): boolean {
     if (!dados.value) return true
-    // Módulo desativado vale para todos, inclusive o Administrador
-    if (entidade === 'Pedido' && dados.value.modulos?.pedidos === false) return false
+    // Módulo desativado (na empresa ou no perfil) vale para todos, inclusive o Administrador na empresa
+    const modulo = MODULO_DA_ENTIDADE[entidade]
+    if (modulo && !moduloAtivo(modulo)) return false
     if (dados.value.administrador) return true
     const p = mapaPorEntidade.value.get(entidade)
     if (!p) return false
@@ -192,5 +219,5 @@ export function usePermissoes() {
 
   const equipe = computed<number[]>(() => dados.value?.equipe ?? (dados.value?.usuarioId ? [dados.value.usuarioId] : []))
 
-  return { carregar, limpar, pode, podeGeral, escopo, carregado, carregando, falhou, administrador, perfil, perfilNome, vendasIntegradas, nomeErp, equipe }
+  return { carregar, limpar, pode, podeGeral, escopo, moduloAtivo, carregado, carregando, falhou, administrador, perfil, perfilNome, vendasIntegradas, nomeErp, equipe }
 }

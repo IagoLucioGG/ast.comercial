@@ -25,7 +25,7 @@ public enum PermissaoGeral { Exportar, Importar, VerAtividadesDeTodos, Configura
 /// <summary>Permissões gerais do perfil de acesso. Todas ligadas por padrão (o Administrador sempre tem tudo).</summary>
 public sealed record PermissoesGerais(
     bool Exportar = true, bool Importar = true, bool VerAtividadesDeTodos = true,
-    bool ConfigurarEtiquetas = true, bool ConfigurarGrades = true)
+    bool ConfigurarEtiquetas = true, bool ConfigurarGrades = true, bool ClientesDeNegociosDaEquipe = false)
 {
     public static readonly PermissoesGerais Todas = new();
 
@@ -48,11 +48,12 @@ public sealed record PermissoesGerais(
 /// <param name="Perfil">Tipo base (Administrador quando o perfil de acesso é de administrador).</param>
 /// <param name="PerfilAcessoId">Perfil de acesso que define a matriz.</param>
 /// <param name="FunisOcultos">Funis restritos que o usuário não está autorizado a ver.</param>
+/// <param name="ModulosDesativados">Módulos desligados no perfil de acesso (o Administrador nunca tem).</param>
 /// <param name="CompanheirosDeEquipe">Ids dos usuários que compartilham alguma equipe com o usuário (inclui ele mesmo quando está em equipe).</param>
 public sealed record ContextoUsuario(
     long Id, long EmpresaId, string Nome, PerfilUsuario Perfil, TipoUsuario Tipo, long[] CompanheirosDeEquipe,
     long? PerfilAcessoId = null, string? PerfilNome = null, long[]? FunisOcultos = null, long[]? Equipes = null,
-    PermissoesGerais? Gerais = null);
+    PermissoesGerais? Gerais = null, string[]? ModulosDesativados = null);
 
 public interface IPermissaoServico
 {

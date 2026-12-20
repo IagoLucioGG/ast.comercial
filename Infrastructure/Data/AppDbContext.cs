@@ -35,6 +35,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     /// <summary>Permissões gerais do perfil da requisição (exportar, importar, etiquetas, grades). Padrão: tudo liberado.</summary>
     public PermissoesGerais PermissoesGeraisAtual { get; set; } = PermissoesGerais.Todas;
+
+    /// <summary>Módulos desligados no perfil do usuário da requisição (a empresa é conferida à parte). Vazio = todos ligados.</summary>
+    public string[] ModulosDesativadosAtual { get; set; } = [];
+
+    /// <summary>
+    /// O perfil inclui, em clientes e contatos, os ligados a negócios cujo responsável ou colaborador está no escopo
+    /// (lida pelos filtros globais de Cliente e PessoaContato).
+    /// </summary>
+    public bool IncluirClientesDeNegocios => PermissoesGeraisAtual.ClientesDeNegociosDaEquipe;
     /// <summary>Escopo de visibilidade do usuário sobre Negócios (ResponsavelId).</summary>
     public EscopoVisibilidade EscopoNegocio { get; set; } = EscopoVisibilidade.Todos;
 
@@ -273,15 +282,28 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 else if (entityType.ClrType == typeof(Atividade))
                     filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirAtividades), nameof(ResponsaveisVisiveisAtividades));
                 else if (entityType.ClrType == typeof(Cliente))
+                {
+                    // Opção do perfil: também enxerga os clientes de negócios cujo responsável ou colaborador está no escopo (EXISTS).
+                    System.Linq.Expressions.Expression<Func<Cliente, bool>> viaNegocios = c => IncluirClientesDeNegocios
+                        && c.Negocios.Any(n => Enumerable.Contains(ResponsaveisVisiveisClientes, n.ResponsavelId)
+                            || n.Colaboradores.Any(co => Enumerable.Contains(ResponsaveisVisiveisClientes, (long?)co.UsuarioId)));
                     filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirClientes), nameof(ResponsaveisVisiveisClientes),
-                        semDonoVisivel: true, caminhoColaboradores: [nameof(Cliente.Colaboradores)]);
+                        semDonoVisivel: true, caminhoColaboradores: [nameof(Cliente.Colaboradores)],
+                        viaNegocios: new TrocaParametro(viaNegocios.Parameters[0], parameter).Visit(viaNegocios.Body));
+                }
                 else if (entityType.ClrType == typeof(Proposta))
                     filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirPropostas), nameof(ResponsaveisVisiveisPropostas),
                         semDonoVisivel: true);
                 else if (entityType.ClrType == typeof(PessoaContato))
+                {
+                    System.Linq.Expressions.Expression<Func<PessoaContato, bool>> viaNegocios = p => IncluirClientesDeNegocios
+                        && p.Cliente.Negocios.Any(n => Enumerable.Contains(ResponsaveisVisiveisContatos, n.ResponsavelId)
+                            || n.Colaboradores.Any(co => Enumerable.Contains(ResponsaveisVisiveisContatos, (long?)co.UsuarioId)));
                     filtroCompleto = AdicionarVisibilidade(filtroCompleto, parameter, nameof(RestringirContatos), nameof(ResponsaveisVisiveisContatos),
                         semDonoVisivel: true, caminhoDono: [nameof(PessoaContato.Cliente), nameof(Cliente.ResponsavelId)],
-                        caminhoColaboradores: [nameof(PessoaContato.Cliente), nameof(Cliente.Colaboradores)]);
+                        caminhoColaboradores: [nameof(PessoaContato.Cliente), nameof(Cliente.Colaboradores)],
+                        viaNegocios: new TrocaParametro(viaNegocios.Parameters[0], parameter).Visit(viaNegocios.Body));
+                }
 
                 var lambda = System.Linq.Expressions.Expression.Lambda(filtroCompleto, parameter);
                 entityType.SetQueryFilter(lambda);
@@ -296,7 +318,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     private System.Linq.Expressions.BinaryExpression AdicionarVisibilidade(
         System.Linq.Expressions.Expression filtroBase, System.Linq.Expressions.ParameterExpression e,
         string propRestringir, string propLista, bool semDonoVisivel = false, string[]? caminhoDono = null,
-        string[]? caminhoColaboradores = null)
+        string[]? caminhoColaboradores = null, System.Linq.Expressions.Expression? viaNegocios = null)
     {
         var ctx = System.Linq.Expressions.Expression.Constant(this);
         var restringir = System.Linq.Expressions.Expression.Property(ctx, propRestringir);
@@ -321,6 +343,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 System.Linq.Expressions.Expression.Lambda(contem, c));
             alcancado = System.Linq.Expressions.Expression.OrElse(alcancado, algum);
         }
+
+        // OR o registro está ligado a um negócio do escopo (opção do perfil)
+        if (viaNegocios is not null)
+            alcancado = System.Linq.Expressions.Expression.OrElse(alcancado, viaNegocios);
 
         if (semDonoVisivel)
             alcancado = System.Linq.Expressions.Expression.OrElse(

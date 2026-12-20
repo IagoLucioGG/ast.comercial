@@ -1295,6 +1295,13 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<bool>("MfaObrigatorio")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("ModulosDesativados")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasDefaultValue("");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -4257,6 +4264,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<string>("ChaveExterna")
                         .HasColumnType("text");
 
+                    b.Property<bool>("ClientesDeNegociosDaEquipe")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -4266,6 +4276,13 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.Property<long>("EmpresaId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("ModulosDesativados")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasDefaultValue("");
 
                     b.Property<string>("Nome")
                         .IsRequired()

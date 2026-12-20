@@ -21,6 +21,8 @@ export interface PermissoesGerais {
   verAtividadesDeTodos: boolean
   configurarEtiquetas: boolean
   configurarGrades: boolean
+  /** Escopos Equipe e Próprios de clientes e contatos incluem os ligados a negócios do escopo. Desligada por padrão. */
+  clientesDeNegociosDaEquipe?: boolean
 }
 
 export interface PerfilAcesso {
@@ -33,6 +35,19 @@ export interface PerfilAcesso {
   ordem: number
   usuarios: number
   gerais: PermissoesGerais
+  /** Módulos desligados no perfil (chaves de ModuloChave). */
+  modulosDesativados: string[]
+}
+
+export type ModuloChave = 'atividades' | 'propostas' | 'pedidos' | 'produtos' | 'metas' | 'relatorios' | 'aprovacoes' | 'ast'
+
+/** Módulo do sistema e se está ligado para a empresa toda. */
+export interface ModuloEmpresa {
+  chave: ModuloChave
+  rotulo: string
+  ativo: boolean
+  /** Pedidos desligado porque as vendas são integradas ao ERP (não é escolha da tela). */
+  bloqueadoPeloErp: boolean
 }
 
 export interface LinhaPermissao {
@@ -99,6 +114,12 @@ export const excluirPerfil = (id: number, transferirPara: number | null) =>
 
 export const salvarGerais = (id: number, gerais: PermissoesGerais) =>
   chamar<PerfilAcesso>('PUT', `/api/permissoes/perfis/${id}/gerais`, gerais)
+
+export const salvarModulosDoPerfil = (id: number, desativados: string[]) =>
+  chamar<PerfilAcesso>('PUT', `/api/permissoes/perfis/${id}/modulos`, { desativados })
+export const carregarModulosEmpresa = () => chamar<{ modulos: ModuloEmpresa[]; nomeErp: string | null }>('GET', '/api/permissoes/modulos')
+export const salvarModulosEmpresa = (desativados: string[]) =>
+  chamar<{ modulos: ModuloEmpresa[]; nomeErp: string | null }>('PUT', '/api/permissoes/modulos', { desativados })
 
 export async function carregarMatriz(perfilId: number): Promise<LinhaPermissao[]> {
   const r = await chamar<{ permissoes: LinhaPermissao[] }>('GET', `/api/permissoes?perfilId=${perfilId}`)

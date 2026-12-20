@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { ApiError, apiRequest } from '@/services/api'
+import { usePermissoes } from '@/composables/usePermissoes'
 
 export interface StatusAst { habilitado: boolean; configurado: boolean; modelo: string | null }
 
@@ -44,7 +45,10 @@ export const SUGESTOES_AST = [
   'Como está meu funil hoje?',
 ]
 
+/** Módulo Ast ligado para o usuário (empresa e perfil). Desligado, nenhuma chamada a /api/ast é feita. */
+const astLigado = () => usePermissoes().moduloAtivo('ast')
 function carregarStatus(forcar = false): Promise<void> {
+  if (!astLigado()) return Promise.resolve()
   if (status.value && !forcar) return Promise.resolve()
   if (statusEmAndamento) return statusEmAndamento
   statusEmAndamento = apiRequest<StatusAst>('GET', '/api/ast/status')
@@ -55,6 +59,7 @@ function carregarStatus(forcar = false): Promise<void> {
 }
 
 async function carregarBriefing(escopo: EscopoBriefing = briefingEscopo.value) {
+  if (!astLigado()) return
   briefingEscopo.value = escopo
   carregandoBriefing.value = true
   erroBriefing.value = ''
@@ -70,7 +75,7 @@ async function carregarBriefing(escopo: EscopoBriefing = briefingEscopo.value) {
 /** Envia a pergunta ao Ast com o histórico da conversa e abre o painel. */
 async function perguntar(texto: string) {
   const pergunta = texto.trim()
-  if (!pergunta || pensando.value) return
+  if (!pergunta || pensando.value || !astLigado()) return
   painelAberto.value = true
   await carregarStatus()
   // Ast desligado: o painel mostra só o aviso, sem bolha de erro repetindo o mesmo texto.
@@ -92,9 +97,10 @@ async function perguntar(texto: string) {
 function limparConversa() { conversa.value = [] }
 
 export function useAst() {
-  const disponivel = computed(() => status.value?.habilitado === true && status.value.configurado)
+  const moduloAtivo = computed(() => astLigado())
+  const disponivel = computed(() => moduloAtivo.value && status.value?.habilitado === true && status.value.configurado)
   return {
-    status, disponivel, conversa, pensando, painelAberto,
+    status, disponivel, moduloAtivo, conversa, pensando, painelAberto,
     briefing, briefingEscopo, carregandoBriefing, erroBriefing,
     carregarStatus, carregarBriefing, perguntar, limparConversa,
   }

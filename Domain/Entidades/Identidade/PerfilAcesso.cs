@@ -35,4 +35,13 @@ public class PerfilAcesso : EntidadeBase
     public bool PodeConfigurarEtiquetas { get; set; } = true;
     /// <summary>Criar abas e alterar colunas das grades.</summary>
     public bool PodeConfigurarGrades { get; set; } = true;
+
+    /// <summary>
+    /// Os escopos Equipe e Próprios de clientes e contatos passam a incluir também os ligados a negócios
+    /// (visíveis ao usuário) cujo responsável ou colaborador está nesse escopo. Desligada por padrão.
+    /// </summary>
+    public bool ClientesDeNegociosDaEquipe { get; set; }
+
+    /// <summary>Módulos desligados para o perfil (chaves separadas por vírgula; ver <c>ModulosSistema</c>). Vazio = todos ligados.</summary>
+    public string ModulosDesativados { get; set; } = string.Empty;
 }

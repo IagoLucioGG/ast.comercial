@@ -7,7 +7,8 @@ import { usePermissoes } from '@/composables/usePermissoes'
 import '../comum/admin-comum.css'
 import {
   ESCOPOS, amplitude, carregarCatalogo, carregarMatriz, salvarMatriz, listarPerfis, criarPerfil, atualizarPerfil, excluirPerfil, salvarGerais,
-  type EntidadeCatalogo, type LinhaPermissao, type EscopoChave, type PerfilAcesso, type PermissoesGerais,
+  carregarModulosEmpresa, salvarModulosDoPerfil,
+  type EntidadeCatalogo, type LinhaPermissao, type EscopoChave, type PerfilAcesso, type PermissoesGerais, type ModuloEmpresa,
 } from './permissoesApi'
 
 type CampoAcao = 'podeVer' | 'podeCriar' | 'podeEditar' | 'podeExcluir' | 'podeGanharPerder' | 'podeReabrir' | 'podeRemanejar' | 'podeMesclar'
@@ -126,8 +127,9 @@ async function carregar() {
   carregando.value = true
   erro.value = ''
   try {
-    const [cat, lista] = await Promise.all([carregarCatalogo(), listarPerfis()])
+    const [cat, lista, modulos] = await Promise.all([carregarCatalogo(), listarPerfis(), carregarModulosEmpresa().catch(() => null)])
     catalogo.value = cat
+    modulosEmpresa.value = modulos?.modulos ?? []
     perfis.value = lista
     const inicial = lista.find((p) => p.id === perfilAtivoId.value) ?? lista.find((p) => !p.administrador) ?? lista[0]
     if (inicial) await abrirPerfil(inicial.id)
@@ -278,6 +280,26 @@ async function alternarGeral(chave: keyof PermissoesGerais, valor: boolean) {
   }
 }
 
+// ---- módulos do perfil (salvam na hora; módulo desligado na empresa nem aparece aqui)
+const modulosEmpresa = ref<ModuloEmpresa[]>([])
+const modulosDoPerfil = computed(() => modulosEmpresa.value.filter((m) => m.ativo))
+const salvandoModulos = ref(false)
+async function alternarModulo(chave: string, ligado: boolean) {
+  const alvo = perfilAtivo.value
+  if (!alvo || alvo.administrador || salvandoModulos.value) return
+  const atuais = (alvo.modulosDesativados ?? []).filter((c) => c !== chave)
+  salvandoModulos.value = true
+  try {
+    const atualizado = await salvarModulosDoPerfil(alvo.id, ligado ? atuais : [...atuais, chave])
+    const i = perfis.value.findIndex((p) => p.id === alvo.id)
+    if (i >= 0) perfis.value[i] = atualizado
+    void permissoesProprias.carregar(true)
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Não foi possível salvar o módulo.')
+  } finally {
+    salvandoModulos.value = false
+  }
+}
 const ACOES = [['podeVer', 'Ver'], ['podeCriar', 'Criar'], ['podeEditar', 'Editar'], ['podeExcluir', 'Excluir']] as const
 const ESCOPOS_COLUNAS = [['escopo', 'Ver quais', 'podeVer'], ['escopoEditar', 'Editar quais', 'podeEditar'], ['escopoExcluir', 'Excluir quais', 'podeExcluir']] as const
 
@@ -348,6 +370,25 @@ onMounted(carregar)
             </label>
           </fieldset>
 
+          <fieldset v-if="!perfilAtivo.administrador" class="perm-gerais" :disabled="salvandoGerais">
+            <legend>Clientes e contatos</legend>
+            <label class="perm-geral">
+              <input type="checkbox" :checked="perfilAtivo.gerais?.clientesDeNegociosDaEquipe === true"
+                     @change="alternarGeral('clientesDeNegociosDaEquipe', ($event.target as HTMLInputElement).checked)" />
+              <span>
+                <strong>Incluir clientes e contatos de negócios da equipe</strong>
+                <small>Com escopo "Da equipe" ou "Próprios", o perfil também vê os clientes e contatos ligados a negócios cujo responsável ou colaborador está nesse escopo.</small>
+              </span>
+            </label>
+          </fieldset>
+          <fieldset v-if="modulosDoPerfil.length" class="perm-gerais" :disabled="somenteLeitura || salvandoModulos">
+            <legend>Módulos</legend>
+            <label v-for="m in modulosDoPerfil" :key="m.chave" class="perm-geral">
+              <input type="checkbox" :checked="somenteLeitura || !perfilAtivo.modulosDesativados?.includes(m.chave)"
+                     @change="alternarModulo(m.chave, ($event.target as HTMLInputElement).checked)" />
+              <span><strong>{{ m.rotulo }}</strong></span>
+            </label>
+          </fieldset>
           <div v-if="carregandoMatriz" class="adm-vazio" role="status">Carregando matriz…</div>
           <div v-else class="adm-tabela-wrap">
             <table class="adm-tabela perm-tabela">

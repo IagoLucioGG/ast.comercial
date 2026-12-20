@@ -1,4 +1,5 @@
 using AST.Comercial.Application.Interfaces;
+using AST.Comercial.Domain.Autorizacao;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -18,8 +19,10 @@ public class ModulosEmpresaServico(AppDbContext db, IMemoryCache cache) : IModul
         // Empresa não tem filtro global de tenant: restringe pelo Id.
         var modulos = await db.Empresas.AsNoTracking()
             .Where(e => e.Id == empresaId)
-            .Select(e => new ModulosEmpresa(e.VendasIntegradasErp, e.NomeErp))
-            .FirstOrDefaultAsync(ct) ?? new ModulosEmpresa(false, null);
+            .Select(e => new { e.VendasIntegradasErp, e.NomeErp, e.ModulosDesativados })
+            .FirstOrDefaultAsync(ct) is { } linha
+                ? new ModulosEmpresa(linha.VendasIntegradasErp, linha.NomeErp, ModulosSistema.Ler(linha.ModulosDesativados))
+                : new ModulosEmpresa(false, null);
 
         cache.Set(Chave(empresaId), modulos, Ttl);
         return modulos;

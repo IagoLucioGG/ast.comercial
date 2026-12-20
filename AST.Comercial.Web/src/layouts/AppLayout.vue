@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
 import AppHeader from '@/components/AppHeader.vue'
 import AstPainel from '@/components/ast/AstPainel.vue'
 import { apiRequest } from '@/services/api'
+import { usePermissoes } from '@/composables/usePermissoes'
+
+const permissoes = usePermissoes()
+const moduloAstAtivo = computed(() => permissoes.moduloAtivo('ast'))
 
 // Uma barra superior fixa, uma sidebar única e um único scroll: o da página.
 const route = useRoute()
@@ -56,7 +60,7 @@ function fecharAviso() {
         <RouterView />
       </main>
     </div>
-    <AstPainel />
+    <AstPainel v-if="moduloAstAtivo" />
   </div>
 </template>
 

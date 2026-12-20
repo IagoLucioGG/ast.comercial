@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import AppLayout from '@/layouts/AppLayout.vue'
-import { usePermissoes } from '@/composables/usePermissoes'
+import { moduloDaEntidade, usePermissoes, type ModuloSistema } from '@/composables/usePermissoes'
 import { useToast } from '@/composables/useToast'
 
 declare module 'vue-router' {
@@ -12,6 +12,8 @@ declare module 'vue-router' {
     titulo?: string
     /** Só o perfil Administrador entra. */
     somenteAdmin?: boolean
+    /** Módulo da rota (para telas sem entidade no catálogo): desligado, a rota volta ao Resumo com aviso. */
+    modulo?: ModuloSistema
   }
 }
 
@@ -45,7 +47,7 @@ const router = createRouter({
         { path: 'relatorios/:id(\\d+)', name: 'relatorio-painel', component: () => import('../views/RelatoriosView.vue'), meta: { entidade: 'PainelRelatorio', titulo: 'Relatórios' } },
         { path: 'metas', name: 'metas', component: () => import('../views/MetasView.vue'), meta: { entidade: 'Meta', titulo: 'Metas' } },
         // Caixa de aprovações: aberta a qualquer usuário (o servidor confere se ele é aprovador).
-        { path: 'aprovacoes', name: 'aprovacoes', component: () => import('../views/AprovacoesView.vue') },
+        { path: 'aprovacoes', name: 'aprovacoes', component: () => import('../views/AprovacoesView.vue'), meta: { modulo: 'aprovacoes', titulo: 'Aprovações' } },
         // Senha e verificação em duas etapas do próprio usuário (qualquer perfil).
         { path: 'minha-conta', name: 'minha-conta', component: () => import('../views/MinhaContaView.vue'), meta: { titulo: 'Minha conta' } },
         { path: 'admin', name: 'admin', component: () => import('../views/AdminView.vue'), meta: { somenteAdmin: true, titulo: 'Administração' },
@@ -108,12 +110,17 @@ router.beforeEach(async (to) => {
     if (perm.carregado.value) {
       const bloqueado =
         (to.meta.somenteAdmin === true && !perm.administrador.value) ||
+        (!!to.meta.modulo && !perm.moduloAtivo(to.meta.modulo)) ||
         (!!to.meta.entidade && !perm.pode(to.meta.entidade, 'ver'))
       if (bloqueado) {
         const desativado = to.meta.entidade === 'Pedido' && perm.vendasIntegradas.value
+        const moduloRota = to.meta.modulo ?? (to.meta.entidade ? moduloDaEntidade(to.meta.entidade) : undefined)
+        const moduloOff = !!moduloRota && !perm.moduloAtivo(moduloRota)
         useToast().warning(desativado
           ? `${to.meta.titulo} está desativado: as vendas são integradas ao ${perm.nomeErp.value || 'ERP'}.`
-          : `Sem permissão para acessar ${to.meta.titulo ?? 'esta tela'}.`)
+          : moduloOff
+            ? `${to.meta.titulo ?? 'Esta tela'} está desativado.`
+            : `Sem permissão para acessar ${to.meta.titulo ?? 'esta tela'}.`)
         return { name: 'home' }
       }
     }

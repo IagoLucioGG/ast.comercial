@@ -1,4 +1,5 @@
 using AST.Comercial.Application.Interfaces;
+using AST.Comercial.Domain.Autorizacao;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -66,7 +67,7 @@ public class PermissaoServico(AppDbContext db, IMemoryCache cache) : IPermissaoS
             var perfil = await db.PerfisAcesso.IgnoreQueryFilters().AsNoTracking()
                 .Where(p => p.EmpresaId == empresaId && p.Ativo
                     && (usuario.PerfilAcessoId != null ? p.Id == usuario.PerfilAcessoId : p.Padrao && p.Base == usuario.Perfil))
-                .Select(p => new { p.Id, p.Nome, p.Administrador, p.PodeExportar, p.PodeImportar, p.VerAtividadesDeTodos, p.PodeConfigurarEtiquetas, p.PodeConfigurarGrades })
+                .Select(p => new { p.Id, p.Nome, p.Administrador, p.PodeExportar, p.PodeImportar, p.VerAtividadesDeTodos, p.PodeConfigurarEtiquetas, p.PodeConfigurarGrades, p.ClientesDeNegociosDaEquipe, p.ModulosDesativados })
                 .FirstOrDefaultAsync(ct);
 
             var equipes = await db.MembrosEquipe
@@ -113,7 +114,8 @@ public class PermissaoServico(AppDbContext db, IMemoryCache cache) : IPermissaoS
                 perfil is null || perfil.Administrador
                     ? PermissoesGerais.Todas
                     : new PermissoesGerais(perfil.PodeExportar, perfil.PodeImportar, perfil.VerAtividadesDeTodos,
-                        perfil.PodeConfigurarEtiquetas, perfil.PodeConfigurarGrades));
+                        perfil.PodeConfigurarEtiquetas, perfil.PodeConfigurarGrades, perfil.ClientesDeNegociosDaEquipe),
+                perfil is null || perfil.Administrador ? [] : ModulosSistema.Ler(perfil.ModulosDesativados));
         }
 
         cache.Set(chave, new Holder(contexto), TtlUsuario);

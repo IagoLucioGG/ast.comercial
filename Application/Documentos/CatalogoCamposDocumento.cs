@@ -17,7 +17,7 @@ public sealed record GrupoCatalogoDto(string Raiz, string Rotulo, string? Repeti
 public static partial class CatalogoCamposDocumento
 {
     private static readonly HashSet<string> Ocultas =
-        ["Id", "Ativo", "EmpresaId", "ChaveExterna", "AtualizadoEm", "OutrasPropriedades", "SenhaHash", "TokenIntegracao"];
+        ["Id", "Ativo", "EmpresaId", "ChaveExterna", "AtualizadoEm", "OutrasPropriedades", "SenhaHash", "TokenIntegracao", "SenhaAlteradaEm", "MfaSegredoCifrado", "MfaUltimoPasso", "MfaTentativasFalhas", "MfaBloqueadoAte"];
 
     public static async Task<List<GrupoCatalogoDto>> ListarAsync(AppDbContext db, CancellationToken ct)
     {

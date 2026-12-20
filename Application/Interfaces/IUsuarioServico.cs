@@ -17,4 +17,6 @@ public interface IUsuarioServico
     Task AlterarSenhaAsync(long id, string senhaAtual, string novaSenha, CancellationToken ct = default);
     /// <summary>Redefine a senha sem exigir a atual (uso administrativo) e revoga os tokens de acesso do usuário.</summary>
     Task RedefinirSenhaAsync(long id, string novaSenha, CancellationToken ct = default);
+    /// <summary>Remove o MFA do usuário (segredo e códigos de recuperação) e encerra as sessões abertas.</summary>
+    Task RedefinirMfaAsync(long id, CancellationToken ct = default);
 }

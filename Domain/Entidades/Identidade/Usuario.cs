@@ -23,6 +23,32 @@ public class Usuario : EntidadeBase
     public long? PerfilAcessoId { get; set; }
     public PerfilAcesso? PerfilAcesso { get; set; }
 
+    /// <summary>Quando a senha foi definida pela última vez (nulo: vale a data de criação).</summary>
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTime? SenhaAlteradaEm { get; set; }
+
+    /// <summary>Verificação em duas etapas (aplicativo autenticador) ativa. Só muda pelos endpoints de MFA.</summary>
+    public bool MfaAtivo { get; set; }
+
+    /// <summary>Segredo TOTP cifrado (Data Protection). Antes da confirmação guarda o segredo pendente. Nunca exposto.</summary>
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? MfaSegredoCifrado { get; set; }
+
+    /// <summary>Último intervalo de 30 s aceito: o mesmo código não vale duas vezes.</summary>
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long? MfaUltimoPasso { get; set; }
+
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int MfaTentativasFalhas { get; set; }
+
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTime? MfaBloqueadoAte { get; set; }
+
     public bool EmailConfirmado { get; set; }
     public DateTime? UltimoAcesso { get; set; }
 

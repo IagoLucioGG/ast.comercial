@@ -47,6 +47,7 @@ const categorias: AdminCategoria[] = [
       { icon: 'mdi-shield-account-outline', label: 'Perfis de usuário', componente: 'Perfis', slug: 'perfis', descricao: 'Perfis personalizados e permissões: ver, criar, editar, excluir, escopo' },
       { icon: 'mdi-briefcase-outline', label: 'Cargos', componente: 'Cargos', slug: 'cargos', descricao: 'Cargos dos usuários' },
       { icon: 'mdi-sitemap-outline', label: 'Departamentos', componente: 'Departamentos', slug: 'departamentos', descricao: 'Departamentos dos usuários' },
+      { icon: 'mdi-shield-lock-outline', label: 'Segurança', componente: 'Seguranca', slug: 'seguranca', descricao: 'Política de senha (tamanho, validade, histórico) e verificação em duas etapas' },
       { icon: 'mdi-history', label: 'Registro de alterações', componente: 'RegistroAtividades', slug: 'atividades', descricao: 'Registros de auditoria: quem alterou o quê e os acessos ao sistema' },
     ],
   },

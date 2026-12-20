@@ -1,4 +1,5 @@
 using AST.Comercial.Application.Interfaces;
+using AST.Comercial.Application.Seguranca;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.AspNetCore.OData.Deltas;
@@ -51,6 +52,8 @@ public class EmpresaServico(AppDbContext db, IModulosEmpresaServico modulos) : I
             throw new RegraNegocioException("E-mail da empresa inválido.");
         if (empresa.LogoUrl is not null && !(empresa.LogoUrl.StartsWith("https://") || empresa.LogoUrl.StartsWith("http://") || empresa.LogoUrl.StartsWith('/')))
             throw new RegraNegocioException("A URL da logo deve começar com http://, https:// ou /.");
+
+        PoliticaSenha.De(empresa).ValidarConfiguracao();
 
         empresa.AtualizadoEm = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);

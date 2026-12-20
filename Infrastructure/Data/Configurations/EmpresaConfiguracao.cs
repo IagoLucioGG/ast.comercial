@@ -24,6 +24,8 @@ public class EmpresaConfiguracao : IEntityTypeConfiguration<Empresa>
         builder.Property(e => e.VendasIntegradasErp).HasDefaultValue(false);
         builder.Property(e => e.NomeErp).HasMaxLength(60);
 
+        builder.Property(e => e.SenhaTamanhoMinimo).HasDefaultValue(8);
+        builder.Property(e => e.SenhaAvisoDias).HasDefaultValue(7);
         builder.HasIndex(e => e.Cnpj).IsUnique();
     }
 }

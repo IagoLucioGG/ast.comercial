@@ -5,6 +5,7 @@ using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
 using AST.Comercial.Infrastructure.Middleware;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.OData;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -69,6 +70,16 @@ builder.Services.AddScoped<IItemNegocioServico, ItemNegocioServico>();
 builder.Services.AddScoped<IChecklistServico, ChecklistServico>();
 builder.Services.AddScoped<IAtividadeServico, AtividadeServico>();
 builder.Services.AddScoped<IAutenticacaoServico, AutenticacaoServico>();
+// Segurança de acesso: política de senha por empresa e MFA (TOTP). O segredo TOTP é cifrado com o Data Protection.
+// Em produção, DataProtection:Pasta aponta para uma pasta persistente (sem ela as chaves se perdem a cada publicação
+// e os segredos já gravados não abrem mais; o administrador teria de redefinir o MFA dos usuários).
+{
+    var protecao = builder.Services.AddDataProtection().SetApplicationName("AST.Comercial");
+    var pastaChaves = builder.Configuration["DataProtection:Pasta"];
+    if (!string.IsNullOrWhiteSpace(pastaChaves)) protecao.PersistKeysToFileSystem(new DirectoryInfo(pastaChaves));
+}
+builder.Services.AddScoped<AST.Comercial.Application.Seguranca.SenhaServico>();
+builder.Services.AddScoped<AST.Comercial.Application.Seguranca.MfaServico>();
 builder.Services.AddScoped<IPropostaServico, PropostaServico>();
 // E-mail (SMTP pela configuração Email:*; em desenvolvimento, Mailpit ou pasta).
 builder.Services.AddSingleton<AST.Comercial.Infrastructure.Email.IEnvioEmail, AST.Comercial.Infrastructure.Email.EnvioEmailSmtp>();
@@ -236,6 +247,7 @@ app.UseAuthentication();
 app.UseMiddleware<RateLimitMiddleware>();
 app.UseAuthorization();
 app.UseMiddleware<TenantMiddleware>();
+app.UseMiddleware<RestricaoSessaoMiddleware>(); // sessão restrita (senha vencida / MFA exigido): só resolve a pendência
 app.UseMiddleware<AST.Comercial.Infrastructure.Autorizacao.AutorizacaoMiddleware>(); // 403 por perfil × entidade × ação
 app.MapControllers();
 

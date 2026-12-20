@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { useRouter } from 'vue-router'
 import { usePermissoes } from '@/composables/usePermissoes'
 import { limparTiposAtividade } from '@/composables/useTiposAtividade'
+import { CHAVE_RESTRICAO, definirRestricao } from '@/services/api'
 
 interface UsuarioLogado {
   usuarioId: number
@@ -11,6 +12,8 @@ interface UsuarioLogado {
   perfil: string
   token: string
   refreshToken?: string
+  /** Pendência de segurança: senha vencida ou MFA exigido. O servidor só libera o que a resolve. */
+  restricao?: string | null
 }
 
 export const useAuthStore = defineStore('auth', () => {
@@ -42,6 +45,8 @@ export const useAuthStore = defineStore('auth', () => {
     usuario.value = dados
     localStorage.setItem('token', dados.token)
     if (dados.refreshToken) localStorage.setItem('refreshToken', dados.refreshToken)
+    definirRestricao(dados.restricao)
+    sessionStorage.removeItem('ast.aviso-senha.fechado') // o aviso de vencimento volta a cada login
     localStorage.setItem('usuario', JSON.stringify({
       usuarioId: dados.usuarioId,
       empresaId: dados.empresaId,
@@ -58,6 +63,7 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('token')
     localStorage.removeItem('refreshToken')
     localStorage.removeItem('usuario')
+    localStorage.removeItem(CHAVE_RESTRICAO)
     usePermissoes().limpar()
     limparTiposAtividade()
     router.push({ name: 'login' })

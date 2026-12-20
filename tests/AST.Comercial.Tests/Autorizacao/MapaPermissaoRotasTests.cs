@@ -183,6 +183,14 @@ public class MapaPermissaoRotasTests
     }
 
     [Fact]
+    public void Redefinir_mfa_e_so_do_administrador_e_o_proprio_mfa_e_livre()
+    {
+        Assert.Equal(TipoRegra.SomenteAdministrador, Resolver("POST", "/odata/Usuarios(7)/RedefinirMfa", usuarioId: 7).Tipo);
+        Assert.Equal(TipoRegra.Livre, Resolver("POST", "/api/mfa/ativar").Tipo);
+        Assert.Equal(TipoRegra.Livre, Resolver("GET", "/api/mfa/status").Tipo);
+    }
+
+    [Fact]
     public void Consulta_de_relatorio_via_post_e_leitura_mas_importacao_grava()
     {
         Assert.Equal(AcaoPermissao.Ver, Resolver("POST", "/api/relatorios/consulta").Acao);

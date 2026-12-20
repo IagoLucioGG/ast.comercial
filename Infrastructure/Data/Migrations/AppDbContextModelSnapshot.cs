@@ -775,6 +775,35 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.ToTable("Cliente");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.CodigoRecuperacaoMfa", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("UsadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("UsuarioId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId", "Hash");
+
+                    b.ToTable("CodigoRecuperacaoMfa");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.ColaboradorCliente", b =>
                 {
                     b.Property<long>("ClienteId")
@@ -1071,6 +1100,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<bool>("MfaObrigatorio")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1083,6 +1115,34 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<string>("RazaoSocial")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
+
+                    b.Property<int>("SenhaAvisoDias")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(7);
+
+                    b.Property<bool>("SenhaExigeMaiuscula")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("SenhaExigeMinuscula")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("SenhaExigeNumero")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("SenhaExigeSimbolo")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("SenhaExpiracaoDias")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SenhaHistoricoQtd")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SenhaTamanhoMinimo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(8);
 
                     b.Property<string>("Telefone")
                         .HasMaxLength(30)
@@ -2184,6 +2244,32 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.HasIndex("FamiliaProdutoId");
 
                     b.ToTable("GrupoProduto");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.HistoricoSenha", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long>("UsuarioId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId", "CriadoEm");
+
+                    b.ToTable("HistoricoSenha");
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.Importacao", b =>
@@ -4851,6 +4937,22 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<string>("FotoUrl")
                         .HasColumnType("text");
 
+                    b.Property<bool>("MfaAtivo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("MfaBloqueadoAte")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MfaSegredoCifrado")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("MfaTentativasFalhas")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("MfaUltimoPasso")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -4862,6 +4964,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.Property<long?>("PerfilAcessoId")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("SenhaAlteradaEm")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("SenhaHash")
                         .HasMaxLength(500)
@@ -5331,6 +5436,17 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Navigation("StatusCliente");
                 });
 
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.CodigoRecuperacaoMfa", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
+                });
+
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.ColaboradorCliente", b =>
                 {
                     b.HasOne("AST.Comercial.Domain.Entidades.Cliente", "Cliente")
@@ -5520,6 +5636,17 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .HasForeignKey("FamiliaProdutoId");
 
                     b.Navigation("FamiliaProduto");
+                });
+
+            modelBuilder.Entity("AST.Comercial.Domain.Entidades.HistoricoSenha", b =>
+                {
+                    b.HasOne("AST.Comercial.Domain.Entidades.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("AST.Comercial.Domain.Entidades.Importacao", b =>

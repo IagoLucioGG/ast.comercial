@@ -22,8 +22,32 @@ async function tentarRefresh(): Promise<boolean> {
     const data = await res.json()
     localStorage.setItem('token', data.token)
     if (data.refreshToken) localStorage.setItem('refreshToken', data.refreshToken)
+    definirRestricao(data.restricao)
     return true
   } catch { return false }
+}
+
+/** Renova o token agora (ex.: depois de resolver a pendência de segurança, para o servidor reavaliar a sessão). */
+export function renovarSessao(): Promise<boolean> {
+  if (!refreshPromise) refreshPromise = tentarRefresh().finally(() => { refreshPromise = null })
+  return refreshPromise
+}
+
+/** Pendência de segurança da sessão ("senha_expirada" ou "mfa_obrigatorio"); o servidor só libera o que a resolve. */
+export const CHAVE_RESTRICAO = 'restricao'
+
+export function definirRestricao(restricao?: string | null) {
+  if (restricao) localStorage.setItem(CHAVE_RESTRICAO, restricao)
+  else localStorage.removeItem(CHAVE_RESTRICAO)
+}
+
+/** 403 com { codigo } de restrição: guarda a pendência e leva à tela de resolução (o servidor já bloqueou o resto). */
+function tratarRestricao(status: number, corpo: unknown) {
+  if (status !== 403 || !corpo || typeof corpo !== 'object') return
+  const codigo = (corpo as Record<string, unknown>).codigo
+  if (codigo !== 'senha_expirada' && codigo !== 'mfa_obrigatorio') return
+  definirRestricao(codigo)
+  if (window.location.pathname !== '/acesso-restrito') window.location.assign('/acesso-restrito')
 }
 
 /**
@@ -62,6 +86,7 @@ async function tratarErro(res: Response, url: string): Promise<never> {
     window.location.href = '/login'
   }
   const corpo = await lerCorpo(res).catch(() => null)
+  tratarRestricao(res.status, corpo)
   throw new ApiError(res.status, mensagemDoCorpo(corpo, `${res.status} em ${url}`), corpo)
 }
 
@@ -189,7 +214,10 @@ async function requisitar<T>(method: Metodo, url: string, body?: unknown, cabeca
     throw new ApiError(401, 'Sessão expirada')
   }
   const corpo = await lerCorpo(res)
-  if (!res.ok) throw new ApiError(res.status, mensagemDoCorpo(corpo, `${res.status} em ${url}`), corpo)
+  if (!res.ok) {
+    tratarRestricao(res.status, corpo)
+    throw new ApiError(res.status, mensagemDoCorpo(corpo, `${res.status} em ${url}`), corpo)
+  }
   return corpo as T
 }
 

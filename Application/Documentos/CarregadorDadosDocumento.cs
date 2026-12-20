@@ -14,7 +14,7 @@ namespace AST.Comercial.Application.Documentos;
 public static partial class CarregadorDadosDocumento
 {
     private static readonly HashSet<string> Ocultas =
-        ["Ativo", "EmpresaId", "ChaveExterna", "AtualizadoEm", "OutrasPropriedades", "SenhaHash", "TokenIntegracao"];
+        ["Ativo", "EmpresaId", "ChaveExterna", "AtualizadoEm", "OutrasPropriedades", "SenhaHash", "TokenIntegracao", "SenhaAlteradaEm", "MfaSegredoCifrado", "MfaUltimoPasso", "MfaTentativasFalhas", "MfaBloqueadoAte"];
 
     public static async Task<DadosDocumento?> CarregarAsync(AppDbContext db, long propostaId, CancellationToken ct)
     {

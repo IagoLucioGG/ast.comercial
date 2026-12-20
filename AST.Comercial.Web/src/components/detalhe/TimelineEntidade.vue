@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
-import { ApiError, odataRequest, odataTodos, montarQuery } from '@/services/api'
+import { ApiError, apiRequest, odataRequest, odataTodos, montarQuery } from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
+import { usePermissoes } from '@/composables/usePermissoes'
+import { useToast } from '@/composables/useToast'
 import {
   campo, lista, mensagemErro, formatarData, formatarDataHora, formatarValorMoeda, carregarMoedas,
   type Registro, type MoedaInfo,
@@ -33,6 +36,8 @@ interface ItemLinha {
   titulo: string
   usuario?: string
   frases: string[]
+  /** Interação registrada à mão: dados para editar e se o usuário logado pode editar/excluir (autor ou administrador). */
+  interacao?: { id: number; tipoId: number | null; texto: string; dataHora: string; podeGerir: boolean }
 }
 
 // Máximo de 100 por página no servidor; usamos 50 (+1 para saber se há mais).
@@ -63,7 +68,10 @@ const ROTULOS: Record<string, string> = {
 }
 const MONETARIOS = new Set(['Valor'])
 const { meta: metaTipo } = useTiposAtividade()
-const { tipos: tiposInteracao, meta: metaInteracao } = useTiposInteracao()
+const { tipos: tiposInteracao, padrao: tipoPadrao, meta: metaInteracao } = useTiposInteracao()
+const auth = useAuthStore()
+const { pode, administrador } = usePermissoes()
+const toast = useToast()
 /** Filtro por tipo de registro de interação (vazio = tudo). Com tipo escolhido, só entram as interações dele. */
 const filtroInteracao = ref<number | ''>('')
 /** Já apareceu alguma interação neste registro? Só então o filtro por tipo é oferecido. */
@@ -144,6 +152,12 @@ function diferencas(r: Registro): Diferenca {
   return res
 }
 
+/** Texto completo da interação (DadosDepois.texto); o Titulo guarda só o início. */
+function textoDaInteracao(r: Registro): string {
+  const dados = comoObjeto(tentarJson(campo(r, 'DadosDepois')))
+  return typeof dados?.texto === 'string' ? dados.texto : String(campo(r, 'Titulo') ?? '')
+}
+
 function itemDeAlteracao(r: Registro): ItemLinha | null {
   const acao = String(campo(r, 'Acao') ?? '')
   const usuario = String(campo(r, 'UsuarioNome') ?? campo(r, 'Usuario') ?? '') || undefined
@@ -152,6 +166,17 @@ function itemDeAlteracao(r: Registro): ItemLinha | null {
   if (acao === 'Exclusao') return { ...base, icone: 'mdi-delete-outline', tom: 'perigo', titulo: 'Excluiu o registro', frases: [] }
   if (acao === 'Mesclagem') {
     return { ...base, icone: 'mdi-call-merge', tom: 'info', titulo: campo<string>(r, 'Titulo') || 'Mesclado com outro registro', frases: [] }
+  }
+  if (acao === 'Interacao') {
+    const tipoId = campo<number | null>(r, 'TipoInteracaoId') ?? null
+    const tipo = metaInteracao(tipoId)
+    const texto = textoDaInteracao(r)
+    const autorId = campo<number | null>(r, 'UsuarioId')
+    const podeGerir = administrador.value || (autorId != null && autorId === auth.usuario?.usuarioId)
+    return {
+      ...base, icone: tipo.icone, tom: 'info', titulo: tipo.rotulo || 'Interação', frases: texto ? [texto] : [],
+      interacao: { id: Number(campo(r, 'Id')), tipoId, texto, dataHora: base.data, podeGerir },
+    }
   }
   if (acao === 'AutomacaoExecutada') {
     const t = campo<string>(r, 'Titulo')
@@ -252,7 +277,7 @@ async function carregar() {
     await carregarNomesUsuarios(pagina)
     alteracoes.value = pagina
     atividades.value = ativ
-    if (pagina.some((r) => campo(r, 'Acao') === 'AutomacaoExecutada')) temInteracoes.value = true
+    if (pagina.some((r) => campo(r, 'Acao') === 'AutomacaoExecutada' || campo(r, 'Acao') === 'Interacao')) temInteracoes.value = true
   } catch (e) {
     erro.value = mensagemErro(e, 'Não foi possível carregar o histórico')
   } finally {
@@ -275,7 +300,78 @@ async function carregarMais() {
   }
 }
 
-watch(() => [props.entidade, props.registroId], () => { filtroInteracao.value = ''; temInteracoes.value = false; void carregar() })
+// ---- Registrar interação à mão (tipo, data/hora e texto). Editar e excluir: só o autor ou o administrador.
+const RECURSO: Record<string, string> = { Cliente: 'clientes', PessoaContato: 'contatos', Negocio: 'negocios' }
+const podeRegistrar = computed(() => pode(props.entidade, 'editar'))
+const formAberto = ref(false)
+const editandoId = ref<number | null>(null)
+const formTipo = ref<number | null>(null)
+const formQuando = ref('')
+const formTexto = ref('')
+const formErro = ref('')
+const salvandoInteracao = ref(false)
+const TEXTO_MAX = 4000
+
+const doisDigitos = (n: number) => String(n).padStart(2, '0')
+/** Data/hora no formato do campo datetime-local (horário local). */
+function paraCampoLocal(d: Date): string {
+  return `${d.getFullYear()}-${doisDigitos(d.getMonth() + 1)}-${doisDigitos(d.getDate())}T${doisDigitos(d.getHours())}:${doisDigitos(d.getMinutes())}`
+}
+
+function abrirRegistro(item?: ItemLinha) {
+  formErro.value = ''
+  if (item?.interacao) {
+    editandoId.value = item.interacao.id
+    formTipo.value = item.interacao.tipoId
+    formQuando.value = paraCampoLocal(new Date(comFuso(item.interacao.dataHora)))
+    formTexto.value = item.interacao.texto
+  } else {
+    editandoId.value = null
+    formTipo.value = tipoPadrao.value?.id ?? null
+    formQuando.value = paraCampoLocal(new Date())
+    formTexto.value = ''
+  }
+  formAberto.value = true
+}
+
+function fecharRegistro() { formAberto.value = false; editandoId.value = null; formErro.value = '' }
+
+async function salvarInteracao() {
+  const texto = formTexto.value.trim()
+  if (!texto) { formErro.value = 'Escreva o texto da interação.'; return }
+  if (texto.length > TEXTO_MAX) { formErro.value = `O texto passa de ${TEXTO_MAX} caracteres.`; return }
+  const quando = formQuando.value ? new Date(formQuando.value) : new Date()
+  if (Number.isNaN(quando.getTime())) { formErro.value = 'Informe uma data e hora válidas.'; return }
+  if (quando.getTime() > Date.now() + 5 * 60_000) { formErro.value = 'A data não pode estar no futuro.'; return }
+  salvandoInteracao.value = true
+  formErro.value = ''
+  try {
+    const base = `/api/${RECURSO[props.entidade]}/${props.registroId}/interacoes`
+    const corpo = { tipoInteracaoId: formTipo.value, dataHora: quando.toISOString(), texto }
+    if (editandoId.value) await apiRequest('PUT', `${base}/${editandoId.value}`, corpo)
+    else await apiRequest('POST', base, corpo)
+    toast.success(editandoId.value ? 'Interação atualizada.' : 'Interação registrada.')
+    fecharRegistro()
+    await carregar()
+  } catch (e) {
+    formErro.value = mensagemErro(e, 'Não foi possível salvar a interação')
+  } finally {
+    salvandoInteracao.value = false
+  }
+}
+
+async function excluirInteracao(item: ItemLinha) {
+  if (!item.interacao || !confirm('Excluir esta interação?')) return
+  try {
+    await apiRequest('DELETE', `/api/${RECURSO[props.entidade]}/${props.registroId}/interacoes/${item.interacao.id}`)
+    toast.success('Interação excluída.')
+    await carregar()
+  } catch (e) {
+    toast.error(mensagemErro(e, 'Não foi possível excluir a interação'))
+  }
+}
+
+watch(() => [props.entidade, props.registroId], () => { filtroInteracao.value = ''; temInteracoes.value = false; fecharRegistro(); void carregar() })
 watch(filtroInteracao, carregar)
 onMounted(carregar)
 defineExpose({ carregar })
@@ -283,6 +379,29 @@ defineExpose({ carregar })
 
 <template>
   <div>
+  <div v-if="podeRegistrar && !formAberto" class="tl-acoes">
+    <button type="button" class="tl-btn tl-registrar" @click="abrirRegistro()"><i class="mdi mdi-plus" aria-hidden="true"></i> Registrar interação</button>
+  </div>
+  <form v-if="formAberto" class="tl-form" @submit.prevent="salvarInteracao">
+    <div class="tl-form-linha">
+      <label>Tipo
+        <select v-model="formTipo">
+          <option v-for="t in tiposInteracao" :key="t.id" :value="t.id">{{ t.nome }}</option>
+        </select>
+      </label>
+      <label>Data e hora
+        <input v-model="formQuando" type="datetime-local" />
+      </label>
+    </div>
+    <label>Texto
+      <textarea v-model="formTexto" rows="3" :maxlength="TEXTO_MAX" placeholder="O que aconteceu?"></textarea>
+    </label>
+    <p v-if="formErro" class="tl-form-erro" role="alert">{{ formErro }}</p>
+    <div class="tl-form-botoes">
+      <button type="button" class="tl-btn" :disabled="salvandoInteracao" @click="fecharRegistro">Cancelar</button>
+      <button type="submit" class="tl-btn tl-primario" :disabled="salvandoInteracao">{{ salvandoInteracao ? 'Salvando...' : 'Salvar' }}</button>
+    </div>
+  </form>
   <div v-if="temInteracoes && tiposInteracao.length" class="tl-filtro">
     <label for="tl-tipo-interacao">Tipo de registro</label>
     <select id="tl-tipo-interacao" v-model="filtroInteracao">
@@ -310,6 +429,10 @@ defineExpose({ carregar })
             <strong>{{ item.titulo }}</strong>
             <time :datetime="item.data">{{ formatarDataHora(item.data) }}</time>
           </div>
+          <div v-if="item.interacao?.podeGerir" class="tl-item-acoes">
+            <button type="button" aria-label="Editar interação" title="Editar" @click="abrirRegistro(item)"><i class="mdi mdi-pencil-outline" aria-hidden="true"></i></button>
+            <button type="button" aria-label="Excluir interação" title="Excluir" @click="excluirInteracao(item)"><i class="mdi mdi-delete-outline" aria-hidden="true"></i></button>
+          </div>
           <div v-if="item.usuario" class="tl-usuario">por {{ item.usuario }}</div>
           <ul v-if="item.frases.length" class="tl-frases">
             <li v-for="(f, i) in item.frases" :key="i">{{ f }}</li>
@@ -329,6 +452,19 @@ defineExpose({ carregar })
 <style scoped>
 .tl-filtro { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 12px; color: var(--text-muted); }
 .tl-filtro select { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); padding: 5px 8px; font-size: 12px; font-family: inherit; }
+.tl-acoes { margin: 0 0 12px; }
+.tl-registrar { display: inline-flex; align-items: center; gap: 6px; }
+.tl-primario { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tl-form { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; padding: 12px 14px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 10px; }
+.tl-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); flex: 1; min-width: 0; }
+.tl-form select, .tl-form input, .tl-form textarea { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); padding: 7px 9px; font-size: 13px; font-family: inherit; }
+.tl-form textarea { resize: vertical; }
+.tl-form-linha { display: flex; gap: 12px; flex-wrap: wrap; }
+.tl-form-erro { margin: 0; font-size: 12px; color: var(--danger); }
+.tl-form-botoes { display: flex; justify-content: flex-end; gap: 8px; }
+.tl-item-acoes { display: flex; justify-content: flex-end; gap: 2px; margin-top: 4px; }
+.tl-item-acoes button { border: 0; background: none; color: var(--text-muted); cursor: pointer; font-size: 15px; padding: 2px 4px; display: flex; }
+.tl-item-acoes button:hover { color: var(--accent); }
 .tl { list-style: none; margin: 0; padding: 0; position: relative; }
 .tl::before { content: ''; position: absolute; left: 15px; top: 8px; bottom: 8px; width: 2px; background: var(--border); }
 .tl-item { position: relative; display: flex; gap: 14px; padding: 0 0 18px; }

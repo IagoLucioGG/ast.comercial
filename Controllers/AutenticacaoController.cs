@@ -81,11 +81,14 @@ public class AutenticacaoController(IAutenticacaoServico servico) : ControllerBa
     }
 
     [HttpPost("logout")]
-    public async Task<ActionResult> Logout(CancellationToken cancellationToken)
+    public async Task<ActionResult> Logout([FromBody] LogoutRequest? request, CancellationToken cancellationToken)
     {
-        var sub = User.FindFirst("sub")?.Value;
-        if (long.TryParse(sub, out var usuarioId))
-            await servico.RevogarTokenAsync(usuarioId, cancellationToken);
+        if (User.IdUsuario() is { } usuarioId)
+        {
+            var auth = Request.Headers.Authorization.ToString();
+            var jwt = auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? auth[7..].Trim() : null;
+            await servico.RevogarTokenAsync(usuarioId, request?.RefreshToken, jwt, cancellationToken);
+        }
 
         return NoContent();
     }
@@ -94,3 +97,4 @@ public class AutenticacaoController(IAutenticacaoServico servico) : ControllerBa
 public record LoginRequest(string Email, string Senha);
 public record LoginMfaRequest(string Desafio, string Codigo);
 public record RefreshRequest(string RefreshToken);
+public record LogoutRequest(string? RefreshToken);

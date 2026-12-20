@@ -103,7 +103,7 @@ async function trocarSenha() {
 }
 
 // ---------------------------------------------------------------- MFA
-const configuracao = ref<{ chave: string; uriOtpAuth: string } | null>(null)
+const configuracao = ref<{ chave: string; uriOtpAuth: string; qrCode?: string } | null>(null)
 const codigoAtivacao = ref('')
 const erroMfa = ref('')
 const ocupado = ref(false)
@@ -279,11 +279,12 @@ const venceEm = computed(() => sessao.value?.senhaVenceEm ? new Date(sessao.valu
             <button class="mc-btn primario" type="button" :disabled="ocupado" @click="iniciarMfa">Ativar</button>
           </div>
           <form v-else class="mc-form" @submit.prevent="confirmarMfa">
-            <p class="mc-passo">1. No aplicativo, adicione uma conta e digite a chave:</p>
+            <p class="mc-passo">1. No aplicativo, leia o QR code ou digite a chave:</p>
             <div class="mc-chave">
               <code aria-label="Chave do autenticador">{{ formatarChave(configuracao.chave) }}</code>
               <button class="mc-btn" type="button" @click="copiar(configuracao.chave, 'Chave copiada.')"><i class="mdi mdi-content-copy"></i> Copiar</button>
             </div>
+            <img v-if="configuracao.qrCode" class="mc-qr" :src="configuracao.qrCode" width="180" height="180" alt="QR code para o aplicativo autenticador" />
             <p class="mc-nota">No celular, você também pode <a :href="configuracao.uriOtpAuth">abrir direto no aplicativo</a>.</p>
             <label for="mc-codigo">2. Digite o código que o aplicativo mostra</label>
             <input id="mc-codigo" v-model="codigoAtivacao" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" />
@@ -322,6 +323,7 @@ const venceEm = computed(() => sessao.value?.senhaVenceEm ? new Date(sessao.valu
 .mc-passo { font-size: 13px; color: var(--text-secondary); }
 .mc-estado { font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
 .mc-estado.ativo .mdi { color: #22c55e; }
+.mc-qr { display: block; margin: 0 0 12px; background: #fff; padding: 8px; border-radius: 8px; }
 .mc-chave { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mc-chave code, .mc-codigos code { font-family: monospace; font-size: 14px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; color: var(--text-primary); user-select: all; letter-spacing: 1px; }
 .mc-codigos ul { list-style: none; display: grid; grid-template-columns: repeat(2, max-content); gap: 8px 16px; margin: 8px 0; }

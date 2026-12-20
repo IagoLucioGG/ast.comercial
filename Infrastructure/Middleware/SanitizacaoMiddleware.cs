@@ -107,6 +107,11 @@ public partial class SanitizacaoMiddleware(RequestDelegate next, ILogger<Sanitiz
         await next(context);
     }
 
+    /// <summary>As mesmas checagens do middleware sobre um texto, para quem grava texto livre sem depender do corpo ter Content-Length.</summary>
+    internal static bool TextoSuspeito(string texto)
+        => Detectar(texto, ApisProibidasGeral) is not null || Detectar(texto, ApisProibidasForaFormula) is not null
+           || DetectarSql(texto) || EventHandlerRegex().IsMatch(texto) || ScriptTagRegex().IsMatch(texto);
+
     /// <summary>Nomes de propriedade e textos do JSON, decodificados, um por linha. JSON inválido: o corpo como veio.</summary>
     internal static string ConteudoParaAnalise(string corpo)
     {

@@ -61,6 +61,16 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function logout() {
+    // Revoga só esta sessão no servidor (sem esperar; a saída da tela não depende da resposta).
+    const token = localStorage.getItem('token')
+    if (token) {
+      void fetch('/api/autenticacao/logout', {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ refreshToken: localStorage.getItem('refreshToken') }),
+      }).catch(() => {})
+    }
     usuario.value = null
     localStorage.removeItem('token')
     localStorage.removeItem('refreshToken')

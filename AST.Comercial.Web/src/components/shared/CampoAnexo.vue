@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Campo personalizado do tipo Anexo: lista os arquivos do registro, envia e remove na hora (não espera o "Salvar"),
-// e baixa pelo servidor (que confere a permissão). Registro novo: só depois de salvo.
+// e baixa pelo servidor (que confere a permissão). Registro novo: guarda os arquivos escolhidos e quem salva
+// (enviarArquivosPendentes) os envia logo depois de criar o registro.
 import { computed, ref } from 'vue'
 import { apiBaixarArquivo, apiEnviarArquivo, apiRequest } from '@/services/api'
 import { ehArquivos, formatarTamanho, rotaArquivos, type ArquivoValor, type CampoDef } from '@/composables/useValoresCampo'
@@ -27,12 +28,16 @@ const aceitos = computed(() => (props.def.ArquivoTiposPermitidos ?? []).map((e) 
 const dica = computed(() => `Até ${limiteMb.value} MB${aceitos.value ? ` · ${aceitos.value.replace(/,/g, ', ')}` : ''}`)
 const enviando = ref(false)
 const podeEnviar = computed(() => !!props.entidade && !!props.registroId && !props.disabled && !props.leitura)
+/** Cadastro novo: o arquivo fica na tela até o registro existir. */
+const adiar = computed(() => !!props.entidade && !props.registroId && !props.disabled && !props.leitura)
+let seqPendente = 0
 
 async function escolher(e: Event) {
   const input = e.target as HTMLInputElement
   const lista = Array.from(input.files ?? [])
   input.value = ''
-  if (!lista.length || !props.entidade || !props.registroId) return
+  if (!lista.length || !props.entidade) return
+  if (!props.registroId) { escolherAdiado(lista); return }
   enviando.value = true
   let atual = varios.value ? [...arquivos.value] : []
   try {
@@ -49,13 +54,24 @@ async function escolher(e: Event) {
   }
 }
 
+function escolherAdiado(lista: File[]) {
+  let atual = varios.value ? [...arquivos.value] : []
+  for (const f of varios.value ? lista : lista.slice(0, 1)) {
+    if (f.size > limiteMb.value * 1024 * 1024) { toast.error(`"${f.name}" passa do limite de ${limiteMb.value} MB.`); continue }
+    const novo: ArquivoValor = { id: --seqPendente, nome: f.name, tamanho: f.size, tipo: f.type, pendente: f }
+    atual = varios.value ? [...atual, novo] : [novo]
+  }
+  emit('update:modelValue', atual)
+}
+
 async function baixar(a: ArquivoValor) {
-  if (!props.entidade || !props.registroId) return
+  if (a.pendente || !props.entidade || !props.registroId) return
   try { await apiBaixarArquivo(rotaArquivos(props.entidade, props.registroId, props.def.Id, a.id), a.nome) }
   catch (err) { toast.error(err instanceof Error ? err.message : 'Não foi possível baixar o arquivo.') }
 }
 
 async function remover(a: ArquivoValor) {
+  if (a.pendente) { emit('update:modelValue', arquivos.value.filter((x) => x.id !== a.id)); return }
   if (!props.entidade || !props.registroId || !confirm(`Remover o arquivo "${a.nome}"?`)) return
   try {
     await apiRequest('DELETE', rotaArquivos(props.entidade, props.registroId, props.def.Id, a.id))
@@ -73,20 +89,19 @@ async function remover(a: ArquivoValor) {
         <i class="mdi mdi-paperclip" aria-hidden="true"></i>
         <button type="button" class="ca-nome" :title="`Baixar ${a.nome}`" @click="baixar(a)">{{ a.nome }}</button>
         <span class="ca-tam">{{ formatarTamanho(a.tamanho) }}</span>
-        <button v-if="podeEnviar" type="button" class="ca-remover" :aria-label="`Remover ${a.nome}`" @click="remover(a)">
+        <button v-if="podeEnviar || adiar" type="button" class="ca-remover" :aria-label="`Remover ${a.nome}`" @click="remover(a)">
           <i class="mdi mdi-close" aria-hidden="true"></i>
         </button>
       </li>
     </ul>
     <span v-else-if="leitura" class="ca-vazio">-</span>
     <template v-if="!leitura">
-      <label v-if="podeEnviar" class="ca-enviar" :class="{ ocupado: enviando }">
+      <label v-if="podeEnviar || adiar" class="ca-enviar" :class="{ ocupado: enviando }">
         <input :id="idControle" type="file" :multiple="varios" :accept="aceitos || undefined" :disabled="enviando" :aria-label="`Enviar arquivo em ${rotulo}`" @change="escolher" />
         <i class="mdi mdi-upload" aria-hidden="true"></i>
         {{ enviando ? 'Enviando…' : arquivos.length && !varios ? 'Trocar arquivo' : 'Enviar arquivo' }}
       </label>
-      <small v-if="podeEnviar" class="ca-dica">{{ dica }}</small>
-      <small v-else-if="!registroId" class="ca-dica">Salve o registro para anexar arquivos.</small>
+      <small v-if="podeEnviar || adiar" class="ca-dica">{{ dica }}{{ adiar && arquivos.length ? ' · Será enviado ao salvar' : '' }}</small>
     </template>
   </div>
 </template>

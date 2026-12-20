@@ -5,7 +5,7 @@ Atualizado a cada bloco entregue. Commits só locais, na branch `feature/regras-
 
 **Legenda:** ✅ entregue · 🟡 parcial · 🔄 em andamento · ⏳ a fazer
 
-Última atualização: 12/12/2026.
+Última atualização: 20/12/2026. Fase 1 concluída, exceto o que depende do módulo de pedidos (pausado) e da mesclagem.
 
 ---
 
@@ -22,8 +22,8 @@ Atualizado a cada bloco entregue. Commits só locais, na branch `feature/regras-
 | 7 | Fórmulas e regras de campo executadas, checklist com campos | 2.4, 2.5, 1.19 | ✅ | `da2a478`, `1d55539`, `2f9421f`, `528753a` |
 | 8 | Listas de preço no admin, visões compartilhadas, bug da meta | 8.2, 10.2, 9.4 | ✅ | `d794b94`, `49b7324` |
 | 9 | Regras de negócio e aprovação para negócio e venda | 4.2 | 🟡 negócio pronto; faltam venda (pedido) e documento | `c6cbb01` |
-| 10 | Senha forte e MFA | 6.4, 6.5 | ⏳ | |
-| 11 | Auditoria das ações de automação | 5.2 | 🟡 tudo menos e-mail (falta envio de e-mail no sistema) | `c51efc3` |
+| 10 | Senha forte e MFA | 6.4, 6.5 | ✅ (sem QR code: chave e link `otpauth://`) | `d030a4e` |
+| 11 | Auditoria das ações de automação | 5.2 | ✅ (Enviar e-mail ligada) | `c51efc3`, `d030a4e` |
 
 ### O que cada bloco entregou
 
@@ -87,9 +87,9 @@ Pedido para não lançar sem cobertura. Tudo roda localmente (CI no GitLab fica 
 
 | Camada | Ferramenta | Testes hoje | Commits |
 |---|---|---|---|
-| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 382 | `d808010`, `1aaaf73` |
-| Unitários do front | Vitest | 76 | `b3e5a86` |
-| Ponta a ponta (telas) | Playwright, build de produção | 74 | `b3e5a86`, `554519a`, `a827421` |
+| Integração da API (PostgreSQL real) | xUnit + WebApplicationFactory | 584 | `d808010`, `1aaaf73` |
+| Unitários do front | Vitest | 106 | `b3e5a86` |
+| Ponta a ponta (telas) | Playwright, build de produção | 89 | `b3e5a86`, `554519a`, `a827421` |
 
 Telas cobertas: login, negócios, funis e formulários por funil, campos personalizados, clientes, atividades e tipos, propostas (com link público), cadastros seguindo o formulário, regras de campo e checklist com campos, abas compartilhadas, listas de preço em Configurações, aprovação de negócio, ações de automação,
 automações, produtos e listas de preço, relatórios, configurações e permissões.
@@ -101,9 +101,30 @@ acessibilidade e botões conforme a permissão.
 
 ---
 
-## Fase 2 (P2) e Fase 3 (P3)
+## Lote de paridade de 20/12/2026 (commit `d030a4e`)
 
-Não iniciadas. Escopo em `docs/paridade-configuracao-ploomes.md`, seção "Ordem sugerida".
+Feito em paralelo por 5 frentes, cada uma num worktree com banco de testes próprio, e integrado na branch.
+
+- **Segurança (6.4, 6.5).** Configurações > Usuários > Segurança: tamanho mínimo, maiúscula, minúscula, número e
+  símbolo, validade com aviso ("Sua senha vence em N dias") e histórico das últimas N. Vale em todos os caminhos que
+  gravam senha (`SenhaServico`). Senha vencida ou MFA exigido e não configurado: o login funciona, mas o servidor
+  responde 403 a tudo, menos à troca de senha ou à configuração do MFA. MFA por aplicativo (TOTP, RFC 6238) em
+  Minha conta, com 10 códigos de recuperação, bloqueio de 15 min após 5 erros, "Exigir de todos" e "Redefinir MFA"
+  pelo admin. O padrão mantém o comportamento anterior.
+- **E-mail (5.2, 4.3, 4.4, 4.5).** A ação "Enviar e-mail" executa: destinatário (responsável, cliente, contato,
+  usuário ou e-mails fixos), cópia, assunto e corpo com as variáveis dos modelos. O e-mail sai só depois do commit
+  das ações; a nova tentativa não reenvia. Regras de aprovação avisam os aprovadores por e-mail (e, se marcado,
+  quem pediu), aceitam variáveis na mensagem e podem ser duplicadas.
+- **Funil (1.7, 1.12, 1.14, 1.17, 1.25).** Pode ganhar, pode perder, pode gerar propostas, visualizações Kanban/Tabela.
+  Atalho "Configurar automações" em cada etapa. `Negocio.EtapaDesde` mostra "N dias na etapa" e o prazo vencido;
+  o gatilho "Vencido" dispara uma vez por entrada na etapa (varredura a cada 10 min).
+- **Campos (2.11, 2.17, 2.18, 2.19, 2.23).** Máscara aplicada ao digitar e validada no servidor, "Valor único",
+  dica e largura em todos os formulários, booleano como interruptor.
+- **Conta (6.2, 3.10, 3.8).** Fuso horário da conta em Dados da empresa (o "Periodicamente" passou a usar o fuso da
+  conta; a migração converteu os horários gravados em UTC). Transferir carteira ao inativar usuário. Permissões
+  gerais do perfil: exportar, importar, ver atividades de todos, configurar marcadores, criar abas e alterar colunas.
+
+Restante da Fase 2 e a Fase 3: escopo em `docs/paridade-configuracao-ploomes.md`, seção "Ordem sugerida".
 
 ## Propostas (trilha separada)
 
@@ -118,6 +139,14 @@ capturas) em `docs/revisao-ux-propostas.md`. P1 (tipo, código com prefixo, dest
 - No cadastro de um registro novo, as fórmulas condicionais (ocultar/obrigar/bloquear) só passam a valer depois de salvo.
 - Obrigatório marcado no formulário (não no campo) é conferido só na tela.
 - `npm audit` do front aponta vulnerabilidades em vite, vue e monaco.
+- Produção: definir `DataProtection:Pasta` (persistente); sem isso, o segredo do MFA se perde a cada publicação.
+- Ligar a validade da senha vence na hora as contas antigas (a data da senha é a de criação da conta).
+- Logout não revoga o token (lê a claim `sub`, que o JwtBearer renomeia); os endpoints novos já leem certo.
+- MFA sem QR code (o front não tem biblioteca de QR).
+- "Valor único" é checado na aplicação, sem índice no banco; no cliente novo, o valor é gravado depois do cadastro.
+- O bloqueio de exportação depende do cabeçalho `X-Exportacao` enviado pela tela (o CSV é montado no navegador).
+- Na visão Tabela de negócios a lista não filtra pelo funil selecionado.
+- E-mail da automação pode se perder se o processo cair entre o commit e o envio.
 
 Revisão de UX das demais telas (Resumo, Negócios, Clientes, Contatos, Atividades, Pedidos, Produtos, Aprovações,
 Metas, Relatórios e Configurações), com capturas: `docs/revisao-ux-geral.md`.

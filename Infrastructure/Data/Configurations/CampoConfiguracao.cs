@@ -20,6 +20,13 @@ public class CampoConfiguracao : IEntityTypeConfiguration<Campo>
         builder.Property(c => c.FormulaObrigatoriedade).HasColumnType("text");
         builder.Property(c => c.FormulaSomenteLeitura).HasColumnType("text");
         builder.Property(c => c.ValorPadrao).HasColumnType("jsonb");
+        builder.Property(c => c.FiltroItens).HasColumnType("text");
+        builder.Property(c => c.FormulaFiltroItens).HasColumnType("text");
+
+        builder.HasOne<ListaOpcoes>()
+            .WithMany()
+            .HasForeignKey(c => c.ListaOpcoesId)
+            .OnDelete(DeleteBehavior.SetNull);
         builder.Property(c => c.ValorMinimo).HasPrecision(18, 4);
         builder.Property(c => c.ValorMaximo).HasPrecision(18, 4);
 

@@ -122,7 +122,7 @@ public class IntegracaoEventoPublicador(AppDbContext db, ExecutorFluxoSaida exec
         var valores = await db.ValoresCampo.AsNoTracking().Include(v => v.Campo)
             .Where(v => v.EntidadeAlvo == entidade && v.RegistroId == registroId).ToListAsync(ct);
         var resultado = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var v in valores) resultado[v.Campo.Chave] = PayloadNegocio.ValorDoCampo(v, v.Campo.Tipo);
+        foreach (var v in valores) resultado[v.Campo.Chave] = PayloadNegocio.ValorDoCampo(v, v.Campo);
         return resultado;
     }
 

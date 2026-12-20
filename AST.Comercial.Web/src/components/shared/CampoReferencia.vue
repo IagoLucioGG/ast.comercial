@@ -11,6 +11,8 @@ const props = defineProps<{
   rotulo: string
   idControle?: string
   disabled?: boolean
+  /** Busca própria (campo com filtro de itens: o servidor aplica o filtro). Sem ela, busca direto no cadastro. */
+  buscar?: (q: string) => Promise<ReferenciaValor[]>
 }>()
 const emit = defineEmits<{ 'update:modelValue': [v: ReferenciaValor | null] }>()
 
@@ -47,6 +49,11 @@ async function buscar(q: string) {
   aberto.value = true
   const filtro = [f.filtroExtra, `contains(${f.campo},'${q.replace(/'/g, "''")}')`].filter(Boolean).join(' and ')
   try {
+    if (props.buscar) {
+      const lista = await props.buscar(q)
+      if (meu === seq) resultados.value = lista.slice(0, 8)
+      return
+    }
     const r = await odataRequest<{ value: Record<string, unknown>[] }>('GET',
       `${f.conjunto}?$select=Id,${f.campo}&$filter=${encodeURIComponent(filtro)}&$orderby=${f.campo}&$top=8`)
     if (meu !== seq) return

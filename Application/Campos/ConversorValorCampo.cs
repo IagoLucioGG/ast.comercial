@@ -36,7 +36,15 @@ public static class ConversorValorCampo
     /// <summary>Grava o valor na coluna correspondente ao tipo do campo. Lança RegraNegocioException se for inválido.</summary>
     public static void Aplicar(ValorCampo vc, Campo campo, JsonElement valor, IEnumerable<OpcaoCampo> opcoes)
     {
+        // Opção inativada continua valendo para quem já a tinha escolhida (reenviar o mesmo valor não falha).
+        var mantidas = new HashSet<long>(vc.OpcoesValorIds);
+        if (vc.OpcaoValorId is { } atual) mantidas.Add(atual);
         Limpar(vc);
+        if (campo.PermiteMultiplosValores && TipoAceitaMultiplos(campo.Tipo))
+        {
+            AplicarMultiplos(vc, campo, valor);
+            return;
+        }
         switch (campo.Tipo)
         {
             case TipoCampo.Texto or TipoCampo.Email or TipoCampo.Telefone or TipoCampo.Endereco
@@ -62,12 +70,12 @@ public static class ConversorValorCampo
                 vc.ValorBooleano = Booleano(campo, valor);
                 break;
             case TipoCampo.Lista:
-                var opcao = Opcao(campo, valor, opcoes);
+                var opcao = Opcao(campo, valor, opcoes, mantidas);
                 vc.OpcaoValorId = opcao.Id;
                 vc.OpcaoValorNome = opcao.Rotulo;
                 break;
             case TipoCampo.MultiLista:
-                var escolhidas = Opcoes(campo, valor, opcoes);
+                var escolhidas = Opcoes(campo, valor, opcoes, mantidas);
                 vc.OpcoesValorIds = [.. escolhidas.Select(o => o.Id)];
                 vc.ValorTextoGrande = RotulosJson(escolhidas.Select(o => o.Rotulo));
                 break;
@@ -79,6 +87,85 @@ public static class ConversorValorCampo
             default:
                 throw new RegraNegocioException($"O tipo do campo \"{campo.Nome}\" ainda não pode ser preenchido por esta tela.");
         }
+    }
+
+    /// <summary>Tipos que aceitam uma lista de valores no mesmo campo (flag PermiteMultiplosValores).</summary>
+    public static bool TipoAceitaMultiplos(TipoCampo tipo)
+        => tipo is TipoCampo.Texto or TipoCampo.Email or TipoCampo.Telefone or TipoCampo.Numero or TipoCampo.Anexo;
+
+    public const int MaximoValoresPorCampo = 50;
+
+    /// <summary>
+    /// Campo com vários valores: cada item passa pelas mesmas regras do campo simples (tamanho, máscara, número inteiro,
+    /// mínimo e máximo). Sem repetidos, na ordem enviada, até 50. Guarda a lista em ValorTextoGrande (JSON); a coluna
+    /// do tipo fica com o primeiro valor (Número) e ValorTexto com todos separados por "; " (para filtros "contém").
+    /// </summary>
+    private static void AplicarMultiplos(ValorCampo vc, Campo campo, JsonElement valor)
+    {
+        var itens = valor.ValueKind == JsonValueKind.Array ? valor.EnumerateArray().ToList() : [valor];
+        itens = itens.Where(i => !EhVazio(i)).ToList();
+        if (itens.Count > MaximoValoresPorCampo)
+            throw new RegraNegocioException($"O campo \"{campo.Nome}\" aceita no máximo {MaximoValoresPorCampo} valores.");
+        var textos = new List<string>();
+        var numeros = new List<int>();
+        foreach (var item in itens)
+        {
+            if (campo.Tipo == TipoCampo.Numero)
+            {
+                var n = Numero(campo, item);
+                if (n != decimal.Truncate(n) || n > int.MaxValue || n < int.MinValue)
+                    throw new RegraNegocioException($"O campo \"{campo.Nome}\" aceita apenas números inteiros.");
+                if (!numeros.Contains((int)n)) numeros.Add((int)n);
+            }
+            else
+            {
+                var t = Texto(campo, item);
+                if (!textos.Contains(t, StringComparer.OrdinalIgnoreCase)) textos.Add(t);
+            }
+        }
+        if (campo.Tipo == TipoCampo.Numero)
+        {
+            vc.ValorInteiro = numeros[0];
+            vc.ValorTextoGrande = JsonSerializer.Serialize(numeros);
+            vc.ValorTexto = Juntar(numeros.Select(n => n.ToString(CultureInfo.InvariantCulture)));
+        }
+        else
+        {
+            vc.ValorTextoGrande = JsonSerializer.Serialize(textos);
+            vc.ValorTexto = Juntar(textos);
+        }
+    }
+
+    private static string Juntar(IEnumerable<string> itens)
+    {
+        var s = string.Join("; ", itens);
+        return s.Length > 500 ? s[..500] : s;
+    }
+
+    /// <summary>Valores de um campo com vários valores (texto ou número, em texto invariante); vazio se não houver.</summary>
+    public static List<string> LerMultiplos(ValorCampo vc)
+    {
+        if (string.IsNullOrWhiteSpace(vc.ValorTextoGrande)) return [];
+        try
+        {
+            using var doc = JsonDocument.Parse(vc.ValorTextoGrande);
+            return doc.RootElement.ValueKind == JsonValueKind.Array
+                ? doc.RootElement.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.String ? e.GetString()! : e.ToString()).ToList()
+                : [];
+        }
+        catch (JsonException) { return []; }
+    }
+
+    /// <summary>Lê o valor levando em conta o campo (lista de valores nos campos com PermiteMultiplosValores).</summary>
+    public static object? Ler(ValorCampo vc, Campo campo)
+    {
+        if (campo.PermiteMultiplosValores && TipoAceitaMultiplos(campo.Tipo) && campo.Tipo != TipoCampo.Anexo)
+        {
+            var lista = LerMultiplos(vc);
+            return campo.Tipo == TipoCampo.Numero ? lista.Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToArray() : lista.ToArray();
+        }
+        if (campo.Tipo == TipoCampo.Anexo) return vc.OpcoesValorIds.ToArray();
+        return Ler(vc, campo.Tipo);
     }
 
     /// <summary>Valor simples (string, número, bool ou data) para devolver à tela.</summary>
@@ -155,21 +242,21 @@ public static class ConversorValorCampo
     }
 
     /// <summary>MultiLista: lista de ids (sem repetidos), todas opções ativas do próprio campo, na ordem das opções.</summary>
-    private static List<OpcaoCampo> Opcoes(Campo campo, JsonElement valor, IEnumerable<OpcaoCampo> opcoes)
+    private static List<OpcaoCampo> Opcoes(Campo campo, JsonElement valor, IEnumerable<OpcaoCampo> opcoes, ISet<long> mantidas)
     {
         var erro = new RegraNegocioException($"Escolha opções válidas para o campo \"{campo.Nome}\".");
         if (valor.ValueKind != JsonValueKind.Array || valor.GetArrayLength() > 200) throw erro;
         var ids = new HashSet<long>();
         foreach (var item in valor.EnumerateArray()) ids.Add(Id(item) ?? throw erro);
-        var validas = opcoes.Where(o => o.Ativo && ids.Contains(o.Id)).OrderBy(o => o.Ordem).ThenBy(o => o.Id).ToList();
+        var validas = opcoes.Where(o => o.Ativo && ids.Contains(o.Id) && (!o.Inativa || mantidas.Contains(o.Id))).OrderBy(o => o.Ordem).ThenBy(o => o.Id).ToList();
         if (validas.Count != ids.Count) throw erro;
         return validas;
     }
 
-    private static OpcaoCampo Opcao(Campo campo, JsonElement valor, IEnumerable<OpcaoCampo> opcoes)
+    private static OpcaoCampo Opcao(Campo campo, JsonElement valor, IEnumerable<OpcaoCampo> opcoes, ISet<long> mantidas)
     {
         var id = Id(valor);
-        var opcao = id is null ? null : opcoes.FirstOrDefault(o => o.Id == id && o.Ativo);
+        var opcao = id is null ? null : opcoes.FirstOrDefault(o => o.Id == id && o.Ativo && (!o.Inativa || mantidas.Contains(o.Id)));
         return opcao ?? throw new RegraNegocioException($"Escolha uma opção válida para o campo \"{campo.Nome}\".");
     }
 }

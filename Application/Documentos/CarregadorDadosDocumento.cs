@@ -348,8 +348,8 @@ public static partial class CarregadorDadosDocumento
         {
             if (!porId.TryGetValue(v.CampoId, out var c) || c.EntidadeAlvo != v.EntidadeAlvo) continue;
             if (!registros.TryGetValue(v.EntidadeAlvo, out var doTipo) || !doTipo.Contains(v.RegistroId)) continue;
-            var bruto = Infrastructure.Formulas.MontadorContextoFormula.ValorParaFormula(c.Tipo, v);
-            object? valor = bruto is IEnumerable<string> nomes && bruto is not string ? string.Join(", ", nomes) : bruto;
+            var bruto = Infrastructure.Formulas.MontadorContextoFormula.ValorParaFormula(c, v);
+            object? valor = bruto is System.Collections.IEnumerable nomes && bruto is not string ? string.Join(", ", nomes.Cast<object?>().Select(x => Convert.ToString(x, System.Globalization.CultureInfo.InvariantCulture))) : bruto;
             var tipo = c.Tipo switch
             {
                 TipoCampo.Moeda => TipoValor.Moeda,
@@ -362,6 +362,7 @@ public static partial class CarregadorDadosDocumento
                 TipoCampo.Html => TipoValor.Html,
                 _ => TipoValor.Texto,
             };
+            if (c.PermiteMultiplosValores) tipo = TipoValor.Texto; // vários valores saem separados por vírgula
             if (c.Tipo == TipoCampo.Referencia) { valor = v.ProdutoValorNome ?? v.UsuarioValorNome ?? valor?.ToString(); tipo = TipoValor.Texto; }
             lista.Add(new Personalizado(v.EntidadeAlvo, v.RegistroId, c.Nome, c.ObterApelido(), valor, tipo));
         }

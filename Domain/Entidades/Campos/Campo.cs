@@ -58,10 +58,29 @@ public class Campo : EntidadeBase
     public bool Nativo { get; set; }
 
     /// <summary>
-    /// Legado: listas com várias opções agora são do tipo <see cref="TipoCampo.MultiLista"/>.
-    /// A migração TiposCampoMultiListaEReferencia converteu os campos marcados.
+    /// Vários valores no mesmo campo. Vale para Texto, E-mail, Telefone, Número e Anexo (a lista fica em
+    /// <c>ValorCampo.ValorTextoGrande</c> como JSON) e é sempre verdadeiro em MultiLista (ver CampoServico.NormalizarTipo).
+    /// Nos demais tipos é desligado.
     /// </summary>
     public bool PermiteMultiplosValores { get; set; }
+
+    /// <summary>Anexo: tamanho máximo de cada arquivo em MB. Vazio = 10 MB.</summary>
+    public int? ArquivoTamanhoMaximoMb { get; set; }
+
+    /// <summary>Anexo: extensões aceitas (sem ponto, minúsculas). Vazio = todas as extensões conhecidas e não executáveis.</summary>
+    public List<string> ArquivoTiposPermitidos { get; set; } = [];
+
+    /// <summary>Lista/MultiLista: lista de opções compartilhada (Configurações &gt; Campos &gt; Listas de opções). Vazio = opções próprias.</summary>
+    public long? ListaOpcoesId { get; set; }
+
+    /// <summary>
+    /// Limitar itens (Lista, MultiLista e Referência): condições simples, todas precisam valer para o item aparecer.
+    /// Cada uma: { "campo": "Ativo", "operador": "Igual", "valor": true }. O campo é propriedade do item ou apelido de campo personalizado (Referência).
+    /// </summary>
+    public string? FiltroItens { get; set; }
+
+    /// <summary>Limitar itens por fórmula: <c>$item</c> é o candidato e <c>$registro</c>/<c>$campos</c> o registro que está sendo editado.</summary>
+    public string? FormulaFiltroItens { get; set; }
 
     /// <summary>Campo do tipo Referencia: cadastro escolhido (Cliente, PessoaContato, Negocio, Produto ou Usuario).</summary>
     public EntidadeAlvo? EntidadeReferencia { get; set; }
@@ -145,7 +164,9 @@ public enum TipoCampo
     Imagem = 17,
     Html = 18,
     /// <summary>Aponta para um registro de outro cadastro (ver <see cref="Campo.EntidadeReferencia"/>).</summary>
-    Referencia = 19
+    Referencia = 19,
+    /// <summary>Um ou mais arquivos (ver <see cref="Campo.ArquivoTamanhoMaximoMb"/>); guardados em <see cref="ArquivoCampo"/>.</summary>
+    Anexo = 20
 }
 
 /// <summary>

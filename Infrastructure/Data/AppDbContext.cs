@@ -148,6 +148,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<RegraCampo> RegrasCampo => Set<RegraCampo>();
     public DbSet<ValorCampo> ValoresCampo => Set<ValorCampo>();
     public DbSet<ConfiguracaoCampo> ConfiguracoesCampo => Set<ConfiguracaoCampo>();
+    public DbSet<ListaOpcoes> ListasOpcoes => Set<ListaOpcoes>();
+    public DbSet<ItemListaOpcoes> ItensListaOpcoes => Set<ItemListaOpcoes>();
+    public DbSet<ArquivoCampo> ArquivosCampo => Set<ArquivoCampo>();
     public DbSet<Formulario> Formularios => Set<Formulario>();
     public DbSet<SecaoFormulario> SecoesFormulario => Set<SecaoFormulario>();
     public DbSet<CampoFormulario> CamposFormulario => Set<CampoFormulario>();

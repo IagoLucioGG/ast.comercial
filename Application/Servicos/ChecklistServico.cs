@@ -280,7 +280,7 @@ public class ChecklistServico(AppDbContext db) : IChecklistServico
                             && negocioIds.Contains(v.RegistroId) && ids.Contains(v.CampoId))
                 .ToListAsync(ct);
             foreach (var v in valores)
-                if (!Vazio(Infrastructure.Formulas.MontadorContextoFormula.ValorParaFormula(personalizados[v.CampoId].Tipo, v)))
+                if (!Vazio(Infrastructure.Formulas.MontadorContextoFormula.ValorParaFormula(personalizados[v.CampoId], v)))
                     Marcar(v.RegistroId, v.CampoId);
         }
 

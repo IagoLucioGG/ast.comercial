@@ -1,14 +1,36 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
-import { odataGet, odataPost, odataPatch, odataDelete } from '@/services/api'
+import { apiRequest, montarQuery, odataGet, odataPost, odataPatch, odataDelete, odataRequest } from '@/services/api'
 import { listarCamposDaEntidade, type CampoDef } from '@/composables/useValoresCampo'
+import QuemDoCampo, { type Quem } from '@/components/admin/campos/QuemDoCampo.vue'
+import type { ItemMarcavel } from '@/components/shared/ListaMarcavel.vue'
 
 interface Formulario {
   Id: number; Nome: string; EntidadeAlvo: string; Padrao: boolean; Ordem: number; Ativo: boolean
 }
 interface SecaoFormulario {
   Id: number; Nome: string; Ordem: number; Colunas: number | null; Colapsavel: boolean; IniciaColapsada: boolean; FormularioId: number
+  VisivelParaUsuarios?: number[]; VisivelParaEquipes?: number[]; VisivelParaPerfis?: number[]
 }
+
+// "Visível para" da seção (como no campo): listas vazias = todos; administrador sempre vê.
+const quemSecao = ref<Quem>({ usuarios: [], equipes: [], perfis: [] })
+const opcoesUsuarios = ref<ItemMarcavel[]>([])
+const opcoesEquipes = ref<ItemMarcavel[]>([])
+const opcoesPerfis = ref<ItemMarcavel[]>([])
+async function carregarOpcoesQuem() {
+  if (opcoesUsuarios.value.length || opcoesPerfis.value.length) return
+  const item = (x: Record<string, unknown>) => ({ id: Number(x.Id ?? x.id), nome: String(x.Nome ?? x.nome ?? '') })
+  const [u, e, p] = await Promise.allSettled([
+    odataRequest<{ value: Record<string, unknown>[] }>('GET', `Usuarios${montarQuery({ $select: 'Id,Nome,Tipo', $orderby: 'Nome asc', $top: 100 })}`),
+    odataRequest<{ value: Record<string, unknown>[] }>('GET', `Equipes${montarQuery({ $select: 'Id,Nome', $orderby: 'Nome asc', $top: 100 })}`),
+    apiRequest<Record<string, unknown>[]>('GET', '/api/permissoes/perfis'),
+  ])
+  if (u.status === 'fulfilled') opcoesUsuarios.value = u.value.value.filter((x) => x.Tipo !== 'Integracao').map(item)
+  if (e.status === 'fulfilled') opcoesEquipes.value = e.value.value.map(item)
+  if (p.status === 'fulfilled') opcoesPerfis.value = p.value.map(item)
+}
+const restrita = (s: SecaoFormulario) => (s.VisivelParaUsuarios?.length ?? 0) + (s.VisivelParaEquipes?.length ?? 0) + (s.VisivelParaPerfis?.length ?? 0) > 0
 
 function toggleSecaoColapsada(id: number) {
   if (secoesColapsadas.value.has(id)) secoesColapsadas.value.delete(id)
@@ -207,11 +229,17 @@ async function excluirFormulario(f: Formulario) {
 }
 
 // CRUD Seção
-function abrirNovaSecao() { secaoEditandoId.value = null; secaoForm.value = { Nome: '', Colunas: 2, Colapsavel: false, IniciaColapsada: false }; modalSecaoAberto.value = true }
-function abrirEditarSecao(s: SecaoFormulario) { secaoEditandoId.value = s.Id; secaoForm.value = { Nome: s.Nome, Colunas: s.Colunas ?? 2, Colapsavel: s.Colapsavel, IniciaColapsada: s.IniciaColapsada }; modalSecaoAberto.value = true }
+function abrirNovaSecao() { secaoEditandoId.value = null; secaoForm.value = { Nome: '', Colunas: 2, Colapsavel: false, IniciaColapsada: false }; quemSecao.value = { usuarios: [], equipes: [], perfis: [] }; void carregarOpcoesQuem(); modalSecaoAberto.value = true }
+function abrirEditarSecao(s: SecaoFormulario) {
+  secaoEditandoId.value = s.Id; secaoForm.value = { Nome: s.Nome, Colunas: s.Colunas ?? 2, Colapsavel: s.Colapsavel, IniciaColapsada: s.IniciaColapsada }
+  quemSecao.value = { usuarios: [...(s.VisivelParaUsuarios ?? [])], equipes: [...(s.VisivelParaEquipes ?? [])], perfis: [...(s.VisivelParaPerfis ?? [])] }
+  void carregarOpcoesQuem(); modalSecaoAberto.value = true
+}
 async function salvarSecao() {
   if (!secaoForm.value.Nome.trim() || !formularioSelecionado.value) return
-  const payload = { ...secaoForm.value, FormularioId: formularioSelecionado.value.Id, Ordem: secoes.value.length }
+  const q = quemSecao.value
+  const payload = { ...secaoForm.value, FormularioId: formularioSelecionado.value.Id, Ordem: secoes.value.length,
+    VisivelParaUsuarios: q.usuarios, VisivelParaEquipes: q.equipes, VisivelParaPerfis: q.perfis }
   if (secaoEditandoId.value) await odataPatch('SecoesFormulario', secaoEditandoId.value, payload)
   else await odataPost('SecoesFormulario', payload)
   modalSecaoAberto.value = false
@@ -327,6 +355,7 @@ onMounted(carregarFormularios)
                 <div class="fa-secao-nome-wrap">
                   <i v-if="s.Colapsavel" class="mdi" :class="secoesColapsadas.has(s.Id) ? 'mdi-chevron-right' : 'mdi-chevron-down'"></i>
                   <span class="fa-secao-nome">{{ s.Nome }}</span>
+                  <i v-if="restrita(s)" class="mdi mdi-eye-lock-outline fa-dica" title="Visível só para os usuários, equipes ou perfis escolhidos" aria-label="visibilidade restrita"></i>
                 </div>
                 <div class="fa-secao-actions" @click.stop>
                   <button title="Adicionar campo" @click="abrirNovoCampo(s.Id)"><i class="mdi mdi-plus"></i></button>
@@ -370,6 +399,8 @@ onMounted(carregarFormularios)
           <div class="fa-field"><label>Colunas</label><select v-model.number="secaoForm.Colunas"><option :value="1">1 coluna</option><option :value="2">2 colunas</option><option :value="3">3 colunas</option></select></div>
           <div class="fa-toggle"><span>Colapsável</span><label class="fa-sw"><input type="checkbox" v-model="secaoForm.Colapsavel" /><span></span></label></div>
           <div v-if="secaoForm.Colapsavel" class="fa-toggle"><span>Inicia colapsada</span><label class="fa-sw"><input type="checkbox" v-model="secaoForm.IniciaColapsada" /><span></span></label></div>
+        <QuemDoCampo v-model="quemSecao" rotulo="Visível para" todos="Todos que veem o registro" :usuarios="opcoesUsuarios" :equipes="opcoesEquipes" :perfis="opcoesPerfis" />
+        <small class="fa-dica">Administradores sempre veem. Quem não vê a seção não vê os campos dela; o valor de um campo que só está nesta seção também fica escondido.</small>
         </div>
         <div class="fa-modal-foot"><button class="fa-btn-save" :disabled="!secaoForm.Nome.trim()" @click="salvarSecao">Salvar</button></div>
       </div>

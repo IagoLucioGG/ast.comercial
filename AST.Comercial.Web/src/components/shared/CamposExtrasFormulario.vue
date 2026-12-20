@@ -57,7 +57,9 @@ const tentou = ref(false)
 let seq = 0
 
 const vazio = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)
-const faltando = computed(() => new Set(campos.value.filter((c) => c.obrigatorio && !c.bloqueado && vazio(valores.value[c.chave])).map((c) => c.chave)))
+// Anexo no cadastro novo só pode ser enviado depois de salvo: não trava a criação.
+const faltando = computed(() => new Set(campos.value.filter((c) => c.obrigatorio && !c.bloqueado && vazio(valores.value[c.chave])
+  && !(c.def.Tipo === 'Anexo' && !props.registroId)).map((c) => c.chave)))
 
 async function idDoFormulario(): Promise<number | null> {
   if (props.formularioId) return props.formularioId
@@ -174,7 +176,8 @@ function nativos(): Record<string, unknown> {
 async function salvar(registroId: number): Promise<void> {
   const corpo: Record<string, ValorSimples> = {}
   for (const c of campos.value) {
-    if (!c.campoId || c.bloqueado) continue
+    // Anexo: enviado e removido pelo próprio campo.
+    if (!c.campoId || c.bloqueado || c.def.Tipo === 'Anexo') continue
     const v = valores.value[c.chave] as ValorSimples
     if (props.registroId) { if (!mesmoValor(v, iniciais.value[c.chave] as ValorSimples)) corpo[String(c.campoId)] = vazio(v) ? null : v }
     else if (!vazio(v)) corpo[String(c.campoId)] = v
@@ -192,7 +195,7 @@ defineExpose({ validar, primeiroFaltando, nativos, salvar, recarregar: carregar,
     <div v-for="c in campos" :key="c.chave" class="cef-campo" :style="c.largura ? { '--cef-span': Math.min(Math.max(c.largura, 1), colunas) } : undefined">
       <CampoDoFormulario
         :campo="{ Id: c.def.Id, NomeCampoFixo: c.propriedade, CampoId: c.campoId, Rotulo: c.rotulo, Placeholder: null, Dica: c.dica, Obrigatorio: c.obrigatorio && !c.bloqueado, SomenteLeitura: c.bloqueado || somenteLeitura }"
-        :def="c.def" :model-value="valores[c.chave] ?? null" @update:model-value="valores[c.chave] = $event" />
+        :def="c.def" :model-value="valores[c.chave] ?? null" :entidade="entidade" :registro-id="registroId" @update:model-value="valores[c.chave] = $event" />
       <small v-if="tentou && faltando.has(c.chave)" class="cef-erro" role="alert">Preencha {{ c.rotulo }}.</small>
     </div>
   </div>

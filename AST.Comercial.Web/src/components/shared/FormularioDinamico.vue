@@ -107,6 +107,8 @@ async function salvar() {
   erro.value = ''
   const faltando = campos.value.find((c) => {
     const e = efetivo(c)
+    // Anexo no cadastro novo só pode ser enviado depois de criado.
+    if (defDe(c)?.Tipo === 'Anexo' && !registroId.value) return false
     return c.Visivel && !estadoDe(c)?.oculto && e.Obrigatorio && !e.SomenteLeitura && (!c.CampoId || defs.value[c.CampoId]) && vazio(valores.value[chave(c)])
   })
   if (faltando) { erro.value = `Preencha o campo \"${faltando.Rotulo || defDe(faltando)?.Nome || faltando.NomeCampoFixo}\".`; return }
@@ -118,7 +120,8 @@ async function salvar() {
       const v = valores.value[chave(c)]
       if (c.CampoId) {
         // campo personalizado: ao editar envia também os vazios (para limpar o valor)
-        if (defs.value[c.CampoId] && !estadoDe(c)?.oculto && (modoEdicao.value || !vazio(v))) personalizados[String(c.CampoId)] = vazio(v) ? null : v
+        // Anexo: os arquivos são enviados e removidos pelo próprio campo.
+        if (defs.value[c.CampoId] && defs.value[c.CampoId]!.Tipo !== 'Anexo' && !estadoDe(c)?.oculto && (modoEdicao.value || !vazio(v))) personalizados[String(c.CampoId)] = vazio(v) ? null : v
       } else if (c.NomeCampoFixo && !vazio(v)) {
         payload[c.NomeCampoFixo] = v
       }
@@ -226,7 +229,7 @@ onMounted(async () => { await carregarFormulario(); await Promise.all([carregarD
       <template v-else>
         <!-- Campos sem seção -->
         <div v-if="camposDaSecao(null).length" class="fd-grid">
-          <CampoDoFormulario v-for="c in camposDaSecao(null)" :key="c.Id" :style="larguraDe(c, 2)" :data-campo="c.NomeCampoFixo" v-model="valores[chave(c)]" :campo="efetivo(c)" :def="defDe(c)" />
+          <CampoDoFormulario v-for="c in camposDaSecao(null)" :key="c.Id" :style="larguraDe(c, 2)" :data-campo="c.NomeCampoFixo" v-model="valores[chave(c)]" :campo="efetivo(c)" :def="defDe(c)" :entidade="entidade" :registro-id="registroId" />
         </div>
         <!-- Seções -->
         <div v-for="s in secoes" :key="s.Id" class="fd-secao">
@@ -235,7 +238,7 @@ onMounted(async () => { await carregarFormulario(); await Promise.all([carregarD
             <span>{{ s.Nome }}</span>
           </button>
           <div v-if="!secoesColapsadas.has(s.Id)" class="fd-grid" :style="{ '--fd-colunas': s.Colunas || 2 }">
-            <CampoDoFormulario v-for="c in camposDaSecao(s.Id)" :key="c.Id" :style="larguraDe(c, s.Colunas || 2)" :data-campo="c.NomeCampoFixo" v-model="valores[chave(c)]" :campo="efetivo(c)" :def="defDe(c)" />
+            <CampoDoFormulario v-for="c in camposDaSecao(s.Id)" :key="c.Id" :style="larguraDe(c, s.Colunas || 2)" :data-campo="c.NomeCampoFixo" v-model="valores[chave(c)]" :campo="efetivo(c)" :def="defDe(c)" :entidade="entidade" :registro-id="registroId" />
           </div>
         </div>
       </template>

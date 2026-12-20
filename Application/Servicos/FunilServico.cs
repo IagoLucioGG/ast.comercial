@@ -248,6 +248,7 @@ public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador, 
         funil.Nome = (funil.Nome ?? string.Empty).Trim();
         if (funil.Nome.Length == 0) throw new RegraNegocioException("Informe o nome do funil.");
         if (funil.Nome.Length > 200) throw new RegraNegocioException("O nome do funil pode ter até 200 caracteres.");
+        AparenciaFunil.Validar(funil);
     }
 
     private static void ValidarEtapa(EtapaFunil etapa)

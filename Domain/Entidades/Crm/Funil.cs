@@ -65,6 +65,26 @@ public class Funil : EntidadeBase
     /// <summary>Formulário rápido: campos a mais no "Novo negócio" deste funil (além de título, cliente, valor e etapa).</summary>
     public long? FormularioRapidoId { get; set; }
 
+    // Aparência e textos. Vazio = padrão ("Negócio"/"Negócios", masculino; botões "Ganhar"/"Perder" nas cores atuais).
+    /// <summary>Nome da unidade no singular (ex.: Oportunidade). Vazio = Negócio.</summary>
+    public string? NomeSingular { get; set; }
+    /// <summary>Nome da unidade no plural (ex.: Oportunidades). Vazio = Negócios.</summary>
+    public string? NomePlural { get; set; }
+    /// <summary>Gênero do nome da unidade, para o artigo ("Nenhuma oportunidade"). Falso = masculino.</summary>
+    public bool UnidadeFeminina { get; set; }
+    /// <summary>Ícone do funil (classe mdi- de <c>AparenciaFunil.Icones</c>).</summary>
+    public string? Icone { get; set; }
+    /// <summary>Cor do funil, #RRGGBB.</summary>
+    public string? Cor { get; set; }
+    /// <summary>Texto do botão de ganhar (ex.: Fechar). O status continua Ganho.</summary>
+    public string? TextoGanhar { get; set; }
+    /// <summary>Texto do botão de perder (ex.: Cancelar). O status continua Perdido.</summary>
+    public string? TextoPerder { get; set; }
+    /// <summary>Cor do botão de ganhar, #RRGGBB.</summary>
+    public string? CorGanhar { get; set; }
+    /// <summary>Cor do botão de perder, #RRGGBB.</summary>
+    public string? CorPerder { get; set; }
+
     /// <summary>Restringe quem vê o funil (alguma das listas preenchida)?</summary>
     public bool TemRestricaoDeAcesso() => UsuariosPermitidos.Count + EquipesPermitidas.Count + PerfisPermitidos.Count > 0;
 

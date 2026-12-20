@@ -6,6 +6,7 @@ import type { CardNegocio } from '@/composables/useFunilKanban'
 import type { IndicadorNegocio } from '@/composables/useIndicadoresNegocio'
 import { corEtiqueta } from '@/composables/useIndicadoresNegocio'
 import { usePermissoes } from '@/composables/usePermissoes'
+import { estiloAcao, textosFunil } from '@/composables/textosFunil'
 
 /** Progresso do checklist da etapa atual do negócio (mantido para compatibilidade). */
 export interface ProgressoChecklist { total: number; concluidos: number; obrigatoriosPendentes: number }
@@ -26,6 +27,7 @@ const { pode } = usePermissoes()
 const permissaoGanharPerder = computed(() => pode('Negocio', 'ganharPerder'))
 /** Funil do negócio (pela etapa do cartão): ele pode desligar "ganhar" e "perder". */
 const funil = computed(() => store.funis.find((f) => f.etapas.some((e) => e.id === props.card.etapaId)))
+const textos = computed(() => textosFunil(funil.value))
 const podeGanhar = computed(() => permissaoGanharPerder.value && funil.value?.podeGanhar !== false)
 const podePerder = computed(() => permissaoGanharPerder.value && funil.value?.podePerder !== false)
 const podeReabrir = computed(() => pode('Negocio', 'reabrir'))
@@ -134,7 +136,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', foraDoMenu))
       <span v-if="selo" class="nc-selo" :class="selo.classe" :title="'dica' in selo ? selo.dica : undefined">{{ selo.texto }}</span>
       <button
         ref="botao" class="nc-menu-btn" type="button" aria-haspopup="menu" :aria-expanded="aberto"
-        :aria-label="`Ações do negócio ${card.titulo}`" @click.stop="aberto ? fecharMenu() : abrirMenu()"
+        :aria-label="`Ações ${textos.feminino ? 'da' : 'do'} ${textos.singularMin} ${card.titulo}`" @click.stop="aberto ? fecharMenu() : abrirMenu()"
       ><i class="mdi mdi-dots-vertical" aria-hidden="true"></i></button>
     </div>
     <p v-if="card.clienteNome" class="nc-cliente">{{ card.clienteNome }}</p>
@@ -153,7 +155,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', foraDoMenu))
     </div>
 
     <Teleport to="body">
-      <div v-if="aberto" ref="menu" class="nc-menu" role="menu" :aria-label="`Ações do negócio ${card.titulo}`" :style="{ top: pos.top + 'px', left: pos.left + 'px' }" @keydown="teclado" @click.stop>
+      <div v-if="aberto" ref="menu" class="nc-menu" role="menu" :aria-label="`Ações ${textos.feminino ? 'da' : 'do'} ${textos.singularMin} ${card.titulo}`" :style="{ top: pos.top + 'px', left: pos.left + 'px' }" @keydown="teclado" @click.stop>
         <template v-if="!fechado">
           <p class="nc-menu-rotulo" aria-hidden="true">Mover para…</p>
           <button v-for="e in outrasEtapas" :key="e.id" class="nc-item" type="button" role="menuitem" @click="escolher(() => emit('mover', card.id, e.id))">
@@ -162,18 +164,18 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', foraDoMenu))
           <p v-if="!outrasEtapas.length" class="nc-menu-vazio">Sem outras etapas</p>
           <template v-if="podeGanhar || podePerder">
             <hr />
-            <button v-if="podeGanhar" class="nc-item nc-ganhar" type="button" role="menuitem" @click="escolher(() => emit('ganhar', card.id))">
-              <i class="mdi mdi-trophy-outline" aria-hidden="true"></i> Ganhar
+            <button v-if="podeGanhar" class="nc-item nc-ganhar" :style="estiloAcao(textos.corGanhar, 'texto')" type="button" role="menuitem" @click="escolher(() => emit('ganhar', card.id))">
+              <i class="mdi mdi-trophy-outline" aria-hidden="true"></i> {{ textos.ganhar }}
             </button>
-            <button v-if="podePerder" class="nc-item nc-perder" type="button" role="menuitem" @click="escolher(() => emit('perder', card.id))">
-              <i class="mdi mdi-close-circle-outline" aria-hidden="true"></i> Perder
+            <button v-if="podePerder" class="nc-item nc-perder" :style="estiloAcao(textos.corPerder, 'texto')" type="button" role="menuitem" @click="escolher(() => emit('perder', card.id))">
+              <i class="mdi mdi-close-circle-outline" aria-hidden="true"></i> {{ textos.perder }}
             </button>
           </template>
         </template>
         <button v-else-if="podeReabrir" class="nc-item" type="button" role="menuitem" @click="escolher(() => emit('reabrir', card.id))">
           <i class="mdi mdi-restore" aria-hidden="true"></i> Reabrir
         </button>
-        <p v-else class="nc-menu-vazio">Seu perfil não pode reabrir negócios.</p>
+        <p v-else class="nc-menu-vazio">Seu perfil não pode reabrir {{ textos.pluralMin }}.</p>
       </div>
     </Teleport>
   </article>

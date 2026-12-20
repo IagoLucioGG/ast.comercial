@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useFunisStore } from '@/stores/funis'
+import { textosFunil } from '@/composables/textosFunil'
 import { useTemaStore } from '@/stores/tema'
 import { useAtalhos, ATALHOS } from '@/composables/useAtalhos'
 import { useAst } from '@/composables/useAst'
@@ -34,7 +36,13 @@ const CRIACAO = [
   { rotulo: 'Nova atividade', icone: 'mdi-calendar-check-outline', rota: '/atividades', entidade: 'Atividade' },
   { rotulo: 'Nova proposta', icone: 'mdi-file-document-outline', rota: '/propostas', entidade: 'Proposta' },
 ]
-const criacao = computed(() => CRIACAO.filter((c) => pode(c.entidade, 'criar')))
+// Na tela de negócios, "Novo negócio" usa o nome do funil escolhido ("Nova oportunidade").
+const route = useRoute()
+const funis = useFunisStore()
+const rotuloNegocio = computed(() =>
+  route.path === '/negocios' ? textosFunil(funis.funilPorId(funis.funilSelecionadoId)).novo : 'Novo negócio')
+const criacao = computed(() => CRIACAO.filter((c) => pode(c.entidade, 'criar'))
+  .map((c) => (c.entidade === 'Negocio' ? { ...c, rotulo: rotuloNegocio.value } : c)))
 
 const atrasadas = computed(() => ast.briefing.value?.contagens.atividadesAtrasadas ?? 0)
 // Nome do perfil de acesso; sem ele (permissões ainda carregando), o rótulo do tipo base.

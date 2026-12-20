@@ -242,6 +242,8 @@ function onFiltro(f: string | null, o: string | null, pp: number, colunas: strin
 function pg(p: number) { pagina.value = p; carregar() }
 const tp = () => Math.ceil(total.value / porPagina.value)
 function pesquisar() { pagina.value = 1; carregar() }
+// Filtro fixo da tela (ex.: funil escolhido) mudou: recarrega pela primeira página.
+watch(() => props.filtroBase, pesquisar)
 
 function ordenarPor(campo: string) {
   if (campo.includes('/') || props.colunas.find((c) => c.campo === campo)?.virtual) return

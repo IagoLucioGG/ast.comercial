@@ -6,6 +6,7 @@ import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.v
 import { useFunisStore } from '@/stores/funis'
 import { extrairLista, lerCampo, literalOData } from '@/composables/useFunilFormato'
 import { useToast } from '@/composables/useToast'
+import { textosFunil } from '@/composables/textosFunil'
 import { useAuthStore } from '@/stores/auth'
 import { carregarUsuariosAtivos, type UsuarioOpcao } from '@/components/atividades/atividades'
 
@@ -46,6 +47,7 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let seq = 0
 
 const etapas = computed(() => store.funilPorId(props.funilId)?.etapas ?? [])
+const textos = computed(() => textosFunil(store.funilPorId(props.funilId)))
 
 // ---- formulário rápido do funil: campos a mais além dos fixos (título, cliente, contato, valor, moeda, etapa)
 const FIXOS = ['Titulo', 'ClienteId', 'PessoaContatoId', 'Valor', 'MoedaId', 'EtapaId', 'FunilId', 'StatusId', 'ResponsavelId', 'PrevisaoFechamento']
@@ -160,12 +162,12 @@ async function salvar() {
     Object.assign(corpo, extrasRef.value?.nativos() ?? {})
     const criado = await odataRequest<{ Id: number }>('POST', 'Negocios', corpo)
     try { await extrasRef.value?.salvar(criado.Id) }
-    catch (e) { toast.error(`Negócio criado, mas os campos personalizados não foram salvos: ${e instanceof Error ? e.message : 'erro'}`) }
-    toast.success('Negócio criado.')
+    catch (e) { toast.error(`${textos.value.singular} ${textos.value.flexionar('criado')}, mas os campos personalizados não foram salvos: ${e instanceof Error ? e.message : 'erro'}`) }
+    toast.success(`${textos.value.singular} ${textos.value.flexionar('criado')}.`)
     emit('criado', etapaSel.value!)
     emit('update:modelValue', false)
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Não foi possível criar o negócio.')
+    toast.error(e instanceof Error ? e.message : `Não foi possível criar ${textos.value.artigo} ${textos.value.singularMin}.`)
   } finally {
     salvando.value = false
   }
@@ -175,7 +177,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>
-  <UiModal :model-value="modelValue" titulo="Novo negócio" largura="480px" @update:model-value="emit('update:modelValue', $event)">
+  <UiModal :model-value="modelValue" :titulo="textos.novo" largura="480px" @update:model-value="emit('update:modelValue', $event)">
     <form class="nn-form" @submit.prevent="salvar">
       <label class="nn-campo">
         <span>Título *</span>

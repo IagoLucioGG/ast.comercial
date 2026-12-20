@@ -26,6 +26,16 @@ export interface FunilItem {
   podeMesclarNegocios: boolean
   permiteKanban: boolean
   permiteTabela: boolean
+  /** Nome da unidade, ícone, cor e botões de ganhar/perder (vazio = padrão). Ver composables/textosFunil.ts. */
+  nomeSingular: string | null
+  nomePlural: string | null
+  unidadeFeminina: boolean
+  icone: string | null
+  cor: string | null
+  textoGanhar: string | null
+  textoPerder: string | null
+  corGanhar: string | null
+  corPerder: string | null
 }
 
 export interface UsuarioItem {
@@ -47,6 +57,8 @@ export const useFunisStore = defineStore('funis', () => {
   const status = ref<StatusItem[]>([])
   const carregando = ref(false)
   const carregado = ref(false)
+  /** Funil escolhido na tela de negócios (nulo = "Todos os funis" na tabela). Usado no botão "Novo" do topo. */
+  const funilSelecionadoId = ref<number | null>(null)
   const erro = ref<string | null>(null)
 
   const moedaPorId = computed(() => {
@@ -97,6 +109,15 @@ export const useFunisStore = defineStore('funis', () => {
           podeMesclarNegocios: lerCampo(f, 'PodeMesclarNegocios') !== false,
           permiteKanban: lerCampo(f, 'PermiteKanban') !== false,
           permiteTabela: lerCampo(f, 'PermiteTabela') !== false,
+          nomeSingular: lerCampo<string | null>(f, 'NomeSingular') ?? null,
+          nomePlural: lerCampo<string | null>(f, 'NomePlural') ?? null,
+          unidadeFeminina: lerCampo(f, 'UnidadeFeminina') === true,
+          icone: lerCampo<string | null>(f, 'Icone') ?? null,
+          cor: lerCampo<string | null>(f, 'Cor') ?? null,
+          textoGanhar: lerCampo<string | null>(f, 'TextoGanhar') ?? null,
+          textoPerder: lerCampo<string | null>(f, 'TextoPerder') ?? null,
+          corGanhar: lerCampo<string | null>(f, 'CorGanhar') ?? null,
+          corPerder: lerCampo<string | null>(f, 'CorPerder') ?? null,
         }
       })
       .sort((a, b) => a.ordem - b.ordem || a.id - b.id)
@@ -164,5 +185,5 @@ export const useFunisStore = defineStore('funis', () => {
     return funis.value.find((f) => f.id === id)
   }
 
-  return { funis, moedas, moedaPorId, moedaDe, usuarios, status, carregando, carregado, erro, carregar, funilPorId }
+  return { funis, moedas, moedaPorId, moedaDe, usuarios, status, carregando, carregado, erro, carregar, funilPorId, funilSelecionadoId }
 })

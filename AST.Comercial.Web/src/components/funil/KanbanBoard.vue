@@ -7,6 +7,7 @@ import GanharNegocioModal from '@/components/negocio/GanharNegocioModal.vue'
 import { useFunisStore } from '@/stores/funis'
 import { useFunilKanban, type FiltroStatus } from '@/composables/useFunilKanban'
 import { useAcoesNegocio } from '@/composables/useAcoesNegocio'
+import { textosFunil } from '@/composables/textosFunil'
 import { useIndicadoresNegocio } from '@/composables/useIndicadoresNegocio'
 
 const props = defineProps<{ funilId: number | null; busca: string; status: FiltroStatus; responsaveis: number[] | null }>()
@@ -22,11 +23,12 @@ const kanban = useFunilKanban(toRef(props, 'funilId'), etapas, toRef(props, 'bus
 const comGanhos = computed(() => props.status === 'abertos')
 const qtdColunas = computed(() => etapas.value.length + (comGanhos.value ? 1 : 0))
 
+const textos = computed(() => textosFunil(store.funilPorId(props.funilId)))
 const vazioTexto = computed(() => ({
-  abertos: 'Nenhum negócio aberto nesta etapa.',
-  ganhos: 'Nenhum negócio ganho nesta etapa.',
-  perdidos: 'Nenhum negócio perdido nesta etapa.',
-  todos: 'Nenhum negócio nesta etapa.',
+  abertos: `${textos.value.nenhum} ${textos.value.flexionar('aberto')} nesta etapa.`,
+  ganhos: `${textos.value.nenhum} ${textos.value.flexionar('ganho')} nesta etapa.`,
+  perdidos: `${textos.value.nenhum} ${textos.value.flexionar('perdido')} nesta etapa.`,
+  todos: `${textos.value.nenhum} nesta etapa.`,
 })[props.status])
 
 const estadoVazio = { cards: [], qtd: 0, carregando: true, carregandoMais: false, fim: false, erro: null, totaisServidor: null }
@@ -113,7 +115,7 @@ defineExpose({
       :estado="kanban.colunas[e.id] ?? estadoVazio"
       :totais="kanban.totaisDaColuna(e.id)" :parcial="kanban.totaisParciais.value"
       :arrastando-id="kanban.arrastando.value?.id ?? null" :buscando="!!busca.trim()" :vazio-texto="vazioTexto"
-      :indicadores="indicadores.porId.value"
+      :indicadores="indicadores.porId.value" :textos="textos"
       @mais="kanban.carregarMais(e.id)" @novo="emit('novo', $event)" @soltar="soltar"
       @abrir="abrir" @mover="mover" @ganhar="ganhar" @perder="perder" @reabrir="reabrir"
       @iniciar-arraste="iniciarArraste" @fim-arraste="fimArraste" @recarregar="kanban.recarregarColunas(e.id)"
@@ -121,12 +123,12 @@ defineExpose({
     <KanbanColuna
       v-if="comGanhos" :etapa="null" titulo="Ganhos no mês" ganhos :etapas="etapas" :estado="kanban.ganhos"
       :totais="kanban.totaisDosGanhos()" :parcial="false" :arrastando-id="null" :buscando="!!busca.trim()"
-      vazio-texto="Nenhum negócio ganho neste mês." :indicadores="indicadores.porId.value"
+      :vazio-texto="`${textos.nenhum} ${textos.flexionar('ganho')} neste mês.`" :indicadores="indicadores.porId.value" :textos="textos"
       @mais="kanban.carregarMaisGanhos()" @abrir="abrir" @reabrir="reabrir" @recarregar="kanban.carregarTudo()"
     />
   </div>
-  <PerderNegocioModal v-model="perderAberto" :negocio-id="perdendo?.id ?? null" :titulo="perdendo?.titulo" :funil-id="funilId" @perdido="aposFechamento" />
-  <GanharNegocioModal v-model="ganharAberto" :negocio-id="ganhando?.id ?? null" :titulo="ganhando?.titulo" @ganho="aposFechamento" />
+  <PerderNegocioModal v-model="perderAberto" :negocio-id="perdendo?.id ?? null" :titulo="perdendo?.titulo" :funil-id="funilId" :funil="store.funilPorId(funilId)" @perdido="aposFechamento" />
+  <GanharNegocioModal v-model="ganharAberto" :negocio-id="ganhando?.id ?? null" :titulo="ganhando?.titulo" :funil="store.funilPorId(funilId)" @ganho="aposFechamento" />
 </template>
 
 <style scoped>

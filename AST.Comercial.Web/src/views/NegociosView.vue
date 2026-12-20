@@ -9,6 +9,7 @@ import { useFunisStore } from '@/stores/funis'
 import { useAuthStore } from '@/stores/auth'
 import { usePermissoes } from '@/composables/usePermissoes'
 import { lerCampo } from '@/composables/useFunilFormato'
+import { textosFunil } from '@/composables/textosFunil'
 import { filtroResponsaveis, type FiltroStatus } from '@/composables/useFunilKanban'
 import { montarQuery, odataQuery } from '@/services/api'
 
@@ -31,17 +32,31 @@ const colunasTabela: ColunaConfig[] = [
 
 // ---- preferências por usuário ----
 const chavePrefs = computed(() => `ast.negocios.prefs.${auth.usuario?.usuarioId ?? 'anon'}`)
-function lerPrefs(): { modo?: Modo; funilId?: number; escopo?: Escopo } {
+function lerPrefs(): { modo?: Modo; funilId?: number; escopo?: Escopo; tabelaTodos?: boolean } {
   try { return JSON.parse(localStorage.getItem(chavePrefs.value) ?? '{}') } catch { return {} }
 }
 const prefs = lerPrefs()
 const modo = ref<Modo>(prefs.modo === 'tabela' ? 'tabela' : 'funil')
 const funilId = ref<number | null>(prefs.funilId ?? null)
 const escopo = ref<Escopo>(prefs.escopo ?? 'equipe')
+/** Na tabela, "Todos os funis" lista os negócios de qualquer funil; o funil escolhido (funilId) fica guardado para o quadro. */
+const tabelaTodos = ref(prefs.tabelaTodos === true)
 const vendedorId = ref<number | null>(null)
-watch([modo, funilId, escopo], () => {
-  localStorage.setItem(chavePrefs.value, JSON.stringify({ modo: modo.value, funilId: funilId.value, escopo: escopo.value }))
+watch([modo, funilId, escopo, tabelaTodos], () => {
+  localStorage.setItem(chavePrefs.value, JSON.stringify({ modo: modo.value, funilId: funilId.value, escopo: escopo.value, tabelaTodos: tabelaTodos.value }))
 })
+/** Valor do seletor de funil: 0 = "Todos os funis" (só na tabela). */
+const funilSelecionado = computed<number | null>({
+  get: () => (modo.value === 'tabela' && tabelaTodos.value ? 0 : funilId.value),
+  set: (v) => {
+    if (v === 0) { tabelaTodos.value = true; return }
+    tabelaTodos.value = false
+    funilId.value = v
+  },
+})
+/** Funil que filtra a tabela (nulo = todos). */
+const funilDaTabela = computed(() => (tabelaTodos.value ? null : funilId.value))
+const filtroTabela = computed(() => (funilDaTabela.value ? `FunilId eq ${funilDaTabela.value}` : undefined))
 
 // ---- busca com debounce ----
 const buscaDigitada = ref('')
@@ -78,13 +93,14 @@ watch(escopo, () => { vendedorId.value = null })
 const toque = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(hover: none)').matches
 const textoEscopo = computed(() => {
   const v = vendedores.value.find((x) => x.id === vendedorId.value)
-  const base = v ? `Mostrando os negócios de ${v.nome}.` : ({
-    meus: 'Mostrando os seus negócios.',
-    equipe: 'Mostrando os negócios da sua equipe.',
-    todos: 'Mostrando todos os negócios que você pode ver.',
+  const t = textos.value
+  const base = v ? `Mostrando ${t.feminino ? 'as' : 'os'} ${t.pluralMin} de ${v.nome}.` : ({
+    meus: `Mostrando ${t.feminino ? 'as suas' : 'os seus'} ${t.pluralMin}.`,
+    equipe: `Mostrando ${t.feminino ? 'as' : 'os'} ${t.pluralMin} da sua equipe.`,
+    todos: `Mostrando ${t.feminino ? 'todas as' : 'todos os'} ${t.pluralMin} que você pode ver.`,
   })[escopo.value]
   if (modo.value !== 'funil') return base
-  return `${base} ${toque ? 'Use o menu ⋮ do card para mudar de etapa.' : 'Arraste os cards para avançar um negócio de etapa.'}`
+  return `${base} ${toque ? 'Use o menu ⋮ do card para mudar de etapa.' : `Arraste os cards para avançar ${t.feminino ? 'uma' : 'um'} ${t.singularMin} de etapa.`}`
 })
 
 // Negócios abertos por vendedor no funil (para o número ao lado do nome).
@@ -103,13 +119,18 @@ watch([funilId, () => (idsEscopo.value ?? []).join(',')], carregarContagens)
 
 // ---- visualizações permitidas pelo funil (Kanban e/ou Tabela; ao menos uma) ----
 const funilAtual = computed(() => store.funilPorId(funilId.value))
+/** Textos da tela: do funil selecionado (na tabela com "Todos os funis" valem os padrões). */
+const nomesFunil = computed(() => (modo.value === 'tabela' && tabelaTodos.value ? null : funilAtual.value))
+const textos = computed(() => textosFunil(nomesFunil.value))
+// O botão "Novo" do topo usa o nome do funil escolhido aqui.
+watch(nomesFunil, (f) => { store.funilSelecionadoId = f?.id ?? null }, { immediate: true })
 const permiteKanban = computed(() => funilAtual.value?.permiteKanban !== false)
 const permiteTabela = computed(() => funilAtual.value?.permiteTabela !== false)
 const trocaDeModo = computed(() => permiteKanban.value && permiteTabela.value)
 /** Abre na visualização preferida se o funil permitir; senão, na que ele permite. */
 function ajustarModo() {
   if (modo.value === 'funil' && !permiteKanban.value) modo.value = 'tabela'
-  else if (modo.value === 'tabela' && !permiteTabela.value) modo.value = 'funil'
+  else if (modo.value === 'tabela' && !permiteTabela.value && !tabelaTodos.value) modo.value = 'funil'
 }
 watch([funilId, permiteKanban, permiteTabela, () => store.carregado], ajustarModo)
 
@@ -172,13 +193,17 @@ watch(() => route.query.novo, abrirPorAtalho)
 <template>
   <div class="nv">
     <div class="nv-barra">
-      <h1>Fluxo de negócios</h1>
-      <select v-if="store.funis.length" v-model="funilId" class="nv-funil" aria-label="Funil" title="Etapas e regras do funil são configuradas pelo gestor">
-        <option v-for="f in store.funis" :key="f.id" :value="f.id">{{ f.nome }}</option>
-      </select>
+      <h1>Fluxo de {{ textos.pluralMin }}</h1>
+      <span v-if="store.funis.length" class="nv-funil-wrap">
+        <i v-if="nomesFunil && (textos.icone || textos.cor)" class="mdi nv-funil-ico" :class="textos.icone ?? 'mdi-filter-variant'" :style="textos.cor ? { color: textos.cor } : undefined" aria-hidden="true"></i>
+        <select v-model="funilSelecionado" class="nv-funil" aria-label="Funil" title="Etapas e regras do funil são configuradas pelo gestor">
+          <option v-if="modo === 'tabela'" :value="0">Todos os funis</option>
+          <option v-for="f in store.funis" :key="f.id" :value="f.id">{{ f.nome }}</option>
+        </select>
+      </span>
       <label class="nv-busca">
         <i class="mdi mdi-magnify" aria-hidden="true"></i>
-        <input v-model="buscaDigitada" type="search" placeholder="Pesquisar título ou cliente" aria-label="Pesquisar negócios" />
+        <input v-model="buscaDigitada" type="search" placeholder="Pesquisar título ou cliente" :aria-label="`Pesquisar ${textos.pluralMin}`" />
       </label>
       <span class="nv-espaco"></span>
       <select v-model="statusSel" class="nv-funil nv-status" aria-label="Situação">
@@ -188,13 +213,13 @@ watch(() => route.query.novo, abrirPorAtalho)
         <button type="button" :class="{ on: modo === 'funil' }" title="Funil" aria-label="Funil" @click="modo = 'funil'"><i class="mdi mdi-view-column-outline"></i></button>
         <button type="button" :class="{ on: modo === 'tabela' }" title="Tabela" aria-label="Tabela" @click="modo = 'tabela'"><i class="mdi mdi-table"></i></button>
       </div>
-      <button v-if="permissoes.pode('Negocio', 'criar')" class="nv-criar" type="button" @click="abrirNovo(null)"><i class="mdi mdi-plus" aria-hidden="true"></i> Criar</button>
+      <button v-if="permissoes.pode('Negocio', 'criar')" class="nv-criar" type="button" :title="textos.novo" @click="abrirNovo(null)"><i class="mdi mdi-plus" aria-hidden="true"></i> Criar</button>
     </div>
 
     <!-- Recorte e responsável numa linha só: os vendedores ficam num seletor (com a quantidade), não em botões que quebram a linha. -->
     <div class="nv-filtros">
       <div class="nv-seg" role="group" aria-label="Recorte">
-        <button v-for="o in ([['meus', 'Meus negócios'], ['equipe', 'Minha equipe'], ['todos', 'Todos']] as const)" :key="o[0]"
+        <button v-for="o in ([['meus', textos.meus], ['equipe', 'Minha equipe'], ['todos', 'Todos']] as const)" :key="o[0]"
           type="button" :class="{ on: escopo === o[0] }" :aria-pressed="escopo === o[0]" @click="escopo = o[0]">{{ o[1] }}</button>
       </div>
       <label v-if="escopo !== 'meus' && vendedores.length > 1" class="nv-resp">
@@ -218,8 +243,8 @@ watch(() => route.query.novo, abrirPorAtalho)
     </template>
 
     <TabelaEntidade
-      v-else ref="tabela" entidade="Negocio" endpoint="Negocios" titulo="Negócio" :colunas="colunasTabela"
-      :campos-busca="['Titulo']" placeholder-busca="Buscar negócio..." ordenacao-padrao="CriadoEm desc" sem-form-interno
+      v-else-if="store.carregado || store.erro" ref="tabela" entidade="Negocio" endpoint="Negocios" :titulo="textos.singular" :colunas="colunasTabela"
+      :filtro-base="filtroTabela" :campos-busca="['Titulo']" :placeholder-busca="`Buscar ${textos.singularMin}...`" ordenacao-padrao="CriadoEm desc" sem-form-interno
       @novo="abrirNovo(null)" @editar="(id: number) => router.push(`/negocios/${id}`)"
     />
 
@@ -248,6 +273,8 @@ watch(() => route.query.novo, abrirPorAtalho)
 .nv-barra { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 2px; }
 .nv-barra h1 { font-size: 18px; font-weight: 750; margin-right: 4px; white-space: nowrap; }
 .nv-funil { height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-surface); color: var(--text-primary); font-size: 13px; font-weight: 600; cursor: pointer; }
+.nv-funil-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.nv-funil-ico { font-size: 20px; line-height: 1; color: var(--text-secondary); }
 .nv-busca { display: flex; align-items: center; gap: 6px; height: 34px; width: 280px; max-width: 100%; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-surface); color: var(--text-muted); }
 .nv-busca:focus-within { border-color: var(--accent); }
 .nv-busca input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text-primary); font-size: 13px; outline: none; }

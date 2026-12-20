@@ -16,7 +16,7 @@ const campoNovo = ref<HTMLInputElement | null>(null)
 
 const selecionado = computed(() => funis.value.find((f) => f.id === selecionadoId.value) ?? null)
 
-const SELECT_FUNIL = 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas,ExigirContatoAoGanhar,ExigirItensAoGanhar,ExigirDadosClienteAoGanhar,ExigirMotivoAoPerder,GanharSomenteUltimaEtapa,UsuariosPermitidos,EquipesPermitidas,PerfisPermitidos,Remanejamento,FunisDestino,FormularioId,FormularioRapidoId,PodeGanhar,PodePerder,PodeGerarPropostas,PodeMesclarNegocios,PermiteKanban,PermiteTabela'
+const SELECT_FUNIL = 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas,ExigirContatoAoGanhar,ExigirItensAoGanhar,ExigirDadosClienteAoGanhar,ExigirMotivoAoPerder,GanharSomenteUltimaEtapa,UsuariosPermitidos,EquipesPermitidas,PerfisPermitidos,Remanejamento,FunisDestino,FormularioId,FormularioRapidoId,PodeGanhar,PodePerder,PodeGerarPropostas,PodeMesclarNegocios,PermiteKanban,PermiteTabela,NomeSingular,NomePlural,UnidadeFeminina,Icone,Cor,TextoGanhar,TextoPerder,CorGanhar,CorPerder'
 
 const ids = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number) : [])
 
@@ -45,6 +45,15 @@ function paraFunil(r: Registro): FunilReg {
     podeMesclarNegocios: campo(r, 'PodeMesclarNegocios') !== false,
     permiteKanban: campo(r, 'PermiteKanban') !== false,
     permiteTabela: campo(r, 'PermiteTabela') !== false,
+    nomeSingular: String(campo(r, 'NomeSingular') ?? ''),
+    nomePlural: String(campo(r, 'NomePlural') ?? ''),
+    unidadeFeminina: campo(r, 'UnidadeFeminina') === true,
+    icone: String(campo(r, 'Icone') ?? ''),
+    cor: String(campo(r, 'Cor') ?? ''),
+    textoGanhar: String(campo(r, 'TextoGanhar') ?? ''),
+    textoPerder: String(campo(r, 'TextoPerder') ?? ''),
+    corGanhar: String(campo(r, 'CorGanhar') ?? ''),
+    corPerder: String(campo(r, 'CorPerder') ?? ''),
   }
 }
 
@@ -113,7 +122,7 @@ onMounted(() => carregar())
       <ul v-else class="fa-itens">
         <li v-for="f in funis" :key="f.id">
           <button type="button" class="fa-item" :class="{ ativo: f.id === selecionadoId }" :aria-current="f.id === selecionadoId ? 'true' : undefined" @click="selecionadoId = f.id">
-            <i class="mdi mdi-filter-variant" aria-hidden="true"></i>
+            <i class="mdi" :class="f.icone || 'mdi-filter-variant'" :style="f.cor ? { color: f.cor } : undefined" aria-hidden="true"></i>
             <span>{{ f.nome }}</span>
           </button>
         </li>

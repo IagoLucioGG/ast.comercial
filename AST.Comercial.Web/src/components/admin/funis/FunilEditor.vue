@@ -7,6 +7,7 @@ import { useToast } from '@/composables/useToast'
 import ChecklistEtapaEditor from '@/components/admin/funis/ChecklistEtapaEditor.vue'
 import ListaMarcavel, { type ItemMarcavel } from '@/components/shared/ListaMarcavel.vue'
 import FunilStatusNegocio from '@/components/admin/funis/FunilStatusNegocio.vue'
+import { ICONES_FUNIL, textosFunil } from '@/composables/textosFunil'
 
 export interface FunilReg {
   id: number; nome: string; descricao: string; proibirRetorno: boolean; exigirTodas: boolean
@@ -19,6 +20,9 @@ export interface FunilReg {
   /** Opções do funil: o que se pode fazer com os negócios dele e as visualizações da tela de negócios. */
   podeGanhar: boolean; podePerder: boolean; podeGerarPropostas: boolean; podeMesclarNegocios: boolean
   permiteKanban: boolean; permiteTabela: boolean
+  /** Aparência e textos (vazio = padrão): nome da unidade, ícone e cor do funil, texto e cor dos botões de ganhar e perder. */
+  nomeSingular: string; nomePlural: string; unidadeFeminina: boolean; icone: string; cor: string
+  textoGanhar: string; textoPerder: string; corGanhar: string; corPerder: string
 }
 
 /** todosFunis: os demais funis, para a escolha dos destinos do remanejamento. */
@@ -51,6 +55,20 @@ const podeGerarPropostas = ref(true)
 const podeMesclarNegocios = ref(true)
 const permiteKanban = ref(true)
 const permiteTabela = ref(true)
+const nomeSingular = ref('')
+const nomePlural = ref('')
+const unidadeFeminina = ref(false)
+const icone = ref('')
+const cor = ref('')
+const textoGanhar = ref('')
+const textoPerder = ref('')
+const corGanhar = ref('')
+const corPerder = ref('')
+/** Como ficam os textos e botões com o que está digitado (sem salvar). */
+const previa = computed(() => textosFunil({
+  nomeSingular: nomeSingular.value, nomePlural: nomePlural.value, unidadeFeminina: unidadeFeminina.value, icone: icone.value, cor: cor.value,
+  textoGanhar: textoGanhar.value, textoPerder: textoPerder.value, corGanhar: corGanhar.value, corPerder: corPerder.value,
+}))
 const formulariosNegocio = ref<{ id: number; nome: string; padrao: boolean }[]>([])
 
 // Opções das listas de acesso (carregadas ao abrir o editor).
@@ -100,7 +118,11 @@ const sujo = computed(() =>
   || formularioId.value !== props.funil.formularioId || formularioRapidoId.value !== props.funil.formularioRapidoId
   || podeGanhar.value !== props.funil.podeGanhar || podePerder.value !== props.funil.podePerder
   || podeGerarPropostas.value !== props.funil.podeGerarPropostas || podeMesclarNegocios.value !== props.funil.podeMesclarNegocios
-  || permiteKanban.value !== props.funil.permiteKanban || permiteTabela.value !== props.funil.permiteTabela)
+  || permiteKanban.value !== props.funil.permiteKanban || permiteTabela.value !== props.funil.permiteTabela
+  || nomeSingular.value.trim() !== props.funil.nomeSingular || nomePlural.value.trim() !== props.funil.nomePlural
+  || unidadeFeminina.value !== props.funil.unidadeFeminina || icone.value !== props.funil.icone || cor.value.toUpperCase() !== props.funil.cor.toUpperCase()
+  || textoGanhar.value.trim() !== props.funil.textoGanhar || textoPerder.value.trim() !== props.funil.textoPerder
+  || corGanhar.value.toUpperCase() !== props.funil.corGanhar.toUpperCase() || corPerder.value.toUpperCase() !== props.funil.corPerder.toUpperCase())
 
 function preencher() {
   nome.value = props.funil.nome
@@ -125,6 +147,15 @@ function preencher() {
   podeMesclarNegocios.value = props.funil.podeMesclarNegocios
   permiteKanban.value = props.funil.permiteKanban
   permiteTabela.value = props.funil.permiteTabela
+  nomeSingular.value = props.funil.nomeSingular
+  nomePlural.value = props.funil.nomePlural
+  unidadeFeminina.value = props.funil.unidadeFeminina
+  icone.value = props.funil.icone
+  cor.value = props.funil.cor
+  textoGanhar.value = props.funil.textoGanhar
+  textoPerder.value = props.funil.textoPerder
+  corGanhar.value = props.funil.corGanhar
+  corPerder.value = props.funil.corPerder
 }
 
 async function carregarEtapas() {
@@ -148,6 +179,7 @@ async function salvarFunil() {
   if (!n) { toast.error('Informe o nome do funil.'); return }
   if (remanejamento.value === 'Lista' && !funisDestino.value.length) { toast.error('Escolha ao menos um funil de destino para o remanejamento.'); return }
   if (!permiteKanban.value && !permiteTabela.value) { toast.error('Marque ao menos uma visualização (Kanban ou Tabela).'); return }
+  if (!nomeSingular.value.trim() !== !nomePlural.value.trim()) { toast.error('Informe o nome no singular e no plural, ou deixe os dois em branco.'); return }
   salvandoFunil.value = true
   try {
     await odataRequest('PATCH', `Funis(${props.funil.id})`, {
@@ -159,6 +191,11 @@ async function salvarFunil() {
       FormularioId: formularioId.value, FormularioRapidoId: formularioRapidoId.value,
       PodeGanhar: podeGanhar.value, PodePerder: podePerder.value, PodeGerarPropostas: podeGerarPropostas.value, PodeMesclarNegocios: podeMesclarNegocios.value,
       PermiteKanban: permiteKanban.value, PermiteTabela: permiteTabela.value,
+      NomeSingular: nomeSingular.value.trim() || null, NomePlural: nomePlural.value.trim() || null,
+      UnidadeFeminina: nomeSingular.value.trim() !== '' && unidadeFeminina.value,
+      Icone: icone.value || null, Cor: cor.value || null,
+      TextoGanhar: textoGanhar.value.trim() || null, TextoPerder: textoPerder.value.trim() || null,
+      CorGanhar: corGanhar.value || null, CorPerder: corPerder.value || null,
     })
     toast.success('Funil salvo.')
     emit('alterado')
@@ -281,6 +318,74 @@ onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso(); vo
           <input v-model="descricao" type="text" maxlength="500" />
         </label>
       </div>
+      <fieldset class="fe-regras">
+        <legend>Aparência e textos</legend>
+        <div class="fe-grid3">
+          <label class="fe-campo">
+            <span>Nome da unidade no singular</span>
+            <input v-model="nomeSingular" type="text" maxlength="60" placeholder="Negócio" />
+          </label>
+          <label class="fe-campo">
+            <span>Nome da unidade no plural</span>
+            <input v-model="nomePlural" type="text" maxlength="60" placeholder="Negócios" />
+          </label>
+          <label class="fe-campo">
+            <span>Gênero</span>
+            <select v-model="unidadeFeminina" class="fe-in" :disabled="!nomeSingular.trim()">
+              <option :value="false">Masculino (o, um)</option>
+              <option :value="true">Feminino (a, uma)</option>
+            </select>
+          </label>
+        </div>
+        <p class="fe-dica">Aparece nos títulos, botões e avisos das telas deste funil. Ex.: "{{ previa.novo }}", "{{ previa.nenhum }} {{ previa.flexionar('aberto') }}". O menu lateral continua "Negócios".</p>
+        <div class="fe-campo">
+          <span id="fe-icone-rotulo">Ícone</span>
+          <div class="fe-icones" role="radiogroup" aria-labelledby="fe-icone-rotulo">
+            <button type="button" role="radio" class="fe-icone-op" :class="{ ativo: !icone }" :aria-checked="!icone" title="Padrão" aria-label="Padrão" @click="icone = ''"><i class="mdi mdi-cancel" aria-hidden="true"></i></button>
+            <button v-for="[valor, rotulo] in ICONES_FUNIL" :key="valor" type="button" role="radio" class="fe-icone-op" :class="{ ativo: icone === valor }"
+              :aria-checked="icone === valor" :aria-label="rotulo" :title="rotulo" @click="icone = valor"><i class="mdi" :class="valor" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <div class="fe-grid3">
+          <div class="fe-campo">
+            <span>Cor do funil</span>
+            <div class="fe-cor">
+              <input v-model="cor" type="color" aria-label="Cor do funil" />
+              <button v-if="cor" type="button" class="fe-link" @click="cor = ''">Sem cor</button>
+              <small v-else>Sem cor</small>
+            </div>
+          </div>
+        </div>
+        <div class="fe-grid3">
+          <label class="fe-campo">
+            <span>Texto do botão de ganhar</span>
+            <input v-model="textoGanhar" type="text" maxlength="30" placeholder="Ganhar" />
+          </label>
+          <div class="fe-campo">
+            <span>Cor do botão de ganhar</span>
+            <div class="fe-cor">
+              <input v-model="corGanhar" type="color" aria-label="Cor do botão de ganhar" />
+              <button v-if="corGanhar" type="button" class="fe-link" @click="corGanhar = ''">Cor padrão</button>
+              <small v-else>Cor padrão</small>
+            </div>
+          </div>
+          <span class="fe-previa"><button type="button" class="fe-previa-btn" :style="previa.corGanhar ? { borderColor: previa.corGanhar, color: previa.corGanhar } : { borderColor: '#22c55e', color: '#22c55e' }" tabindex="-1">{{ previa.ganhar }}</button></span>
+          <label class="fe-campo">
+            <span>Texto do botão de perder</span>
+            <input v-model="textoPerder" type="text" maxlength="30" placeholder="Perder" />
+          </label>
+          <div class="fe-campo">
+            <span>Cor do botão de perder</span>
+            <div class="fe-cor">
+              <input v-model="corPerder" type="color" aria-label="Cor do botão de perder" />
+              <button v-if="corPerder" type="button" class="fe-link" @click="corPerder = ''">Cor padrão</button>
+              <small v-else>Cor padrão</small>
+            </div>
+          </div>
+          <span class="fe-previa"><button type="button" class="fe-previa-btn" :style="previa.corPerder ? { borderColor: previa.corPerder, color: previa.corPerder } : { borderColor: '#ef4444', color: '#ef4444' }" tabindex="-1">{{ previa.perder }}</button></span>
+        </div>
+        <p class="fe-dica">Só muda o texto e a cor dos botões. Os status Ganho e Perdido continuam os mesmos no sistema.</p>
+      </fieldset>
       <fieldset class="fe-regras">
         <legend>Regras de movimentação</legend>
         <label class="fe-check">
@@ -436,6 +541,19 @@ onMounted(() => { preencher(); carregarEtapas(); void carregarOpcoesAcesso(); vo
 .fe { display: flex; flex-direction: column; gap: 16px; }
 .fe-card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
 .fe-card h3 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--text-muted); margin: 0 0 12px; }
+.fe-grid3 { display: grid; grid-template-columns: repeat(3, minmax(160px, 1fr)); gap: 12px; align-items: end; }
+.fe-dica { margin: 0; font-size: 12px; color: var(--text-muted); }
+.fe-icones { display: flex; flex-wrap: wrap; gap: 6px; }
+.fe-icone-op { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-primary); color: var(--text-secondary); font-size: 18px; cursor: pointer; }
+.fe-icone-op:hover { background: var(--bg-elevated); color: var(--text-primary); }
+.fe-icone-op.ativo { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.fe-cor { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.fe-cor input[type='color'] { width: 44px; height: 30px; padding: 2px; cursor: pointer; }
+.fe-cor small { color: var(--text-muted); }
+.fe-link { border: 0; background: none; color: var(--accent); font-size: 12px; cursor: pointer; padding: 0; }
+.fe-previa { display: flex; align-items: center; }
+.fe-previa-btn { padding: 6px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); font-size: 12px; font-weight: 600; pointer-events: none; }
+@media (max-width: 720px) { .fe-grid3 { grid-template-columns: 1fr; } }
 .fe-grid { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(200px, 2fr); gap: 12px; }
 .fe-campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
 .fe-campo input, .fe-in { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-primary); color: var(--text-primary); font-size: 13px; min-width: 0; }

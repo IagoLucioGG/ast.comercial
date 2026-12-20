@@ -1,13 +1,15 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { FunilItem } from '@/stores/funis'
 
-defineProps<{ funis: FunilItem[]; modelValue: number | null }>()
+const props = defineProps<{ funis: FunilItem[]; modelValue: number | null }>()
+const atual = computed(() => props.funis.find((f) => f.id === props.modelValue))
 const emit = defineEmits<{ 'update:modelValue': [id: number] }>()
 </script>
 
 <template>
   <label class="fs-wrap">
-    <i class="mdi mdi-filter-variant" aria-hidden="true"></i>
+    <i class="mdi" :class="atual?.icone || 'mdi-filter-variant'" :style="atual?.cor ? { color: atual.cor } : undefined" aria-hidden="true"></i>
     <span class="fs-sr">Funil</span>
     <select class="fs-select" :value="modelValue ?? ''" aria-label="Funil" @change="emit('update:modelValue', Number(($event.target as HTMLSelectElement).value))">
       <option v-for="f in funis" :key="f.id" :value="f.id">{{ f.nome }}</option>

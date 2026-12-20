@@ -16,7 +16,7 @@ const campoNovo = ref<HTMLInputElement | null>(null)
 
 const selecionado = computed(() => funis.value.find((f) => f.id === selecionadoId.value) ?? null)
 
-const SELECT_FUNIL = 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas,ExigirContatoAoGanhar,ExigirItensAoGanhar,ExigirDadosClienteAoGanhar,ExigirMotivoAoPerder,GanharSomenteUltimaEtapa,UsuariosPermitidos,EquipesPermitidas,PerfisPermitidos,Remanejamento,FunisDestino,FormularioId,FormularioRapidoId,PodeGanhar,PodePerder,PodeGerarPropostas,PodeMesclarNegocios,PermiteKanban,PermiteTabela,NomeSingular,NomePlural,UnidadeFeminina,Icone,Cor,TextoGanhar,TextoPerder,CorGanhar,CorPerder'
+const SELECT_FUNIL = 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas,ExigirContatoAoGanhar,ExigirItensAoGanhar,ExigirDadosClienteAoGanhar,ExigirMotivoAoPerder,GanharSomenteUltimaEtapa,UsuariosPermitidos,EquipesPermitidas,PerfisPermitidos,Remanejamento,FunisDestino,FormularioId,FormularioRapidoId,PodeGanhar,PodePerder,PodeGerarPropostas,PodeMesclarNegocios,PermiteKanban,PermiteTabela,NomeSingular,NomePlural,UnidadeFeminina,Icone,Cor,TextoGanhar,TextoPerder,CorGanhar,CorPerder,DestacarNaoLidos,AutomacoesComUsuarioAutomacao,AbrirJanelaProdutoAoAdicionar,AbrirPropostasEmTelaCheia,CamposCard'
 
 const ids = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number) : [])
 
@@ -54,6 +54,11 @@ function paraFunil(r: Registro): FunilReg {
     textoPerder: String(campo(r, 'TextoPerder') ?? ''),
     corGanhar: String(campo(r, 'CorGanhar') ?? ''),
     corPerder: String(campo(r, 'CorPerder') ?? ''),
+    destacarNaoLidos: campo(r, 'DestacarNaoLidos') === true,
+    automacoesComUsuarioAutomacao: campo(r, 'AutomacoesComUsuarioAutomacao') === true,
+    abrirJanelaProdutoAoAdicionar: campo(r, 'AbrirJanelaProdutoAoAdicionar') === true,
+    abrirPropostasEmTelaCheia: campo(r, 'AbrirPropostasEmTelaCheia') === true,
+    camposCard: Array.isArray(campo(r, 'CamposCard')) ? (campo(r, 'CamposCard') as unknown[]).map(String) : [],
   }
 }
 

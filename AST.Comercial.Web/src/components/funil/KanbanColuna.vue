@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import NegocioCard from '@/components/funil/NegocioCard.vue'
+import NegocioCard, { type CamposDoCard } from '@/components/funil/NegocioCard.vue'
 import { useFunisStore, type EtapaItem } from '@/stores/funis'
 import { formatarValor } from '@/composables/useFunilFormato'
 import type { EstadoColuna, TotalMoeda } from '@/composables/useFunilKanban'
@@ -22,6 +22,9 @@ const props = defineProps<{
   ganhos?: boolean
   /** Nome da unidade do funil ("negócio", "oportunidade"...); sem ele valem os padrões. */
   textos?: TextosFunil
+  /** Negócios com atualização não lida e campos do card configurados no funil. */
+  naoLidos?: number[]
+  camposDoCard?: CamposDoCard
 }>()
 
 const emit = defineEmits<{
@@ -82,7 +85,7 @@ function aoSoltar() {
       <template v-else>
         <NegocioCard
           v-for="c in estado.cards" :key="c.id" :card="c" :etapas="etapas" :arrastando="arrastandoId === c.id"
-          :indicador="indicadores?.[c.id]" :ganho="ganhos"
+          :indicador="indicadores?.[c.id]" :ganho="ganhos" :nao-lido="naoLidos?.includes(c.id)" :campos-do-card="camposDoCard"
           @abrir="emit('abrir', $event)" @mover="(id, e) => emit('mover', id, e)" @ganhar="emit('ganhar', $event)"
           @perder="emit('perder', $event)" @reabrir="emit('reabrir', $event)"
           @dragstart="(id, ev) => emit('iniciarArraste', id, ev)" @dragend="emit('fimArraste')"

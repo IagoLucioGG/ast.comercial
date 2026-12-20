@@ -43,6 +43,7 @@ public class MotorAutomacao(
         // para que os filtros globais (EmpresaId + Ativo) enxerguem apenas os dados dessa empresa.
         db.EmpresaIdAtual = fila.EmpresaId;
         db.UsuarioAtual = string.IsNullOrWhiteSpace(fila.DisparadoPor) ? "Automação" : $"Automação ({fila.DisparadoPor})";
+        await AplicarUsuarioAutomacaoDoFunilAsync(fila, cancellationToken);
 
         var automacao = await db.Automacoes
             .Include(a => a.Filtros)
@@ -153,6 +154,32 @@ public class MotorAutomacao(
     /// Os publicadores de evento não enviam DadosEvento, então o motor monta o snapshot atual do registro
     /// (campos escalares) para os filtros. DadosEvento, quando existir, sobrescreve as chaves coincidentes.
     /// </summary>
+    /// <summary>
+    /// Funil com a opção "Executar automações com o usuário de automação": as alterações do item (histórico, "alterado por",
+    /// não lido) saem no nome do usuário de automação da empresa. Sem a opção, segue "Automação" / "Automação (quem disparou)".
+    /// O funil vem do negócio do item (ou do negócio da atividade/proposta); itens de outras entidades não mudam.
+    /// </summary>
+    private async Task AplicarUsuarioAutomacaoDoFunilAsync(FilaAutomacao fila, CancellationToken ct)
+    {
+        if (fila.RegistroId is not long rid) return;
+        long? negocioId = fila.EntidadeAlvo switch
+        {
+            EntidadeAlvo.Negocio => rid,
+            EntidadeAlvo.Atividade => await db.Atividades.IgnoreQueryFilters().Where(a => a.Id == rid && a.EmpresaId == fila.EmpresaId)
+                .Select(a => a.NegocioId).FirstOrDefaultAsync(ct),
+            EntidadeAlvo.Proposta => await db.Propostas.IgnoreQueryFilters().Where(p => p.Id == rid && p.EmpresaId == fila.EmpresaId)
+                .Select(p => p.NegocioId).FirstOrDefaultAsync(ct),
+            _ => null,
+        };
+        if (negocioId is null) return;
+        var ligado = await db.Negocios.IgnoreQueryFilters()
+            .Where(n => n.Id == negocioId && n.EmpresaId == fila.EmpresaId && n.Funil.AutomacoesComUsuarioAutomacao)
+            .AnyAsync(ct);
+        if (!ligado) return;
+        db.UsuarioIdAtual = await Application.Servicos.UsuarioAutomacaoEmpresa.ObterOuCriarAsync(db, fila.EmpresaId, ct);
+        db.UsuarioNomeAtual = Application.Servicos.UsuarioAutomacaoEmpresa.Nome;
+        db.UsuarioAtual = Application.Servicos.UsuarioAutomacaoEmpresa.Nome;
+    }
     private async Task<Dictionary<string, string?>> MontarDadosAsync(FilaAutomacao fila, CancellationToken ct)
     {
         var dados = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -686,7 +713,7 @@ public class MotorAutomacao(
         db.RegistrosAlteracao.Add(new RegistroAlteracao
         {
             TipoInteracaoId = tipoId,
-            Usuario = "Automação",
+            Usuario = db.UsuarioIdAtual is null ? "Automação" : db.UsuarioAtual, // com o usuário de automação do funil, assina como ele
             Acao = "AutomacaoExecutada",
             EntidadeAlvo = fila.EntidadeAlvo,
             RegistroId = fila.RegistroId ?? 0,

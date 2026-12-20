@@ -85,6 +85,22 @@ public class Funil : EntidadeBase
     /// <summary>Cor do botão de perder, #RRGGBB.</summary>
     public string? CorPerder { get; set; }
 
+    /// <summary>Destaca, no card e na tabela, os negócios com atualização de outra pessoa depois da última abertura do usuário.</summary>
+    public bool DestacarNaoLidos { get; set; }
+    /// <summary>
+    /// Alterações das automações em negócios deste funil são registradas como o usuário de automação da empresa
+    /// (em vez de "Automação: {nome}" ou de quem disparou).
+    /// </summary>
+    public bool AutomacoesComUsuarioAutomacao { get; set; }
+    /// <summary>Depois de escolher o produto no negócio, abre o detalhe do item (quantidade, desconto, preço, partes do kit).</summary>
+    public bool AbrirJanelaProdutoAoAdicionar { get; set; }
+    /// <summary>O editor e o detalhe da proposta abrem em tela cheia (sem o menu), com botão de sair.</summary>
+    public bool AbrirPropostasEmTelaCheia { get; set; }
+    /// <summary>
+    /// Campos exibidos no card do kanban, em ordem (até <see cref="CamposCardFunil.Maximo"/>): chaves do sistema
+    /// (ver <see cref="CamposCardFunil.DoSistema"/>) ou <c>campo:{id}</c> de campo personalizado do negócio. Vazio = card padrão.
+    /// </summary>
+    public List<string> CamposCard { get; set; } = [];
     /// <summary>Restringe quem vê o funil (alguma das listas preenchida)?</summary>
     public bool TemRestricaoDeAcesso() => UsuariosPermitidos.Count + EquipesPermitidas.Count + PerfisPermitidos.Count > 0;
 

@@ -75,6 +75,11 @@ public class Usuario : EntidadeBase
     /// </summary>
     public bool DeduplicarCriacao { get; set; }
 
+    /// <summary>
+    /// Usuário técnico da empresa que assina as alterações das automações dos funis com essa opção. Tipo Integração,
+    /// sem senha nem token (não entra), oculto das listas de usuários. Um por empresa.
+    /// </summary>
+    public bool UsuarioAutomacao { get; set; }
     public long? CargoId { get; set; }
     public Cargo? Cargo { get; set; }
 

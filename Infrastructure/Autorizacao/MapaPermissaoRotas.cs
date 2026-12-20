@@ -386,6 +386,10 @@ public static partial class MapaPermissaoRotas
         if (seg.Length < 2) return RegraRota.Livre;
 
         var recurso = seg[1].ToLowerInvariant();
+        // Marcar o negócio como lido (api/negocios/{id}/lido) só grava a leitura do próprio usuário: basta poder ver negócios.
+        if (recurso == "negocios" && seg.Length == 4 && seg[3].Equals("lido", StringComparison.OrdinalIgnoreCase)
+            && metodo.Equals("POST", StringComparison.OrdinalIgnoreCase))
+            return new RegraRota(TipoRegra.Entidade, AcaoPermissao.Ver, CatalogoEntidades.Negocio);
         switch (recurso)
         {
             // Aparência: todos leem (o app se veste com a marca); só o Administrador altera.

@@ -12,6 +12,7 @@ import { lerCampo } from '@/composables/useFunilFormato'
 import { textosFunil } from '@/composables/textosFunil'
 import { filtroResponsaveis, type FiltroStatus } from '@/composables/useFunilKanban'
 import { montarQuery, odataQuery } from '@/services/api'
+import { filtroPorIds, useNegociosNaoLidos } from '@/composables/useNegociosNaoLidos'
 
 type Modo = 'funil' | 'tabela'
 type Escopo = 'meus' | 'equipe' | 'todos'
@@ -56,7 +57,10 @@ const funilSelecionado = computed<number | null>({
 })
 /** Funil que filtra a tabela (nulo = todos). */
 const funilDaTabela = computed(() => (tabelaTodos.value ? null : funilId.value))
-const filtroTabela = computed(() => (funilDaTabela.value ? `FunilId eq ${funilDaTabela.value}` : undefined))
+const filtroTabela = computed(() => {
+  const partes = [funilDaTabela.value ? `FunilId eq ${funilDaTabela.value}` : '', filtroNovidades.value ?? ''].filter(Boolean)
+  return partes.length ? partes.join(' and ') : undefined
+})
 
 // ---- busca com debounce ----
 const buscaDigitada = ref('')
@@ -124,6 +128,22 @@ const nomesFunil = computed(() => (modo.value === 'tabela' && tabelaTodos.value 
 const textos = computed(() => textosFunil(nomesFunil.value))
 // O botão "Novo" do topo usa o nome do funil escolhido aqui.
 watch(nomesFunil, (f) => { store.funilSelecionadoId = f?.id ?? null }, { immediate: true })
+// ---- negócios com atualização não lida (opção do funil) e filtro "Com novidades" ----
+const naoLidos = useNegociosNaoLidos()
+/** Na tabela com "Todos os funis" vale se algum funil destaca; no resto, o funil escolhido. */
+const destaqueAtivo = computed(() => (modo.value === 'tabela' && tabelaTodos.value
+  ? store.funis.some((f) => f.destacarNaoLidos)
+  : funilAtual.value?.destacarNaoLidos === true))
+const idsNaoLidos = computed(() => (destaqueAtivo.value ? naoLidos.ids.value : []))
+const comNovidades = ref(false)
+const apenasNovidades = computed(() => destaqueAtivo.value && comNovidades.value)
+const filtroNovidades = computed(() => (apenasNovidades.value ? filtroPorIds(idsNaoLidos.value) : undefined))
+function carregarNaoLidos() {
+  if (!destaqueAtivo.value) { naoLidos.ids.value = []; return }
+  naoLidos.carregar(modo.value === 'tabela' && tabelaTodos.value ? null : funilId.value)
+}
+watch([funilId, modo, tabelaTodos, destaqueAtivo], carregarNaoLidos, { immediate: true })
+watch(destaqueAtivo, (v) => { if (!v) comNovidades.value = false })
 const permiteKanban = computed(() => funilAtual.value?.permiteKanban !== false)
 const permiteTabela = computed(() => funilAtual.value?.permiteTabela !== false)
 const trocaDeModo = computed(() => permiteKanban.value && permiteTabela.value)
@@ -182,6 +202,7 @@ const negocioAberto = computed<number | null>(() => {
 })
 const indicadorAberto = computed(() => (negocioAberto.value ? quadro.value?.indicadores?.[negocioAberto.value] ?? null : null))
 function fecharDrawer() {
+  carregarNaoLidos()
   const { negocio: _x, ...resto } = route.query
   router.replace({ query: resto })
 }
@@ -222,6 +243,13 @@ watch(() => route.query.novo, abrirPorAtalho)
         <button v-for="o in ([['meus', textos.meus], ['equipe', 'Minha equipe'], ['todos', 'Todos']] as const)" :key="o[0]"
           type="button" :class="{ on: escopo === o[0] }" :aria-pressed="escopo === o[0]" @click="escopo = o[0]">{{ o[1] }}</button>
       </div>
+      <button
+        v-if="destaqueAtivo" type="button" class="nv-chip" :class="{ on: comNovidades }" :aria-pressed="comNovidades"
+        title="Só os negócios com atualização que você ainda não viu" @click="comNovidades = !comNovidades"
+      >
+        <i class="mdi mdi-bell-badge-outline" aria-hidden="true"></i> Com novidades
+        <span class="nv-chip-qtd">{{ idsNaoLidos.length }}</span>
+      </button>
       <label v-if="escopo !== 'meus' && vendedores.length > 1" class="nv-resp">
         <i class="mdi mdi-account-outline" aria-hidden="true"></i>
         <select v-model="vendedorId" aria-label="Responsável">
@@ -239,12 +267,15 @@ watch(() => route.query.novo, abrirPorAtalho)
         <button type="button" class="nv-criar" @click="iniciar(true)">Tentar de novo</button>
       </div>
       <div v-else-if="!store.funis.length" class="nv-estado"><p>Nenhum funil cadastrado. Crie um funil em Configurações → Funis.</p></div>
-      <KanbanBoard v-else ref="quadro" :funil-id="funilId" :busca="busca" :status="statusSel" :responsaveis="responsaveis" @novo="abrirNovo" />
+      <KanbanBoard
+        v-else ref="quadro" :funil-id="funilId" :busca="busca" :status="statusSel" :responsaveis="responsaveis"
+        :nao-lidos="idsNaoLidos" :apenas-ids="apenasNovidades ? idsNaoLidos : null" @novo="abrirNovo"
+      />
     </template>
 
     <TabelaEntidade
       v-else-if="store.carregado || store.erro" ref="tabela" entidade="Negocio" endpoint="Negocios" :titulo="textos.singular" :colunas="colunasTabela"
-      :filtro-base="filtroTabela" :campos-busca="['Titulo']" :placeholder-busca="`Buscar ${textos.singularMin}...`" ordenacao-padrao="CriadoEm desc" sem-form-interno
+      :filtro-base="filtroTabela" :campos-busca="['Titulo']" :placeholder-busca="`Buscar ${textos.singularMin}...`" ordenacao-padrao="CriadoEm desc" sem-form-interno :destaque-ids="idsNaoLidos"
       @novo="abrirNovo(null)" @editar="(id: number) => router.push(`/negocios/${id}`)"
     />
 

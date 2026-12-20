@@ -89,6 +89,60 @@ public class IndicadoresNegocioServico(AppDbContext db, IFilaAutomacaoPublicador
         return resultado;
     }
 
+    public async Task<IReadOnlyDictionary<long, IReadOnlyDictionary<long, string>>> CamposCardAsync(
+        IReadOnlyCollection<long> ids, IReadOnlyCollection<long> campoIds, CancellationToken ct = default)
+    {
+        var negocios = ids.Distinct().Take(MaximoPorConsulta).ToList();
+        var campos = campoIds.Distinct().Take(CamposCardFunil.Maximo).ToList();
+        if (negocios.Count == 0 || campos.Count == 0) return new Dictionary<long, IReadOnlyDictionary<long, string>>();
+        var admin = db.PerfilAtual == PerfilUsuario.Administrador;
+        // Campo com restrição de quem vê (usuários, equipes, perfis) não sai no card para quem não é administrador.
+        var permitidos = await db.Campos.AsNoTracking()
+            .Where(c => campos.Contains(c.Id) && c.EntidadeAlvo == EntidadeAlvo.Negocio && !c.Nativo && c.Visivel
+                && (admin || c.VisivelParaUsuarios.Count + c.VisivelParaEquipes.Count + c.VisivelParaPerfis.Count == 0))
+            .Select(c => new { c.Id, c.Tipo }).ToListAsync(ct);
+        var tipos = permitidos.ToDictionary(c => c.Id, c => c.Tipo);
+        if (tipos.Count == 0) return new Dictionary<long, IReadOnlyDictionary<long, string>>();
+        var valores = await db.ValoresCampo.AsNoTracking()
+            .Where(v => v.EntidadeAlvo == EntidadeAlvo.Negocio && negocios.Contains(v.RegistroId) && tipos.Keys.Contains(v.CampoId)
+                && db.Negocios.Any(n => n.Id == v.RegistroId))
+            .ToListAsync(ct);
+        var cultura = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        var resultado = new Dictionary<long, IReadOnlyDictionary<long, string>>();
+        foreach (var porNegocio in valores.GroupBy(v => v.RegistroId))
+        {
+            var mapa = new Dictionary<long, string>();
+            foreach (var porCampo in porNegocio.GroupBy(v => v.CampoId))
+            {
+                var textos = porCampo.Select(v => TextoDoValor(v, tipos[porCampo.Key], cultura)).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct().ToList();
+                if (textos.Count > 0) mapa[porCampo.Key] = string.Join(", ", textos);
+            }
+            if (mapa.Count > 0) resultado[porNegocio.Key] = mapa;
+        }
+        return resultado;
+    }
+    /// <summary>Texto curto do valor de um campo, para o card (listas e múltiplos valores viram "a, b").</summary>
+    private static string? TextoDoValor(ValorCampo v, TipoCampo tipo, System.Globalization.CultureInfo cultura)
+    {
+        string? Curto(string? t) => t is { Length: > 120 } ? t[..119] + "…" : t;
+        if (tipo is TipoCampo.Html or TipoCampo.Imagem) return null;
+        if (v.ValorBooleano is { } b) return b ? "Sim" : "Não";
+        if (v.ValorDataHora is { } d) return tipo == TipoCampo.DataHora ? d.ToString("dd/MM/yyyy HH:mm", cultura) : d.ToString("dd/MM/yyyy", cultura);
+        if (v.ValorDecimal is { } m)
+            return tipo switch
+            {
+                TipoCampo.Moeda => m.ToString("N2", cultura),
+                TipoCampo.Percentagem => m.ToString("0.##", cultura) + "%",
+                _ => m.ToString("0.##########", cultura),
+            };
+        if (v.ValorInteiro is { } i) return i.ToString(cultura);
+        if (tipo == TipoCampo.MultiLista && !string.IsNullOrWhiteSpace(v.ValorTextoGrande))
+        {
+            try { return Curto(string.Join(", ", System.Text.Json.JsonSerializer.Deserialize<List<string>>(v.ValorTextoGrande) ?? [])); }
+            catch (System.Text.Json.JsonException) { return Curto(v.ValorTextoGrande); }
+        }
+        return Curto(v.ValorTexto ?? v.ValorTextoGrande ?? v.OpcaoValorNome ?? v.UsuarioValorNome ?? v.ClienteValorNome ?? v.ProdutoValorNome);
+    }
     public async Task<IReadOnlyList<EtiquetaResumoDto>> DefinirEtiquetasAsync(long negocioId, IReadOnlyCollection<long> etiquetaIds, CancellationToken ct = default)
     {
         var negocio = await db.Negocios.FirstOrDefaultAsync(n => n.Id == negocioId, ct)

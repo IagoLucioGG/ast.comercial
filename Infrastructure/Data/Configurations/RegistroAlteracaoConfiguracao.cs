@@ -23,6 +23,7 @@ public class RegistroAlteracaoConfiguracao : IEntityTypeConfiguration<RegistroAl
         builder.HasIndex(r => r.TipoInteracaoId);
         builder.HasIndex(r => new { r.EntidadeAlvo, r.RegistroId });
         builder.HasIndex(r => r.Usuario);
+        builder.HasIndex(r => new { r.NegocioId, r.Id });
         builder.HasIndex(r => new { r.EmpresaId, r.DataHora });
     }
 }

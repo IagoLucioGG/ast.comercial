@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { useFunisStore, type EtapaItem } from '@/stores/funis'
-import { formatarValor, iniciais } from '@/composables/useFunilFormato'
+import { formatarData, formatarValor, iniciais } from '@/composables/useFunilFormato'
+import { cardPadrao, idDoCampoCard } from '@/composables/camposCard'
 import type { CardNegocio } from '@/composables/useFunilKanban'
 import type { IndicadorNegocio } from '@/composables/useIndicadoresNegocio'
 import { corEtiqueta } from '@/composables/useIndicadoresNegocio'
@@ -11,7 +12,15 @@ import { estiloAcao, textosFunil } from '@/composables/textosFunil'
 /** Progresso do checklist da etapa atual do negócio (mantido para compatibilidade). */
 export interface ProgressoChecklist { total: number; concluidos: number; obrigatoriosPendentes: number }
 
-const props = defineProps<{ card: CardNegocio; etapas: EtapaItem[]; arrastando?: boolean; indicador?: IndicadorNegocio | null; ganho?: boolean }>()
+/** Campos do card configurados no funil: chaves em ordem, nomes e valores dos campos personalizados. Sem chaves = card padrão. */
+export interface CamposDoCard { chaves: string[]; nomes: Record<number, string>; valores: Record<number, Record<number, string>> }
+
+const props = defineProps<{
+  card: CardNegocio; etapas: EtapaItem[]; arrastando?: boolean; indicador?: IndicadorNegocio | null; ganho?: boolean
+  /** Atualização de outra pessoa depois da última abertura (funil com "Destacar negócios com atualização não lida"). */
+  naoLido?: boolean
+  camposDoCard?: CamposDoCard
+}>()
 const emit = defineEmits<{
   abrir: [id: number]
   mover: [id: number, etapaId: number]
@@ -60,6 +69,16 @@ const naEtapa = computed(() => {
   const d = i.diasNaEtapa
   return { texto: d === 0 ? 'Entrou hoje na etapa' : `${d === 1 ? '1 dia' : `${d} dias`} na etapa`, vencido: i.prazoEtapaVencido === true, prazo: i.prazoEtapaDias ?? null }
 })
+const padrao = computed(() => cardPadrao(props.camposDoCard?.chaves))
+const previsao = computed(() => formatarData(props.card.previsaoFechamento))
+const criadoEm = computed(() => formatarData(props.card.criadoEm))
+const proxima = computed(() => props.indicador?.proximaAtividade ?? null)
+/** Valor de um campo personalizado do card (vazio = não mostra). */
+function valorCampo(chave: string): string {
+  const id = idDoCampoCard(chave)
+  return id === null ? '' : (props.camposDoCard?.valores[props.card.id]?.[id] ?? '')
+}
+const nomeCampo = (chave: string) => props.camposDoCard?.nomes[idDoCampoCard(chave) ?? 0] ?? ''
 const titulo = computed(() => {
   const partes = [props.card.titulo]
   if (props.card.clienteNome) partes.push(props.card.clienteNome)
@@ -132,6 +151,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', foraDoMenu))
     @dragstart="emit('dragstart', card.id, $event)" @dragend="emit('dragend')" @click="emit('abrir', card.id)"
   >
     <div class="nc-l1">
+      <span v-if="naoLido" class="nc-novo" title="Atualização não lida" role="img" aria-label="Atualização não lida"></span>
       <button class="nc-titulo" type="button" @click.stop="emit('abrir', card.id)">{{ card.titulo }}</button>
       <span v-if="selo" class="nc-selo" :class="selo.classe" :title="'dica' in selo ? selo.dica : undefined">{{ selo.texto }}</span>
       <button
@@ -139,19 +159,50 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', foraDoMenu))
         :aria-label="`Ações ${textos.feminino ? 'da' : 'do'} ${textos.singularMin} ${card.titulo}`" @click.stop="aberto ? fecharMenu() : abrirMenu()"
       ><i class="mdi mdi-dots-vertical" aria-hidden="true"></i></button>
     </div>
-    <p v-if="card.clienteNome" class="nc-cliente">{{ card.clienteNome }}</p>
-    <div class="nc-l3">
-      <span v-if="card.responsavelNome" class="av-iniciais nc-av" :aria-label="`Responsável: ${card.responsavelNome}`">{{ respIniciais }}</span>
-      <span v-if="saude !== null" class="nc-saude" :class="nivel" :aria-label="`Saúde ${saude}%`"><i></i>{{ saude }}%</span>
-      <span class="nc-valor">{{ valorTxt }}</span>
-    </div>
-    <p v-if="naEtapa" class="nc-etapa" :class="{ vencido: naEtapa.vencido }" :title="naEtapa.prazo ? `Prazo da etapa: ${naEtapa.prazo} dias` : undefined">
-      <i class="mdi" :class="naEtapa.vencido ? 'mdi-clock-alert-outline' : 'mdi-clock-outline'" aria-hidden="true"></i>
-      {{ naEtapa.texto }}<template v-if="naEtapa.vencido"> · Prazo da etapa vencido</template>
-    </p>
-    <div v-if="etiquetas.length" class="nc-etq">
-      <span v-for="e in etiquetas.slice(0, 3)" :key="e.id" class="nc-tag" :style="corEtiqueta(e.cor)">{{ e.nome }}</span>
-      <span v-if="etiquetas.length > 3" class="nc-tag">+{{ etiquetas.length - 3 }}</span>
+    <template v-if="padrao">
+      <p v-if="card.clienteNome" class="nc-cliente">{{ card.clienteNome }}</p>
+      <div class="nc-l3">
+        <span v-if="card.responsavelNome" class="av-iniciais nc-av" :aria-label="`Responsável: ${card.responsavelNome}`">{{ respIniciais }}</span>
+        <span v-if="saude !== null" class="nc-saude" :class="nivel" :aria-label="`Saúde ${saude}%`"><i></i>{{ saude }}%</span>
+        <span class="nc-valor">{{ valorTxt }}</span>
+      </div>
+      <p v-if="naEtapa" class="nc-etapa" :class="{ vencido: naEtapa.vencido }" :title="naEtapa.prazo ? `Prazo da etapa: ${naEtapa.prazo} dias` : undefined">
+        <i class="mdi" :class="naEtapa.vencido ? 'mdi-clock-alert-outline' : 'mdi-clock-outline'" aria-hidden="true"></i>
+        {{ naEtapa.texto }}<template v-if="naEtapa.vencido"> · Prazo da etapa vencido</template>
+      </p>
+      <div v-if="etiquetas.length" class="nc-etq">
+        <span v-for="e in etiquetas.slice(0, 3)" :key="e.id" class="nc-tag" :style="corEtiqueta(e.cor)">{{ e.nome }}</span>
+        <span v-if="etiquetas.length > 3" class="nc-tag">+{{ etiquetas.length - 3 }}</span>
+      </div>
+    </template>
+    <!-- Card configurado no funil: os campos escolhidos, na ordem escolhida. -->
+    <div v-else class="nc-campos">
+      <template v-for="chave in camposDoCard?.chaves" :key="chave">
+        <p v-if="chave === 'cliente' && card.clienteNome" class="nc-cliente">{{ card.clienteNome }}</p>
+        <p v-else-if="chave === 'responsavel' && card.responsavelNome" class="nc-campo">
+          <span class="av-iniciais nc-av" aria-hidden="true">{{ respIniciais }}</span> {{ card.responsavelNome }}
+        </p>
+        <p v-else-if="chave === 'saude' && saude !== null" class="nc-campo">
+          <span class="nc-saude" :class="nivel"><i></i>Saúde {{ saude }}%</span>
+        </p>
+        <p v-else-if="chave === 'valor'" class="nc-campo"><span class="nc-valor nc-valor-linha">{{ valorTxt }}</span></p>
+        <p v-else-if="chave === 'diasEtapa' && naEtapa" class="nc-etapa" :class="{ vencido: naEtapa.vencido }" :title="naEtapa.prazo ? `Prazo da etapa: ${naEtapa.prazo} dias` : undefined">
+          <i class="mdi" :class="naEtapa.vencido ? 'mdi-clock-alert-outline' : 'mdi-clock-outline'" aria-hidden="true"></i>
+          {{ naEtapa.texto }}<template v-if="naEtapa.vencido"> · Prazo da etapa vencido</template>
+        </p>
+        <div v-else-if="chave === 'etiquetas' && etiquetas.length" class="nc-etq">
+          <span v-for="e in etiquetas.slice(0, 3)" :key="e.id" class="nc-tag" :style="corEtiqueta(e.cor)">{{ e.nome }}</span>
+          <span v-if="etiquetas.length > 3" class="nc-tag">+{{ etiquetas.length - 3 }}</span>
+        </div>
+        <p v-else-if="chave === 'previsao' && previsao" class="nc-campo"><i class="mdi mdi-calendar-outline" aria-hidden="true"></i> Previsão: {{ previsao }}</p>
+        <p v-else-if="chave === 'criadoEm' && criadoEm" class="nc-campo"><i class="mdi mdi-calendar-plus" aria-hidden="true"></i> Criado em {{ criadoEm }}</p>
+        <p v-else-if="chave === 'proximaAtividade' && proxima" class="nc-campo" :title="proxima.titulo">
+          <i class="mdi mdi-calendar-check-outline" aria-hidden="true"></i> {{ proxima.titulo }}<template v-if="proxima.dataVencimento"> · {{ formatarData(proxima.dataVencimento) }}</template>
+        </p>
+        <p v-else-if="valorCampo(chave)" class="nc-campo" :title="`${nomeCampo(chave)}: ${valorCampo(chave)}`">
+          <span class="nc-campo-rotulo">{{ nomeCampo(chave) }}:</span> {{ valorCampo(chave) }}
+        </p>
+      </template>
     </div>
 
     <Teleport to="body">
@@ -188,6 +239,11 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', foraDoMenu))
 .nc.arrastando { opacity: .4; }
 .nc.fechado { cursor: pointer; }
 .nc-l1 { display: flex; align-items: flex-start; gap: 6px; }
+.nc-novo { flex-shrink: 0; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--accent); }
+.nc-campos { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.nc-campo { display: flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-campo-rotulo { color: var(--text-muted); }
+.nc-valor-linha { margin-left: 0; }
 .nc-titulo { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: var(--text-primary); font-size: 13px; font-weight: 650; line-height: 1.3; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nc-titulo:hover { color: var(--accent); }
 .nc-selo { flex-shrink: 0; padding: 1px 7px; border-radius: 6px; background: var(--bg-elevated); color: var(--text-secondary); font-size: 10.5px; font-weight: 700; line-height: 16px; }

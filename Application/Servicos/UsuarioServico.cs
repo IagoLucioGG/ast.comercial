@@ -28,7 +28,7 @@ public class UsuarioServico(AppDbContext db, IPermissaoServico permissoes, Senha
 
     // Inclui inativos (a tela de administração precisa reativar). Sempre restrito à empresa atual.
     public IQueryable<Usuario> ObterTodosInclusiveInativos()
-        => db.Usuarios.IgnoreQueryFilters().AsNoTracking().Where(u => u.EmpresaId == db.EmpresaIdAtual);
+        => db.Usuarios.IgnoreQueryFilters().AsNoTracking().Where(u => u.EmpresaId == db.EmpresaIdAtual && !u.UsuarioAutomacao);
 
     public async Task<Usuario?> ObterPorIdAsync(long id, CancellationToken ct = default)
         => await db.Usuarios.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct);

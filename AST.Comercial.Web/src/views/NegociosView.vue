@@ -101,6 +101,18 @@ async function carregarContagens() {
 }
 watch([funilId, () => (idsEscopo.value ?? []).join(',')], carregarContagens)
 
+// ---- visualizações permitidas pelo funil (Kanban e/ou Tabela; ao menos uma) ----
+const funilAtual = computed(() => store.funilPorId(funilId.value))
+const permiteKanban = computed(() => funilAtual.value?.permiteKanban !== false)
+const permiteTabela = computed(() => funilAtual.value?.permiteTabela !== false)
+const trocaDeModo = computed(() => permiteKanban.value && permiteTabela.value)
+/** Abre na visualização preferida se o funil permitir; senão, na que ele permite. */
+function ajustarModo() {
+  if (modo.value === 'funil' && !permiteKanban.value) modo.value = 'tabela'
+  else if (modo.value === 'tabela' && !permiteTabela.value) modo.value = 'funil'
+}
+watch([funilId, permiteKanban, permiteTabela, () => store.carregado], ajustarModo)
+
 // ---- funis ----
 function garantirFunil() {
   if (!store.funis.length) { funilId.value = null; return }
@@ -109,6 +121,7 @@ function garantirFunil() {
 async function iniciar(forcar = false) {
   await Promise.all([store.carregar(forcar), permissoes.carregar()])
   garantirFunil()
+  ajustarModo()
   carregarContagens()
 }
 
@@ -171,7 +184,7 @@ watch(() => route.query.novo, abrirPorAtalho)
       <select v-model="statusSel" class="nv-funil nv-status" aria-label="Situação">
         <option v-for="o in opcoesStatus" :key="o.valor" :value="o.valor">{{ o.rotulo }}</option>
       </select>
-      <div class="nv-seg nv-modos" role="group" aria-label="Modo de visualização">
+      <div v-if="trocaDeModo" class="nv-seg nv-modos" role="group" aria-label="Modo de visualização">
         <button type="button" :class="{ on: modo === 'funil' }" title="Funil" aria-label="Funil" @click="modo = 'funil'"><i class="mdi mdi-view-column-outline"></i></button>
         <button type="button" :class="{ on: modo === 'tabela' }" title="Tabela" aria-label="Tabela" @click="modo = 'tabela'"><i class="mdi mdi-table"></i></button>
       </div>

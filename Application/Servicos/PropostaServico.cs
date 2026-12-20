@@ -85,6 +85,7 @@ public partial class PropostaServico(
         var (tipoAntes, prefixoAntes, numeroAntes, revisaoAntes, ultimaAntes, ultimaIdAntes, templateAntes) =
             (entidade.Tipo, entidade.Prefixo, entidade.Numero, entidade.Revisao, entidade.UltimaRevisao, entidade.UltimaRevisaoId, entidade.IsTemplate);
         var (clienteAntes, contatoAntes, modeloAntes) = (entidade.ClienteId, entidade.PessoaContatoId, entidade.ModeloDocumentoId);
+        var negocioAntes = entidade.NegocioId;
         var aberturasAntes = entidade.AberturasExternas;
         var aceiteAntes = (entidade.AssinaturaAceite, entidade.AceiteDocumentoHash, entidade.AceiteNavegador);
         var avisosAntes = (entidade.AvisoVencimentoEm, entidade.ExpiracaoNotificadaEm, entidade.DataExpiracao);
@@ -103,7 +104,8 @@ public partial class PropostaServico(
         if (entidade.ClienteId != clienteAntes && entidade.PessoaContatoId == contatoAntes) entidade.PessoaContatoId = null;
         try
         {
-            await ValidarVinculosAsync(entidade, ct, modeloAntes);
+            // O funil só barra proposta nova num negócio: editar proposta que já existe no negócio segue valendo.
+            await ValidarVinculosAsync(entidade, ct, modeloAntes, validarFunil: entidade.NegocioId != negocioAntes);
             if (!entidade.IsTemplate && entidade.Numero != numeroAntes)
             {
                 if (await TemOutrasRevisoesAsync(entidade, numeroAntes, ct))

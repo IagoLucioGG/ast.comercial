@@ -106,6 +106,16 @@ public sealed class ApiFixture : IAsyncLifetime
         return await acao(db);
     }
 
+    /// <summary>Executa algo com os serviços da API num escopo próprio (sem empresa definida, como os serviços de fundo).</summary>
+    public async Task<T> NoEscopoAsync<T>(Func<IServiceProvider, Task<T>> acao)
+    {
+        using var escopo = _fabrica.Services.CreateScope();
+        return await acao(escopo.ServiceProvider);
+    }
+
+    public Task NoEscopoAsync(Func<IServiceProvider, Task> acao)
+        => NoEscopoAsync(async sp => { await acao(sp); return true; });
+
     public Task NoBancoAsync(long empresaId, Func<AppDbContext, Task> acao)
         => NoBancoAsync(empresaId, async db => { await acao(db); return true; });
 

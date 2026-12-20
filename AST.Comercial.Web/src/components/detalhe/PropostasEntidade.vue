@@ -12,6 +12,8 @@ const props = defineProps<{
   paiId: number
   /** Ids extras enviados na rota "Nova proposta". */
   novaQuery: Record<string, string | number>
+  /** Esconde "Nova proposta" (ex.: o funil do negócio não permite gerar propostas). */
+  semNova?: boolean
 }>()
 
 const itens = ref<Registro[]>([])
@@ -49,7 +51,7 @@ onMounted(carregar)
 <template>
   <div>
     <div class="pe-barra">
-      <RouterLink class="pe-novo" :to="rotaNova"><i class="mdi mdi-plus"></i> Nova proposta</RouterLink>
+      <RouterLink v-if="!semNova" class="pe-novo" :to="rotaNova"><i class="mdi mdi-plus"></i> Nova proposta</RouterLink>
     </div>
     <DetalheEstado :carregando="carregando" :erro="erro" :vazio="!itens.length" texto-vazio="Nenhuma proposta vinculada." icone="mdi-file-document-outline" @tentar="carregar">
       <div class="pe-wrap">

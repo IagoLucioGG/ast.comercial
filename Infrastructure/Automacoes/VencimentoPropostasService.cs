@@ -1,4 +1,5 @@
 using AST.Comercial.Application.Interfaces;
+using AST.Comercial.Application.Negocios;
 using AST.Comercial.Application.Propostas;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,7 +8,10 @@ using Microsoft.Extensions.Logging;
 
 namespace AST.Comercial.Infrastructure.Automacoes;
 
-/// <summary>A cada 10 minutos, dispara "Proposta vencendo" e "Proposta expirada" (<see cref="VencimentoPropostas"/>).</summary>
+/// <summary>
+/// A cada 10 minutos, dispara "Proposta vencendo" e "Proposta expirada" (<see cref="VencimentoPropostas"/>)
+/// e o "Vencido" dos negócios que passaram do prazo da etapa (<see cref="VencimentoEtapaNegocios"/>).
+/// </summary>
 public class VencimentoPropostasService(IServiceScopeFactory scopeFactory, ILogger<VencimentoPropostasService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -25,6 +29,18 @@ public class VencimentoPropostasService(IServiceScopeFactory scopeFactory, ILogg
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex) { logger.LogError(ex, "Erro ao verificar o vencimento das propostas"); }
+
+            try
+            {
+                using var scope = scopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var publicador = scope.ServiceProvider.GetRequiredService<IFilaAutomacaoPublicador>();
+                var n = await VencimentoEtapaNegocios.ExecutarAsync(db, publicador, DateTime.UtcNow, stoppingToken);
+                if (n > 0) logger.LogInformation("Prazo da etapa: {Negocios} negócios vencidos", n);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception ex) { logger.LogError(ex, "Erro ao verificar o prazo da etapa dos negócios"); }
+
             await Task.Delay(TimeSpan.FromMinutes(10), stoppingToken);
         }
     }

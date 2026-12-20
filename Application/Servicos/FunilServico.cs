@@ -204,6 +204,8 @@ public class FunilServico(AppDbContext db, IFilaAutomacaoPublicador publicador, 
 
     private static void ValidarNomeFunil(Funil funil)
     {
+        if (!funil.PermiteKanban && !funil.PermiteTabela)
+            throw new RegraNegocioException("Marque ao menos uma visualização do funil (Kanban ou Tabela).");
         funil.Nome = (funil.Nome ?? string.Empty).Trim();
         if (funil.Nome.Length == 0) throw new RegraNegocioException("Informe o nome do funil.");
         if (funil.Nome.Length > 200) throw new RegraNegocioException("O nome do funil pode ter até 200 caracteres.");

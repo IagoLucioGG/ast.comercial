@@ -2113,6 +2113,31 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("bigint[]");
 
+                    b.Property<bool>("PermiteKanban")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("PermiteTabela")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("PodeGanhar")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("PodeGerarPropostas")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("PodePerder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<bool>("ProibirRetornoEtapa")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -3301,6 +3326,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.Property<long>("EmpresaId")
                         .HasColumnType("bigint");
 
+                    b.Property<DateTime>("EtapaDesde")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<long>("EtapaId")
                         .HasColumnType("bigint");
 
@@ -3318,6 +3346,9 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
 
                     b.Property<long?>("PessoaContatoId")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("PrazoEtapaNotificadoEm")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("PrevisaoFechamento")
                         .HasColumnType("timestamp with time zone");
@@ -3343,6 +3374,8 @@ namespace AST.Comercial.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ClienteId");
+
+                    b.HasIndex("EtapaDesde");
 
                     b.HasIndex("EtapaId");
 

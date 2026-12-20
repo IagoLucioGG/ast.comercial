@@ -15,6 +15,10 @@ export interface IndicadorNegocio {
   atividadesAtrasadas: number
   proximaAtividade: ProximaAtividade | null
   etiquetas: EtiquetaResumo[]
+  /** Dias desde a entrada na etapa atual, prazo da etapa (dias; vazio = sem prazo) e se já passou do prazo. */
+  diasNaEtapa?: number
+  prazoEtapaDias?: number | null
+  prazoEtapaVencido?: boolean
 }
 
 /** Estilo suave de uma etiqueta a partir da cor cadastrada (fundo translúcido + texto na cor). */

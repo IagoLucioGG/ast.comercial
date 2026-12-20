@@ -76,13 +76,19 @@ public partial class PropostaServico
     /// <summary>
     /// Negócio e cliente batem (sem cliente, vem o do negócio); destinatário é contato do cliente; modelo é de proposta.
     /// </summary>
-    private async Task ValidarVinculosAsync(Proposta p, CancellationToken ct, long? modeloAntes = null)
+    private async Task ValidarVinculosAsync(Proposta p, CancellationToken ct, long? modeloAntes = null, bool validarFunil = true)
     {
         if (!Enum.IsDefined(p.Tipo)) throw new RegraNegocioException("Tipo inválido: use Proposta ou Documento.");
         if (p.NegocioId is { } negocioId)
         {
             var clienteDoNegocio = await db.Negocios.AsNoTracking().Where(n => n.Id == negocioId).Select(n => (long?)n.ClienteId).FirstOrDefaultAsync(ct)
                 ?? throw new RegraNegocioException("O negócio informado não existe.");
+            if (validarFunil)
+            {
+                var funil = await db.Negocios.AsNoTracking().Where(n => n.Id == negocioId).Select(n => new { n.Funil.Nome, n.Funil.PodeGerarPropostas }).FirstAsync(ct);
+                if (!funil.PodeGerarPropostas)
+                    throw new RegraNegocioException($"O funil \"{funil.Nome}\" não permite gerar propostas.");
+            }
             if (p.ClienteId is null) p.ClienteId = clienteDoNegocio;
             else if (p.ClienteId != clienteDoNegocio) throw new RegraNegocioException("O negócio escolhido é de outro cliente.");
         }

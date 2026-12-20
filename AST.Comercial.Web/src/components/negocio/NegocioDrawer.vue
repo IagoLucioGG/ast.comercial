@@ -41,6 +41,7 @@ const responsavel = computed(() => String(lerCampo(campo('Responsavel'), 'Nome')
 const etapa = computed(() => String(lerCampo(campo('Etapa'), 'Nome') ?? ''))
 const valor = computed(() => formatarValor(campo('Valor') as number | null, store.moedaDe(campo('MoedaId') as number | null)))
 const fechado = computed(() => !!campo('FechadoEm'))
+const funil = computed(() => store.funilPorId(campo('FunilId') as number | null))
 const nivel = computed(() => (props.indicador?.nivel ?? 'Bom').toLowerCase())
 const timeline = computed(() => [...atividades.value].sort((a, b) => (b.dataVencimento ?? b.criadoEm).localeCompare(a.dataVencimento ?? a.criadoEm)))
 
@@ -50,6 +51,8 @@ const resumo = computed(() => {
   if (!i) return ''
   if (i.situacao !== 'Aberto') return `Negócio ${i.situacao.toLowerCase()}.`
   const partes = [`Saúde ${i.saude}%`, i.diasParado ? `${i.diasParado} dias sem movimento` : 'movimentado hoje']
+  if (i.diasNaEtapa !== undefined) partes.push(i.diasNaEtapa === 1 ? '1 dia na etapa' : `${i.diasNaEtapa} dias na etapa`)
+  if (i.prazoEtapaVencido) partes.push('prazo da etapa vencido')
   if (i.atividadesAtrasadas) partes.push(`${i.atividadesAtrasadas} atividade(s) atrasada(s)`)
   return partes.join(' · ') + '.'
 })
@@ -197,8 +200,8 @@ function abrirCompleto() {
     <template #rodape>
       <button type="button" class="nd-btn" @click="abrirCompleto">Abrir completo</button>
       <template v-if="negocio && !fechado && pode('Negocio', 'ganharPerder')">
-        <button type="button" class="nd-btn nd-perder" @click="negocioId !== null && emit('perder', negocioId)">Perder</button>
-        <button type="button" class="nd-btn nd-ganhar" @click="negocioId !== null && emit('ganhar', negocioId)">Ganhar</button>
+        <button v-if="funil?.podePerder !== false" type="button" class="nd-btn nd-perder" @click="negocioId !== null && emit('perder', negocioId)">Perder</button>
+        <button v-if="funil?.podeGanhar !== false" type="button" class="nd-btn nd-ganhar" @click="negocioId !== null && emit('ganhar', negocioId)">Ganhar</button>
       </template>
     </template>
   </UiSlideOver>

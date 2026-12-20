@@ -412,6 +412,8 @@ public class FerramentasAst(AppDbContext db, IIndicadoresNegocioServico indicado
             saude_percentual = i?.Saude,
             saude_nivel = i?.Nivel,
             dias_sem_movimento = i?.DiasParado,
+            dias_na_etapa = i?.DiasNaEtapa,
+            prazo_da_etapa_vencido = i?.PrazoEtapaVencido,
             motivos_saude = comMotivos ? i?.Motivos : null,
             proxima_atividade = comMotivos && i?.ProximaAtividade is { } pa ? pa.Titulo : null,
         };

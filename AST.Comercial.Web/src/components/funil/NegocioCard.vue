@@ -23,7 +23,11 @@ const emit = defineEmits<{
 
 const store = useFunisStore()
 const { pode } = usePermissoes()
-const podeGanharPerder = computed(() => pode('Negocio', 'ganharPerder'))
+const permissaoGanharPerder = computed(() => pode('Negocio', 'ganharPerder'))
+/** Funil do negócio (pela etapa do cartão): ele pode desligar "ganhar" e "perder". */
+const funil = computed(() => store.funis.find((f) => f.etapas.some((e) => e.id === props.card.etapaId)))
+const podeGanhar = computed(() => permissaoGanharPerder.value && funil.value?.podeGanhar !== false)
+const podePerder = computed(() => permissaoGanharPerder.value && funil.value?.podePerder !== false)
 const podeReabrir = computed(() => pode('Negocio', 'reabrir'))
 const valorTxt = computed(() => formatarValor(props.card.valor, store.moedaDe(props.card.moedaId)))
 const outrasEtapas = computed(() => props.etapas.filter((e) => e.id !== props.card.etapaId))
@@ -46,6 +50,13 @@ const selo = computed(() => {
   const d = dias.value
   const tempo = d === 1 ? '1 dia' : `${d} dias`
   return { texto: `${d}d`, classe: parado.value ? 'parado' : '', dica: `${tempo} sem movimentação${parado.value ? ' (parado)' : ''}` }
+})
+/** "N dias na etapa" e o aviso de prazo vencido (só em negócio aberto). */
+const naEtapa = computed(() => {
+  const i = props.indicador
+  if (fechado.value || !i || i.diasNaEtapa === undefined) return null
+  const d = i.diasNaEtapa
+  return { texto: d === 0 ? 'Entrou hoje na etapa' : `${d === 1 ? '1 dia' : `${d} dias`} na etapa`, vencido: i.prazoEtapaVencido === true, prazo: i.prazoEtapaDias ?? null }
 })
 const titulo = computed(() => {
   const partes = [props.card.titulo]
@@ -132,6 +143,10 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', foraDoMenu))
       <span v-if="saude !== null" class="nc-saude" :class="nivel" :aria-label="`Saúde ${saude}%`"><i></i>{{ saude }}%</span>
       <span class="nc-valor">{{ valorTxt }}</span>
     </div>
+    <p v-if="naEtapa" class="nc-etapa" :class="{ vencido: naEtapa.vencido }" :title="naEtapa.prazo ? `Prazo da etapa: ${naEtapa.prazo} dias` : undefined">
+      <i class="mdi" :class="naEtapa.vencido ? 'mdi-clock-alert-outline' : 'mdi-clock-outline'" aria-hidden="true"></i>
+      {{ naEtapa.texto }}<template v-if="naEtapa.vencido"> · Prazo da etapa vencido</template>
+    </p>
     <div v-if="etiquetas.length" class="nc-etq">
       <span v-for="e in etiquetas.slice(0, 3)" :key="e.id" class="nc-tag" :style="corEtiqueta(e.cor)">{{ e.nome }}</span>
       <span v-if="etiquetas.length > 3" class="nc-tag">+{{ etiquetas.length - 3 }}</span>
@@ -145,12 +160,12 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', foraDoMenu))
             <i class="mdi mdi-arrow-right-thin" aria-hidden="true"></i> {{ e.nome }}
           </button>
           <p v-if="!outrasEtapas.length" class="nc-menu-vazio">Sem outras etapas</p>
-          <template v-if="podeGanharPerder">
+          <template v-if="podeGanhar || podePerder">
             <hr />
-            <button class="nc-item nc-ganhar" type="button" role="menuitem" @click="escolher(() => emit('ganhar', card.id))">
+            <button v-if="podeGanhar" class="nc-item nc-ganhar" type="button" role="menuitem" @click="escolher(() => emit('ganhar', card.id))">
               <i class="mdi mdi-trophy-outline" aria-hidden="true"></i> Ganhar
             </button>
-            <button class="nc-item nc-perder" type="button" role="menuitem" @click="escolher(() => emit('perder', card.id))">
+            <button v-if="podePerder" class="nc-item nc-perder" type="button" role="menuitem" @click="escolher(() => emit('perder', card.id))">
               <i class="mdi mdi-close-circle-outline" aria-hidden="true"></i> Perder
             </button>
           </template>
@@ -189,6 +204,8 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', foraDoMenu))
 .nc-saude.atencao i { background: #e0a100; }
 .nc-saude.risco i { background: var(--danger); }
 .nc-valor { margin-left: auto; font-size: 13.5px; font-weight: 800; color: var(--text-primary); white-space: nowrap; }
+.nc-etapa { display: flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 11px; color: var(--text-muted); }
+.nc-etapa.vencido { color: var(--danger); font-weight: 600; }
 .nc-etq { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
 .nc-tag { max-width: 100%; padding: 0 6px; border-radius: 4px; background: var(--bg-elevated); color: var(--text-secondary); font-size: 10.5px; font-weight: 600; line-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nc-menu { position: fixed; z-index: 3000; width: 220px; max-height: 300px; overflow-y: auto; padding: 6px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--raio); box-shadow: var(--sombra-flutuante); }

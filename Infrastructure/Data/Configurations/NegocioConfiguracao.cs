@@ -54,5 +54,6 @@ public class NegocioConfiguracao : IEntityTypeConfiguration<Negocio>
         builder.HasIndex(n => n.PessoaContatoId);
         builder.HasIndex(n => n.FunilId);
         builder.HasIndex(n => n.EtapaId);
+        builder.HasIndex(n => n.EtapaDesde);
     }
 }

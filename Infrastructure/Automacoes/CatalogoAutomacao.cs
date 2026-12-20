@@ -67,7 +67,7 @@ public static partial class CatalogoAutomacao
         new(TipoGatilho.Periodicamente, "Periodicamente", true, EntidadesAlvo,
             "Executa uma vez por dia no horário informado (UTC), sem registro associado; só aceita as ações CriarTarefa, CriarRegistroInteracao e ExecutarWebhook."),
         new(TipoGatilho.CampoAlterado, "Campo alterado", false, [], "Ainda não há emissor do evento."),
-        new(TipoGatilho.Vencido, "Vencido", false, [], "Ainda não há emissor do evento."),
+        new(TipoGatilho.Vencido, "Vencido", true, [EntidadeAlvo.Negocio], "Negócio aberto que passou do prazo da etapa (dias para expirar). Sai uma vez por entrada na etapa; filtre pela etapa com o campo EtapaId."),
         new(TipoGatilho.PropostaExpirada, "Proposta expirada", true, [EntidadeAlvo.Proposta], "Disparado quando a validade termina sem resposta do cliente (revisão atual)."),
         new(TipoGatilho.PropostaVencendo, "Proposta vencendo", true, [EntidadeAlvo.Proposta], "Disparado 3 dias antes da validade, se o cliente ainda não respondeu."),
         new(TipoGatilho.EtiquetaAdicionada, "Etiqueta adicionada", false, [], "Ainda não há emissor do evento.")
@@ -156,7 +156,8 @@ public static partial class CatalogoAutomacao
     private static readonly Dictionary<Type, HashSet<string>> ProtegidosPorEntidade = new()
     {
         [typeof(Negocio)] = new(StringComparer.OrdinalIgnoreCase)
-            { nameof(Negocio.StatusId), nameof(Negocio.FechadoEm), nameof(Negocio.MotivoPerdaId), nameof(Negocio.StatusAprovacao) },
+            { nameof(Negocio.StatusId), nameof(Negocio.FechadoEm), nameof(Negocio.MotivoPerdaId), nameof(Negocio.StatusAprovacao),
+              nameof(Negocio.EtapaDesde), nameof(Negocio.PrazoEtapaNotificadoEm) },
         [typeof(Proposta)] = new(StringComparer.OrdinalIgnoreCase)
             { nameof(Proposta.StatusAprovacao), nameof(Proposta.AprovadorId) },
     };

@@ -541,6 +541,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 entry.Entity.AtualizadoEm = DateTime.UtcNow;
         }
 
+        // Entrada na etapa: ao criar e a cada troca de etapa, por qualquer caminho (tela, OData, automação, remanejamento).
+        foreach (var entry in ChangeTracker.Entries<Negocio>())
+        {
+            if (entry.State == EntityState.Added)
+            {
+                if (entry.Entity.EtapaDesde == default) entry.Entity.EtapaDesde = DateTime.UtcNow;
+            }
+            else if (entry.State == EntityState.Modified)
+            {
+                var etapa = entry.Property(n => n.EtapaId);
+                if (etapa.IsModified && !Equals(etapa.OriginalValue, etapa.CurrentValue) && !entry.Property(n => n.EtapaDesde).IsModified)
+                    entry.Entity.EtapaDesde = DateTime.UtcNow;
+            }
+        }
+
         // Agrupar alterações por entidade raiz
         var alteracoesPorRaiz = new Dictionary<(EntidadeAlvo, long), List<object>>();
         var estadosRaiz = new Dictionary<(EntidadeAlvo, long), EntityState>();

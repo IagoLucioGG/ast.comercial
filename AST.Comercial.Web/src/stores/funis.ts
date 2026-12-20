@@ -19,6 +19,12 @@ export interface FunilItem {
   formularioId: number | null
   /** Formulário rápido do "Novo negócio" (nulo = nenhum). */
   formularioRapidoId: number | null
+  /** Opções do funil (padrão: tudo permitido). */
+  podeGanhar: boolean
+  podePerder: boolean
+  podeGerarPropostas: boolean
+  permiteKanban: boolean
+  permiteTabela: boolean
 }
 
 export interface UsuarioItem {
@@ -84,6 +90,11 @@ export const useFunisStore = defineStore('funis', () => {
           etapas: etapas.filter((e) => e.funilId === id),
           formularioId: (lerCampo<number | null>(f, 'FormularioId') ?? null),
           formularioRapidoId: (lerCampo<number | null>(f, 'FormularioRapidoId') ?? null),
+          podeGanhar: lerCampo(f, 'PodeGanhar') !== false,
+          podePerder: lerCampo(f, 'PodePerder') !== false,
+          podeGerarPropostas: lerCampo(f, 'PodeGerarPropostas') !== false,
+          permiteKanban: lerCampo(f, 'PermiteKanban') !== false,
+          permiteTabela: lerCampo(f, 'PermiteTabela') !== false,
         }
       })
       .sort((a, b) => a.ordem - b.ordem || a.id - b.id)

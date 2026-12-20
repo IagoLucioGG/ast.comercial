@@ -2,6 +2,7 @@ using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Autorizacao;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
+using AST.Comercial.Infrastructure.Fusos;
 using AST.Comercial.Infrastructure.Middleware;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +15,11 @@ public record PermissaoItemDto(
 
 public record SalvarPermissoesRequest(List<PermissaoItemDto>? Permissoes);
 
-public record PerfilAcessoDto(long Id, string Nome, string? Descricao, bool Administrador, bool Padrao, string Base, int Ordem, int Usuarios);
+/// <summary>Permissões gerais do perfil (valem em qualquer entidade). Todas ligadas por padrão.</summary>
+public record PermissoesGeraisDto(bool Exportar, bool Importar, bool VerAtividadesDeTodos, bool ConfigurarEtiquetas, bool ConfigurarGrades);
+
+public record PerfilAcessoDto(long Id, string Nome, string? Descricao, bool Administrador, bool Padrao, string Base, int Ordem, int Usuarios,
+    PermissoesGeraisDto Gerais);
 
 public record SalvarPerfilRequest(string? Nome, string? Descricao, long? CopiarDeId);
 
@@ -73,6 +78,12 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
             Nome = nome,
             Descricao = descricao,
             Ordem = (await db.PerfisAcesso.MaxAsync(p => (int?)p.Ordem, ct) ?? 0) + 1,
+            // A cópia leva também as permissões gerais (o Administrador tem todas).
+            PodeExportar = modelo?.PodeExportar ?? true,
+            PodeImportar = modelo?.PodeImportar ?? true,
+            VerAtividadesDeTodos = modelo?.VerAtividadesDeTodos ?? true,
+            PodeConfigurarEtiquetas = modelo?.PodeConfigurarEtiquetas ?? true,
+            PodeConfigurarGrades = modelo?.PodeConfigurarGrades ?? true,
             // Cópia do Administrador vira um perfil comum com a matriz completa (editável).
             Base = modelo is null ? PerfilUsuario.Vendedor
                 : modelo.Administrador || modelo.Base == PerfilUsuario.Administrador ? PerfilUsuario.Gerente : modelo.Base,
@@ -119,6 +130,26 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
 
         perfil.Nome = nome;
         perfil.Descricao = descricao;
+        await db.SaveChangesAsync(ct);
+        servico.InvalidarEmpresa(db.EmpresaIdAtual);
+        return Ok((await ListarPerfisAsync(ct)).First(p => p.Id == id));
+    }
+
+    /// <summary>Liga ou desliga as permissões gerais do perfil. O perfil Administrador sempre tem todas.</summary>
+    [HttpPut("perfis/{id:long}/gerais")]
+    public async Task<ActionResult> SalvarGerais(long id, [FromBody] PermissoesGeraisDto? corpo, CancellationToken ct)
+    {
+        if (!EhAdministrador) return Erro(403, "Somente o Administrador gerencia perfis.");
+        if (corpo is null) return Erro(400, "Informe as permissões gerais.");
+        var perfil = await db.PerfisAcesso.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (perfil is null) return Erro(404, "Perfil não encontrado.");
+        if (perfil.Administrador) return Erro(422, "O perfil Administrador sempre tem todas as permissões e não pode ser restringido.");
+
+        perfil.PodeExportar = corpo.Exportar;
+        perfil.PodeImportar = corpo.Importar;
+        perfil.VerAtividadesDeTodos = corpo.VerAtividadesDeTodos;
+        perfil.PodeConfigurarEtiquetas = corpo.ConfigurarEtiquetas;
+        perfil.PodeConfigurarGrades = corpo.ConfigurarGrades;
         await db.SaveChangesAsync(ct);
         servico.InvalidarEmpresa(db.EmpresaIdAtual);
         return Ok((await ListarPerfisAsync(ct)).First(p => p.Id == id));
@@ -261,6 +292,14 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
         var itens = CatalogoEntidades.Todas.Select(e =>
         {
             var p = admin ? PermissaoEfetiva.Total : matriz.GetValueOrDefault(e.Chave, PermissaoEfetiva.Nenhuma);
+            // Sem "ver atividades de todos", o escopo de atividades nunca passa de Equipe (igual ao servidor).
+            if (e.Chave == CatalogoEntidades.Atividade && !db.PermissoesGeraisAtual.VerAtividadesDeTodos)
+                p = p with
+                {
+                    Escopo = PermissoesGerais.LimitarEscopoAtividade(p.Escopo),
+                    EscopoEditar = PermissoesGerais.LimitarEscopoAtividade(p.EscopoEditar),
+                    EscopoExcluir = PermissoesGerais.LimitarEscopoAtividade(p.EscopoExcluir),
+                };
             // Criar/Editar/Excluir só valem com Ver (mesma regra do servidor).
             return new
             {
@@ -283,6 +322,7 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
             : null;
         var modulos = await modulosEmpresa.ObterAsync(db.EmpresaIdAtual, ct);
         var equipe = await AST.Comercial.Application.Ast.ContextoAst.CompanheirosDeEquipeAsync(db, ct);
+        var fusoSalvo = await db.Empresas.AsNoTracking().Where(e => e.Id == db.EmpresaIdAtual).Select(e => e.FusoHorario).FirstOrDefaultAsync(ct);
         return Ok(new
         {
             usuarioId = db.UsuarioIdAtual,
@@ -291,6 +331,17 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
             perfilNome = nomePerfil ?? perfil.ToString(),
             administrador = admin,
             permissoes = itens,
+            // Fuso da conta (id IANA): datas e horários da tela seguem este fuso.
+            fusoHorario = FusoHorarioEmpresa.ParaIana(string.IsNullOrWhiteSpace(fusoSalvo) ? FusoHorarioEmpresa.Padrao : fusoSalvo),
+            // Permissões gerais do perfil: o front esconde exportar, importar, etiquetas e abas/colunas quando desligadas.
+            gerais = new
+            {
+                exportar = db.PermissoesGeraisAtual.Exportar,
+                importar = db.PermissoesGeraisAtual.Importar,
+                verAtividadesDeTodos = db.PermissoesGeraisAtual.VerAtividadesDeTodos,
+                configurarEtiquetas = db.PermissoesGeraisAtual.ConfigurarEtiquetas,
+                configurarGrades = db.PermissoesGeraisAtual.ConfigurarGrades,
+            },
             // Quem divide alguma equipe com o usuário (inclui ele): base do filtro "Minha equipe".
             equipe,
             // Módulos da empresa: com as vendas integradas ao ERP, Pedidos fica desativado para todos os perfis.
@@ -307,7 +358,10 @@ public class PermissoesController(AppDbContext db, IPermissaoServico servico, IM
             .ToDictionaryAsync(x => x.Key, x => x.Qtd, ct);
         return (await db.PerfisAcesso.AsNoTracking().OrderBy(p => p.Ordem).ThenBy(p => p.Id).ToListAsync(ct))
             .Select(p => new PerfilAcessoDto(p.Id, p.Nome, p.Descricao, p.Administrador, p.Padrao, p.Base.ToString(), p.Ordem,
-                contagem.GetValueOrDefault(p.Id)))
+                contagem.GetValueOrDefault(p.Id),
+                p.Administrador
+                    ? new PermissoesGeraisDto(true, true, true, true, true)
+                    : new PermissoesGeraisDto(p.PodeExportar, p.PodeImportar, p.VerAtividadesDeTodos, p.PodeConfigurarEtiquetas, p.PodeConfigurarGrades)))
             .ToList();
     }
 

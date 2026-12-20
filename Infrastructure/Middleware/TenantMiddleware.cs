@@ -87,6 +87,7 @@ public class TenantMiddleware(RequestDelegate next)
                     db.FunisOcultosAtual = contexto.FunisOcultos ?? [];
                     db.EquipesAtual = contexto.Equipes ?? [];
                     db.IntegracaoAtual = contexto.Tipo == TipoUsuario.Integracao;
+                    db.PermissoesGeraisAtual = contexto.Gerais ?? PermissoesGerais.Todas;
                     await PreencherEscopoAsync(db, permissoes, contexto);
                 }
             }
@@ -118,5 +119,14 @@ public class TenantMiddleware(RequestDelegate next)
         db.EscoposEscrita = EntidadesComEscopo
             .Where(matriz.ContainsKey)
             .ToDictionary(c => c, c => (matriz[c].EscopoEditar, matriz[c].EscopoExcluir));
+
+        // "Ver atividades de todos" desligada: o escopo de atividades (ver, editar e excluir) nunca passa de Equipe.
+        if (contexto.Gerais is { VerAtividadesDeTodos: false })
+        {
+            db.EscopoAtividade = PermissoesGerais.LimitarEscopoAtividade(db.EscopoAtividade);
+            if (db.EscoposEscrita.TryGetValue(CatalogoEntidades.Atividade, out var esc))
+                db.EscoposEscrita[CatalogoEntidades.Atividade] =
+                    (PermissoesGerais.LimitarEscopoAtividade(esc.Editar), PermissoesGerais.LimitarEscopoAtividade(esc.Excluir));
+        }
     }
 }

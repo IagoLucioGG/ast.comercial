@@ -16,7 +16,7 @@ public record ReferenciaAst(string Tipo, long Id, string Titulo);
 /// Toda consulta passa pelo AppDbContext da requisição, então valem os filtros de empresa e de
 /// visibilidade do usuário: o Ast nunca vê mais do que o próprio usuário veria na tela.
 /// </summary>
-public class FerramentasAst(AppDbContext db, IIndicadoresNegocioServico indicadores)
+public class FerramentasAst(AppDbContext db, IIndicadoresNegocioServico indicadores, TimeZoneInfo fuso)
 {
     public const int LimiteMaximo = 30;
 
@@ -211,8 +211,8 @@ public class FerramentasAst(AppDbContext db, IIndicadoresNegocioServico indicado
     {
         var dias = Inteiro(a, "dias", 7, 1, 90);
         var incluirVencidas = a.TryGetProperty("incluir_vencidas", out var v) && v.ValueKind == JsonValueKind.True;
-        var hoje = ContextoAst.InicioDoDiaUtc();
-        var fim = ContextoAst.InicioDoDiaUtc(dias + 1);
+        var hoje = ContextoAst.InicioDoDiaUtc(fuso);
+        var fim = ContextoAst.InicioDoDiaUtc(fuso, dias + 1);
 
         var negocios = db.Negocios.AsQueryable();
         var (resp, aviso) = await ResponsaveisAsync(Texto(a, "responsavel"), ct);
@@ -233,7 +233,7 @@ public class FerramentasAst(AppDbContext db, IIndicadoresNegocioServico indicado
             })
             .ToListAsync(ct);
 
-        var agoraLocal = ContextoAst.AgoraLocal().Date;
+        var agoraLocal = ContextoAst.AgoraLocal(fuso).Date;
         return new
         {
             janela_dias = dias,
@@ -243,7 +243,7 @@ public class FerramentasAst(AppDbContext db, IIndicadoresNegocioServico indicado
                 var titulo = p.Titulo ?? $"Proposta #{p.Numero ?? p.Id}";
                 Citar("proposta", p.Id, titulo);
                 if (p.NegocioId is { } nid && p.Negocio is { } nt) Citar("negocio", nid, nt);
-                var validade = ContextoAst.ParaLocal(p.DataExpiracao!.Value);
+                var validade = ContextoAst.ParaLocal(p.DataExpiracao!.Value, fuso);
                 return new
                 {
                     id = p.Id,
@@ -346,14 +346,14 @@ public class FerramentasAst(AppDbContext db, IIndicadoresNegocioServico indicado
     private async Task<object> ListarAtividadesAsync(JsonElement a, CancellationToken ct)
     {
         var situacao = Texto(a, "situacao")?.ToLowerInvariant() ?? "pendentes";
-        var hoje = ContextoAst.InicioDoDiaUtc();
-        var amanha = ContextoAst.InicioDoDiaUtc(1);
+        var hoje = ContextoAst.InicioDoDiaUtc(fuso);
+        var amanha = ContextoAst.InicioDoDiaUtc(fuso, 1);
         var q = db.Atividades.AsNoTracking().Where(x => !x.Concluida);
         q = situacao switch
         {
             "atrasadas" => q.Where(x => x.DataVencimento < hoje),
             "hoje" => q.Where(x => x.DataVencimento >= hoje && x.DataVencimento < amanha),
-            "proximos_7_dias" => q.Where(x => x.DataVencimento >= hoje && x.DataVencimento < ContextoAst.InicioDoDiaUtc(8)),
+            "proximos_7_dias" => q.Where(x => x.DataVencimento >= hoje && x.DataVencimento < ContextoAst.InicioDoDiaUtc(fuso, 8)),
             _ => q,
         };
         var (resp, aviso) = await ResponsaveisAsync(Texto(a, "responsavel"), ct);
@@ -460,14 +460,14 @@ public class FerramentasAst(AppDbContext db, IIndicadoresNegocioServico indicado
     private static decimal? Numero(JsonElement a, string nome)
         => a.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDecimal(out var d) ? d : null;
 
-    /// <summary>Data aaaa-mm-dd interpretada no horário de Brasília e convertida para UTC (início do dia).</summary>
-    private static DateTime? Data(JsonElement a, string nome)
+    /// <summary>Data aaaa-mm-dd interpretada no fuso da conta e convertida para UTC (início do dia).</summary>
+    private DateTime? Data(JsonElement a, string nome)
     {
         if (Texto(a, nome) is not { } s || !DateOnly.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out var d)) return null;
-        var hojeLocal = DateOnly.FromDateTime(ContextoAst.AgoraLocal());
-        return ContextoAst.InicioDoDiaUtc(d.DayNumber - hojeLocal.DayNumber);
+        var hojeLocal = DateOnly.FromDateTime(ContextoAst.AgoraLocal(fuso));
+        return ContextoAst.InicioDoDiaUtc(fuso, d.DayNumber - hojeLocal.DayNumber);
     }
 
-    private static string Dia(DateTime utc) => ContextoAst.ParaLocal(utc).ToString("dd/MM/yyyy");
-    private static string DiaHora(DateTime utc) => ContextoAst.ParaLocal(utc).ToString("dd/MM/yyyy HH:mm");
+    private string Dia(DateTime utc) => ContextoAst.ParaLocal(utc, fuso).ToString("dd/MM/yyyy");
+    private string DiaHora(DateTime utc) => ContextoAst.ParaLocal(utc, fuso).ToString("dd/MM/yyyy HH:mm");
 }

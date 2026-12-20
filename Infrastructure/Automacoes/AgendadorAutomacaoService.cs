@@ -69,7 +69,8 @@ public class AgendadorAutomacaoService(
 
             // Calcular próxima execução baseado no cron/horário
             automacao.UltimaExecucao = agora;
-            automacao.ProximaExecucao = CalcularProximaExecucao(automacao);
+            automacao.ProximaExecucao = CalcularProximaExecucao(automacao,
+                await Fusos.FusoHorarioEmpresa.ObterAsync(db, automacao.EmpresaId, cancellationToken));
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -81,15 +82,11 @@ public class AgendadorAutomacaoService(
             cancellationToken);
     }
 
-    private static DateTime? CalcularProximaExecucao(Automacao automacao)
+    private static DateTime? CalcularProximaExecucao(Automacao automacao, TimeZoneInfo fuso)
     {
-        // TODO: implementar parser de cron completo (Cronos library)
-        // Por enquanto, se tem HorarioExecucao, agenda para o mesmo horário do dia seguinte
+        // O horário é o do relógio da conta (fuso da empresa): a próxima vez que ele marcar HH:mm.
         if (automacao.HorarioExecucao is not null)
-        {
-            var amanha = DateTime.UtcNow.Date.AddDays(1);
-            return amanha.Add(automacao.HorarioExecucao.Value.ToTimeSpan());
-        }
+            return Fusos.FusoHorarioEmpresa.ProximaOcorrencia(automacao.HorarioExecucao.Value, fuso);
 
         // Fallback: próxima execução em 24h
         return DateTime.UtcNow.AddHours(24);

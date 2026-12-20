@@ -57,7 +57,8 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
             variaveis = await new MontadorContextoFormula(db).MontarAsync(alvo, registroId, empresaId, personalizados, valores, ct);
             if (variaveis is not null && edicao is not null) Sobrepor(variaveis, personalizados, edicao);
         }
-        bool Formula(string? f) => variaveis is not null && Verdadeiro(f, variaveis);
+        var fuso = await Fusos.FusoHorarioEmpresa.ObterAsync(db, empresaId, ct);
+        bool Formula(string? f) => variaveis is not null && Verdadeiro(f, variaveis, fuso);
 
         // Quais ações das regras estão valendo para o campo (só com o registro carregado).
         HashSet<AcaoRegra> Acoes(Campo c, out bool temMostrar)
@@ -69,7 +70,7 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
             {
                 var origem = campos.First(x => x.Id == r.CampoOrigemId);
                 if (r.Acao == AcaoRegra.Mostrar) temMostrar = true;
-                if (RegraVale(r, origem, alvo, variaveis)) ativas.Add(r.Acao);
+                if (RegraVale(r, origem, alvo, variaveis, fuso)) ativas.Add(r.Acao);
             }
             return ativas;
         }
@@ -95,9 +96,9 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
     }
 
     /// <summary>A condição da regra é atendida com os dados do registro? Origem sem valor só atende "vazio".</summary>
-    private static bool RegraVale(RegraCampo r, Campo origem, EntidadeAlvo alvo, Dictionary<string, object?> variaveis)
+    private static bool RegraVale(RegraCampo r, Campo origem, EntidadeAlvo alvo, Dictionary<string, object?> variaveis, TimeZoneInfo fuso)
     {
-        if (r.Operador == OperadorRegra.FormulaCustomizada) return Verdadeiro(r.FormulaCondicao, variaveis);
+        if (r.Operador == OperadorRegra.FormulaCustomizada) return Verdadeiro(r.FormulaCondicao, variaveis, fuso);
         object? atual = null;
         if (origem.Nativo)
         {
@@ -251,10 +252,10 @@ public sealed class AvaliadorCondicoesCampo(AppDbContext db)
         _ => null,
     };
 
-    private static bool Verdadeiro(string? formula, IReadOnlyDictionary<string, object?> variaveis)
+    private static bool Verdadeiro(string? formula, IReadOnlyDictionary<string, object?> variaveis, TimeZoneInfo fuso)
     {
         if (string.IsNullOrWhiteSpace(formula)) return false;
-        var r = AvaliadorFormula.Avaliar(formula, variaveis);
+        var r = AvaliadorFormula.Avaliar(formula, variaveis, fuso);
         return r.Sucesso && r.Valor switch
         {
             bool b => b,

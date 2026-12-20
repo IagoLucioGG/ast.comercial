@@ -87,7 +87,7 @@ const mostrarFiltroDropdown = ref(false)
 const colunasVisiveis = ref<string[]>([])
 const STORAGE_KEY = computed(() => `colunas_${props.entidade}${props.versaoColunas ? `_v${props.versaoColunas}` : ''}`)
 // O botão Novo só aparece para quem pode criar nesta entidade (o servidor também barra com 403).
-const { pode, administrador } = usePermissoes()
+const { pode, podeGeral, administrador } = usePermissoes()
 const podeCriar = computed(() => pode(props.entidade, 'criar'))
 const colunasPadrao = () => props.colunas.filter((c) => !c.oculta).map((c) => c.campo)
 
@@ -370,8 +370,8 @@ onMounted(() => {
           <button class="btn-icon" title="Filtros" @click.stop="mostrarFiltroDropdown = !mostrarFiltroDropdown"><i class="mdi mdi-filter-variant"></i></button>
           <ModalFiltro :aberto="mostrarFiltroDropdown" :entidade="entidade" :filtros-salvos="[]" @fechar="mostrarFiltroDropdown = false" @aplicar="onAplicarFiltro" />
         </div>
-        <button v-if="!celular" class="btn-colunas" @click="mostrarModalColunas = true"><i class="mdi mdi-view-column-outline" aria-hidden="true"></i> Colunas</button>
-        <button class="btn-colunas" :disabled="exportando" aria-label="Exportar CSV" title="Exportar CSV com o filtro e as colunas atuais" @click="exportar"><i class="mdi" :class="exportando ? 'mdi-loading mdi-spin' : 'mdi-download'" aria-hidden="true"></i><span class="te-rotulo-botao"> {{ exportando ? 'Exportando...' : 'Exportar' }}</span></button>
+        <button v-if="!celular && podeGeral('configurarGrades')" class="btn-colunas" @click="mostrarModalColunas = true"><i class="mdi mdi-view-column-outline" aria-hidden="true"></i> Colunas</button>
+        <button v-if="podeGeral('exportar')" class="btn-colunas" :disabled="exportando" aria-label="Exportar CSV" title="Exportar CSV com o filtro e as colunas atuais" @click="exportar"><i class="mdi" :class="exportando ? 'mdi-loading mdi-spin' : 'mdi-download'" aria-hidden="true"></i><span class="te-rotulo-botao"> {{ exportando ? 'Exportando...' : 'Exportar' }}</span></button>
         <span class="total">{{ total }} {{ total === 1 ? 'registro' : 'registros' }}</span>
         <!-- No celular o mesmo botão fica flutuando no canto (sempre à vista). -->
         <button v-if="podeCriar" class="btn-novo" @click="abrirNovo"><i class="mdi mdi-plus" aria-hidden="true"></i> Novo</button>

@@ -41,6 +41,7 @@ public sealed class RecalculadorFormulas(AppDbContext db)
         var comFormula = personalizados.Where(c => !string.IsNullOrWhiteSpace(c.Formula) && TipoAceitaFormula(c.Tipo)).ToList();
         if (comFormula.Count == 0) return 0;
 
+        var fuso = await Fusos.FusoHorarioEmpresa.ObterAsync(db, empresaId, ct);
         var montador = new MontadorContextoFormula(db);
         var alterados = 0;
         foreach (var lote in registroIds.Distinct().Chunk(Lote))
@@ -58,12 +59,12 @@ public sealed class RecalculadorFormulas(AppDbContext db)
 
                 foreach (var campo in comFormula)
                 {
-                    var resultado = AvaliadorFormula.Avaliar(campo.Formula!, variaveis);
+                    var resultado = AvaliadorFormula.Avaliar(campo.Formula!, variaveis, fuso);
                     if (!resultado.Sucesso)
                         Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(log ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
                             "Fórmula do campo {Campo} ({CampoId}) falhou em {Entidade} {Registro}: {Erro}", campo.Nome, campo.Id, alvo, id, resultado.Erro);
                     var vc = doRegistro.FirstOrDefault(v => v.CampoId == campo.Id);
-                    if (Gravar(ref vc, campo, id, resultado.Sucesso ? resultado.Valor : null))
+                    if (Gravar(ref vc, campo, id, resultado.Sucesso ? resultado.Valor : null, fuso))
                     {
                         alterados++;
                         if (vc is not null && vc.Id == 0 && db.Entry(vc).State == EntityState.Detached)
@@ -81,9 +82,9 @@ public sealed class RecalculadorFormulas(AppDbContext db)
     }
 
     /// <summary>Grava o resultado no tipo do campo. Devolve true quando algo mudou.</summary>
-    private static bool Gravar(ref ValorCampo? vc, Campo campo, long registroId, object? resultado)
+    private static bool Gravar(ref ValorCampo? vc, Campo campo, long registroId, object? resultado, TimeZoneInfo fuso)
     {
-        var novo = Converter(campo, resultado);
+        var novo = Converter(campo, resultado, fuso);
         if (novo is null)
         {
             if (vc is null || !vc.Ativo) return false;
@@ -112,9 +113,10 @@ public sealed class RecalculadorFormulas(AppDbContext db)
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     /// <summary>Resultado da fórmula (string, decimal, bool, DateTime) para o valor do tipo do campo; null = vazio.</summary>
-    public static object? Converter(Campo campo, object? valor)
+    public static object? Converter(Campo campo, object? valor, TimeZoneInfo? fuso = null)
     {
         if (valor is null || valor is string { Length: 0 }) return null;
+        fuso ??= Fusos.FusoHorarioEmpresa.Brasilia;
         switch (campo.Tipo)
         {
             case TipoCampo.Numero:
@@ -139,8 +141,8 @@ public sealed class RecalculadorFormulas(AppDbContext db)
                 if (dt is null) return null;
                 var utc = DateTime.SpecifyKind(dt.Value, DateTimeKind.Utc);
                 if (campo.Tipo == TipoCampo.DataHora) return utc;
-                // Data: o dia no fuso do Brasil (hoje() devolve meia-noite local).
-                var local = TimeZoneInfo.ConvertTimeFromUtc(utc, FusoBrasil);
+                // Data: o dia no fuso da conta (hoje() devolve meia-noite local).
+                var local = TimeZoneInfo.ConvertTimeFromUtc(utc, fuso);
                 return DateTime.SpecifyKind(local.Date, DateTimeKind.Utc);
             }
             case TipoCampo.Booleano:
@@ -155,7 +157,7 @@ public sealed class RecalculadorFormulas(AppDbContext db)
             {
                 var texto = valor switch
                 {
-                    DateTime dt => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(dt, DateTimeKind.Utc), FusoBrasil).ToString("dd/MM/yyyy", PtBr),
+                    DateTime dt => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(dt, DateTimeKind.Utc), fuso).ToString("dd/MM/yyyy", PtBr),
                     decimal num => num.ToString("0.##", PtBr),
                     bool b => b ? "Sim" : "Não",
                     _ => valor.ToString() ?? "",
@@ -175,10 +177,4 @@ public sealed class RecalculadorFormulas(AppDbContext db)
         _ => null,
     };
 
-    private static readonly TimeZoneInfo FusoBrasil = ObterFuso();
-    private static TimeZoneInfo ObterFuso()
-    {
-        try { return TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"); }
-        catch { return TimeZoneInfo.Utc; }
-    }
 }

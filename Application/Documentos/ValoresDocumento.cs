@@ -59,6 +59,8 @@ public sealed class DadosDocumento
     public List<BlocoDocumento> Blocos { get; } = [];
     public List<RegistroDocumento> Parcelas { get; } = [];
     public string SimboloMoeda { get; set; } = "R$";
+    /// <summary>Fuso da conta: datas em UTC aparecem neste fuso.</summary>
+    public TimeZoneInfo Fuso { get; set; } = Infrastructure.Fusos.FusoHorarioEmpresa.Brasilia;
     /// <summary>Data de referência ("hoje") do documento.</summary>
     public DateTime Hoje { get; set; } = DateTime.UtcNow;
 }

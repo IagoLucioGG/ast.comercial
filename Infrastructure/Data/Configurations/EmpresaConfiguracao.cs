@@ -24,6 +24,7 @@ public class EmpresaConfiguracao : IEntityTypeConfiguration<Empresa>
         builder.Property(e => e.VendasIntegradasErp).HasDefaultValue(false);
         builder.Property(e => e.NomeErp).HasMaxLength(60);
 
+        builder.Property(e => e.FusoHorario).IsRequired().HasMaxLength(64).HasDefaultValue("America/Sao_Paulo");
         builder.HasIndex(e => e.Cnpj).IsUnique();
     }
 }

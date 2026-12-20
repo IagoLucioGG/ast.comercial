@@ -66,7 +66,7 @@ public class PermissaoServico(AppDbContext db, IMemoryCache cache) : IPermissaoS
             var perfil = await db.PerfisAcesso.IgnoreQueryFilters().AsNoTracking()
                 .Where(p => p.EmpresaId == empresaId && p.Ativo
                     && (usuario.PerfilAcessoId != null ? p.Id == usuario.PerfilAcessoId : p.Padrao && p.Base == usuario.Perfil))
-                .Select(p => new { p.Id, p.Nome, p.Administrador })
+                .Select(p => new { p.Id, p.Nome, p.Administrador, p.PodeExportar, p.PodeImportar, p.VerAtividadesDeTodos, p.PodeConfigurarEtiquetas, p.PodeConfigurarGrades })
                 .FirstOrDefaultAsync(ct);
 
             var equipes = await db.MembrosEquipe
@@ -109,7 +109,11 @@ public class PermissaoServico(AppDbContext db, IMemoryCache cache) : IPermissaoS
             }
 
             contexto = new ContextoUsuario(usuarioId, empresaId, usuario.Nome, tipoBase, usuario.Tipo, [.. companheiros],
-                perfil?.Id, perfil?.Nome, funisOcultos, [.. equipes]);
+                perfil?.Id, perfil?.Nome, funisOcultos, [.. equipes],
+                perfil is null || perfil.Administrador
+                    ? PermissoesGerais.Todas
+                    : new PermissoesGerais(perfil.PodeExportar, perfil.PodeImportar, perfil.VerAtividadesDeTodos,
+                        perfil.PodeConfigurarEtiquetas, perfil.PodeConfigurarGrades));
         }
 
         cache.Set(chave, new Holder(contexto), TtlUsuario);

@@ -10,14 +10,6 @@ namespace AST.Comercial.Application.Documentos;
 public static class FormatadorDocumento
 {
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
-    private static readonly TimeZoneInfo Fuso = ObterFuso();
-
-    private static TimeZoneInfo ObterFuso()
-    {
-        try { return TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"); }
-        catch { return TimeZoneInfo.Utc; }
-    }
-
     /// <summary>Formato conhecido? (nome normalizado)</summary>
     public static bool FormatoValido(string? formato) => formato is null || Canonico(formato) is not null;
 
@@ -37,45 +29,46 @@ public static class FormatadorDocumento
         _ => null,
     };
 
-    public static string Formatar(ValorTipado v, string? formato, string simboloMoeda)
+    public static string Formatar(ValorTipado v, string? formato, string simboloMoeda, TimeZoneInfo? fuso = null)
     {
         if (v.Valor is null) return "";
+        fuso ??= Infrastructure.Fusos.FusoHorarioEmpresa.Brasilia;
         var f = formato is null ? "" : Canonico(formato) ?? "";
         switch (f)
         {
-            case "maiusculas": return Formatar(v, null, simboloMoeda).ToUpper(Br);
-            case "minusculas": return Formatar(v, null, simboloMoeda).ToLower(Br);
-            case "moeda": return Numero(v.Valor) is { } m ? Moeda(m, simboloMoeda) : Texto(v.Valor);
-            case "decimal": return Numero(v.Valor) is { } d ? d.ToString("N2", Br) : Texto(v.Valor);
-            case "numero": return Numero(v.Valor) is { } n ? Math.Round(n, 0, MidpointRounding.AwayFromZero).ToString("N0", Br) : Texto(v.Valor);
-            case "percentual": return Numero(v.Valor) is { } p ? $"{p.ToString("0.##", Br)}%" : Texto(v.Valor);
-            case "data": return Data(v.Valor) is { } dt ? dt.ToString("dd/MM/yyyy", Br) : Texto(v.Valor);
-            case "datahora": return Data(v.Valor) is { } dh ? dh.ToString("dd/MM/yyyy HH:mm", Br) : Texto(v.Valor);
-            case "simnao": return v.Valor is bool b ? (b ? "Sim" : "Não") : Texto(v.Valor);
+            case "maiusculas": return Formatar(v, null, simboloMoeda, fuso).ToUpper(Br);
+            case "minusculas": return Formatar(v, null, simboloMoeda, fuso).ToLower(Br);
+            case "moeda": return Numero(v.Valor) is { } m ? Moeda(m, simboloMoeda) : Texto(v.Valor, fuso);
+            case "decimal": return Numero(v.Valor) is { } d ? d.ToString("N2", Br) : Texto(v.Valor, fuso);
+            case "numero": return Numero(v.Valor) is { } n ? Math.Round(n, 0, MidpointRounding.AwayFromZero).ToString("N0", Br) : Texto(v.Valor, fuso);
+            case "percentual": return Numero(v.Valor) is { } p ? $"{p.ToString("0.##", Br)}%" : Texto(v.Valor, fuso);
+            case "data": return Data(v.Valor, fuso) is { } dt ? dt.ToString("dd/MM/yyyy", Br) : Texto(v.Valor, fuso);
+            case "datahora": return Data(v.Valor, fuso) is { } dh ? dh.ToString("dd/MM/yyyy HH:mm", Br) : Texto(v.Valor, fuso);
+            case "simnao": return v.Valor is bool b ? (b ? "Sim" : "Não") : Texto(v.Valor, fuso);
             case "extenso":
-                if (Numero(v.Valor) is not { } e) return Texto(v.Valor);
+                if (Numero(v.Valor) is not { } e) return Texto(v.Valor, fuso);
                 return v.Tipo == TipoValor.Moeda ? Extenso.Reais(e) : Extenso.Numero(e);
         }
         return v.Tipo switch
         {
-            TipoValor.Moeda => Formatar(v, "moeda", simboloMoeda),
-            TipoValor.Decimal => Numero(v.Valor) is { } d ? d.ToString("#,##0.##", Br) : Texto(v.Valor),
-            TipoValor.Numero => Formatar(v, "numero", simboloMoeda),
-            TipoValor.Percentual => Formatar(v, "percentual", simboloMoeda),
-            TipoValor.Data => Formatar(v, "data", simboloMoeda),
-            TipoValor.DataHora => Formatar(v, "datahora", simboloMoeda),
-            TipoValor.Booleano => Formatar(v, "simnao", simboloMoeda),
-            _ => Texto(v.Valor),
+            TipoValor.Moeda => Formatar(v, "moeda", simboloMoeda, fuso),
+            TipoValor.Decimal => Numero(v.Valor) is { } d ? d.ToString("#,##0.##", Br) : Texto(v.Valor, fuso),
+            TipoValor.Numero => Formatar(v, "numero", simboloMoeda, fuso),
+            TipoValor.Percentual => Formatar(v, "percentual", simboloMoeda, fuso),
+            TipoValor.Data => Formatar(v, "data", simboloMoeda, fuso),
+            TipoValor.DataHora => Formatar(v, "datahora", simboloMoeda, fuso),
+            TipoValor.Booleano => Formatar(v, "simnao", simboloMoeda, fuso),
+            _ => Texto(v.Valor, fuso),
         };
     }
 
     public static string Moeda(decimal valor, string simbolo)
         => $"{(string.IsNullOrWhiteSpace(simbolo) ? "R$" : simbolo)} {valor.ToString("N2", Br)}";
 
-    private static string Texto(object valor) => valor switch
+    private static string Texto(object valor, TimeZoneInfo fuso) => valor switch
     {
         bool b => b ? "Sim" : "Não",
-        DateTime d => Data(d)!.Value.ToString("dd/MM/yyyy", Br),
+        DateTime d => Data(d, fuso)!.Value.ToString("dd/MM/yyyy", Br),
         decimal m => m.ToString("#,##0.##", Br),
         double x => x.ToString("#,##0.##", Br),
         IFormattable fm => fm.ToString(null, Br),
@@ -94,13 +87,13 @@ public static class FormatadorDocumento
         _ => null,
     };
 
-    /// <summary>Datas gravadas em UTC aparecem no horário de Brasília.</summary>
-    private static DateTime? Data(object valor) => valor switch
+    /// <summary>Datas gravadas em UTC aparecem no fuso da conta.</summary>
+    private static DateTime? Data(object valor, TimeZoneInfo fuso) => valor switch
     {
-        DateTime d when d.Kind == DateTimeKind.Utc => TimeZoneInfo.ConvertTimeFromUtc(d, Fuso),
+        DateTime d when d.Kind == DateTimeKind.Utc => TimeZoneInfo.ConvertTimeFromUtc(d, fuso),
         DateTime d => d,
-        DateTimeOffset o => TimeZoneInfo.ConvertTime(o, Fuso).DateTime,
-        string s when DateTime.TryParse(s, Br, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var x) => TimeZoneInfo.ConvertTimeFromUtc(x, Fuso),
+        DateTimeOffset o => TimeZoneInfo.ConvertTime(o, fuso).DateTime,
+        string s when DateTime.TryParse(s, Br, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var x) => TimeZoneInfo.ConvertTimeFromUtc(x, fuso),
         _ => null,
     };
 }

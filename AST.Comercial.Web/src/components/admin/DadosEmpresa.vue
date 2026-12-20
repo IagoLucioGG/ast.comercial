@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { odataQuery, odataRequest, montarQuery } from '@/services/api'
+import { odataQuery, odataRequest, apiRequest, montarQuery } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { usePermissoes } from '@/composables/usePermissoes'
 import { msgErro } from './comum/adminApi'
@@ -11,8 +11,12 @@ interface Empresa {
   Telefone: string | null; Endereco: string | null; Cidade: string | null; Estado: string | null
   Cep: string | null; LogoUrl: string | null
   VendasIntegradasErp: boolean; NomeErp: string | null
+  FusoHorario: string
 }
-type CampoEmpresa = Exclude<keyof Empresa, 'Id' | 'VendasIntegradasErp'>
+type CampoEmpresa = Exclude<keyof Empresa, 'Id' | 'VendasIntegradasErp' | 'FusoHorario'>
+
+interface FusoOpcao { id: string; nome: string; grupo: string; horaAtual: string; deslocamento: string }
+const FUSO_PADRAO = 'America/Sao_Paulo'
 
 const CAMPOS: { chave: CampoEmpresa; rotulo: string; max: number; obrig?: boolean; largo?: boolean; tipo?: string }[] = [
   { chave: 'Nome', rotulo: 'Nome', max: 200, obrig: true },
@@ -34,6 +38,13 @@ const toast = useToast()
 const original = ref<Empresa | null>(null)
 const form = ref<Record<string, string>>({})
 const vendasIntegradas = ref(false)
+const fuso = ref(FUSO_PADRAO)
+const fusos = ref<FusoOpcao[]>([])
+// O fuso salvo pode não estar na lista curta (ex.: id do Windows ou outro fuso): continua selecionável.
+const fusosBrasil = computed(() => fusos.value.filter((f) => f.grupo === 'Brasil'))
+const fusosMundo = computed(() => fusos.value.filter((f) => f.grupo !== 'Brasil'))
+const fusoForaDaLista = computed(() => !!fuso.value && !fusos.value.some((f) => f.id === fuso.value))
+const rotuloFuso = (f: FusoOpcao) => `(${f.deslocamento}) ${f.nome}, agora ${f.horaAtual}`
 const permissoes = usePermissoes()
 const carregando = ref(false)
 const erro = ref('')
@@ -45,6 +56,11 @@ function paraForm(e: Empresa) {
   for (const c of CAMPOS) f[c.chave] = (e[c.chave] ?? '') as string
   form.value = f
   vendasIntegradas.value = !!e.VendasIntegradasErp
+  fuso.value = e.FusoHorario || FUSO_PADRAO
+}
+
+async function carregarFusos() {
+  try { fusos.value = await apiRequest<FusoOpcao[]>('GET', '/api/fusos-horario') } catch { fusos.value = [] }
 }
 
 async function carregar() {
@@ -61,7 +77,7 @@ async function carregar() {
     carregando.value = false
   }
 }
-onMounted(carregar)
+onMounted(() => { void carregar(); void carregarFusos() })
 
 // Só envia o que mudou.
 const alterados = computed(() => {
@@ -74,6 +90,7 @@ const alterados = computed(() => {
     if (novo !== antigo) r[c.chave] = novo === '' ? null : novo
   }
   if (vendasIntegradas.value !== !!o.VendasIntegradasErp) r.VendasIntegradasErp = vendasIntegradas.value
+  if (fuso.value !== (o.FusoHorario || FUSO_PADRAO)) r.FusoHorario = fuso.value
   return r
 })
 const sujo = computed(() => Object.keys(alterados.value).length > 0)
@@ -135,6 +152,27 @@ const logoOk = computed(() => /^(https?:\/\/|\/)/.test((form.value.LogoUrl ?? ''
       </div>
 
       <fieldset class="empresa-integracao">
+        <legend>Fuso horário</legend>
+        <div class="adm-campo">
+          <label for="emp-fuso">Fuso horário da conta</label>
+          <select id="emp-fuso" v-model="fuso" class="adm-select">
+            <option v-if="fusoForaDaLista" :value="fuso">{{ fuso }}</option>
+            <optgroup v-if="fusosBrasil.length" label="Brasil">
+              <option v-for="f in fusosBrasil" :key="f.id" :value="f.id">{{ rotuloFuso(f) }}</option>
+            </optgroup>
+            <optgroup v-if="fusosMundo.length" label="Outros fusos">
+              <option v-for="f in fusosMundo" :key="f.id" :value="f.id">{{ rotuloFuso(f) }}</option>
+            </optgroup>
+            <option v-if="!fusos.length && !fusoForaDaLista" :value="fuso">{{ fuso }}</option>
+          </select>
+          <small class="empresa-ajuda">
+            Vale para datas e horários de fórmulas, documentos, e-mails de propostas e do Ast, e para o horário das automações
+            "Periodicamente". Ao trocar o fuso, essas automações passam a rodar no mesmo horário do novo relógio.
+          </small>
+        </div>
+      </fieldset>
+
+      <fieldset class="empresa-integracao">
         <legend>Integração de vendas</legend>
         <label class="empresa-check">
           <input v-model="vendasIntegradas" type="checkbox" />
@@ -162,6 +200,7 @@ const logoOk = computed(() => /^(https?:\/\/|\/)/.test((form.value.LogoUrl ?? ''
 .empresa-integracao { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .empresa-integracao legend { padding: 0 6px; font-size: 12px; color: var(--text-muted); }
 .empresa-check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.empresa-ajuda { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
 .empresa-check input { margin-top: 3px; accent-color: var(--accent); }
 .empresa-check strong { display: block; font-size: 13px; color: var(--text-primary); }
 .empresa-check small { display: block; font-size: 12px; color: var(--text-muted); margin-top: 2px; }

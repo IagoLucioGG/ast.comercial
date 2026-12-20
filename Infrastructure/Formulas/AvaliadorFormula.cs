@@ -37,14 +37,6 @@ public static class AvaliadorFormula
         function primeiroPreenchido() { for (var i = 0; i < arguments.length; i++) { if (!vazio(arguments[i])) return arguments[i]; } return null; }
         """;
 
-    private static readonly TimeZoneInfo Fuso = ObterFuso();
-
-    private static TimeZoneInfo ObterFuso()
-    {
-        try { return TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"); }
-        catch { return TimeZoneInfo.Utc; }
-    }
-
     /// <summary>Monta o script final: expressão vira <c>return (expr)</c>; com <c>return</c> é usado como corpo.</summary>
     public static string MontarScript(string formula)
     {
@@ -81,14 +73,14 @@ public static class AvaliadorFormula
     /// Avalia a fórmula. <paramref name="variaveis"/> são as raízes (<c>$registro</c>, <c>$campos</c>, <c>$cliente</c>...),
     /// cada uma um dicionário (aninhado) de valores simples: string, número, bool, DateTime ou null.
     /// </summary>
-    public static ResultadoFormula Avaliar(string formula, IReadOnlyDictionary<string, object?> variaveis)
+    public static ResultadoFormula Avaliar(string formula, IReadOnlyDictionary<string, object?> variaveis, TimeZoneInfo? fuso = null)
     {
         if (string.IsNullOrWhiteSpace(formula)) return ResultadoFormula.Ok(null);
         try
         {
             var engine = new Engine(o => o
                 .Strict()
-                .LocalTimeZone(Fuso)
+                .LocalTimeZone(fuso ?? Fusos.FusoHorarioEmpresa.Brasilia)
                 .Culture(CultureInfo.GetCultureInfo("pt-BR"))
                 .TimeoutInterval(TempoMaximo)
                 .MaxStatements(20_000)

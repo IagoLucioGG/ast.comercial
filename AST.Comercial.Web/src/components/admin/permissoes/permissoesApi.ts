@@ -12,6 +12,15 @@ export interface EntidadeCatalogo {
   acoesNegocio: boolean
 }
 
+/** Permissões gerais do perfil (valem em qualquer entidade). */
+export interface PermissoesGerais {
+  exportar: boolean
+  importar: boolean
+  verAtividadesDeTodos: boolean
+  configurarEtiquetas: boolean
+  configurarGrades: boolean
+}
+
 export interface PerfilAcesso {
   id: number
   nome: string
@@ -21,6 +30,7 @@ export interface PerfilAcesso {
   base: string
   ordem: number
   usuarios: number
+  gerais: PermissoesGerais
 }
 
 export interface LinhaPermissao {
@@ -82,6 +92,9 @@ export const atualizarPerfil = (id: number, nome: string, descricao: string | nu
 
 export const excluirPerfil = (id: number, transferirPara: number | null) =>
   chamar<void>('DELETE', `/api/permissoes/perfis/${id}${transferirPara ? `?transferirPara=${transferirPara}` : ''}`)
+
+export const salvarGerais = (id: number, gerais: PermissoesGerais) =>
+  chamar<PerfilAcesso>('PUT', `/api/permissoes/perfis/${id}/gerais`, gerais)
 
 export async function carregarMatriz(perfilId: number): Promise<LinhaPermissao[]> {
   const r = await chamar<{ permissoes: LinhaPermissao[] }>('GET', `/api/permissoes?perfilId=${perfilId}`)

@@ -105,7 +105,8 @@ public class FormulasController(AppDbContext db) : ControllerBase
             }
         }
 
-        var resultado = AvaliadorFormula.Avaliar(formula, variaveis);
+        var fuso = await AST.Comercial.Infrastructure.Fusos.FusoHorarioEmpresa.ObterAsync(db, db.EmpresaIdAtual, ct);
+        var resultado = AvaliadorFormula.Avaliar(formula, variaveis, fuso);
         if (!resultado.Sucesso) return Ok(new { sucesso = false, erro = resultado.Erro, registro });
 
         object? valor = resultado.Valor;
@@ -113,17 +114,17 @@ public class FormulasController(AppDbContext db) : ControllerBase
         if (corpo.Booleano)
         {
             if (valor is not (bool or null))
-                aviso = $"A fórmula deve dar verdadeiro ou falso, mas deu {Formatar(valor, null)}. Use uma comparação (>, ===, !==).";
+                aviso = $"A fórmula deve dar verdadeiro ou falso, mas deu {Formatar(valor, null, fuso)}. Use uma comparação (>, ===, !==).";
         }
         else if (Enum.TryParse<TipoCampo>(corpo.TipoCampo, out var tipo))
         {
-            var convertido = RecalculadorFormulas.Converter(new Campo { Tipo = tipo, Nome = "teste" }, valor);
+            var convertido = RecalculadorFormulas.Converter(new Campo { Tipo = tipo, Nome = "teste" }, valor, fuso);
             if (valor is not null && convertido is null)
-                aviso = $"O resultado ({Formatar(valor, null)}) não serve para um campo do tipo {NomeTipo(tipo)}; o campo ficaria vazio.";
+                aviso = $"O resultado ({Formatar(valor, null, fuso)}) não serve para um campo do tipo {NomeTipo(tipo)}; o campo ficaria vazio.";
             valor = convertido;
-            return Ok(new { sucesso = true, valor, texto = Formatar(valor, tipo), aviso, registro });
+            return Ok(new { sucesso = true, valor, texto = Formatar(valor, tipo, fuso), aviso, registro });
         }
-        return Ok(new { sucesso = true, valor, texto = Formatar(valor, null), aviso, registro });
+        return Ok(new { sucesso = true, valor, texto = Formatar(valor, null, fuso), aviso, registro });
     }
 
     private async Task<List<RegistroResumo>> ListarAsync(EntidadeAlvo alvo, string? termo, CancellationToken ct, long? id = null)
@@ -154,7 +155,7 @@ public class FormulasController(AppDbContext db) : ControllerBase
         };
     }
 
-    private static string Formatar(object? valor, TipoCampo? tipo) => valor switch
+    private static string Formatar(object? valor, TipoCampo? tipo, TimeZoneInfo fuso) => valor switch
     {
         null => "(vazio)",
         bool b => b ? "verdadeiro" : "falso",
@@ -162,17 +163,14 @@ public class FormulasController(AppDbContext db) : ControllerBase
         decimal d when tipo == TipoCampo.Percentagem => d.ToString("0.##", PtBr) + "%",
         decimal d => d.ToString("#,0.######", PtBr),
         int i => i.ToString("#,0", PtBr),
-        DateTime dt when tipo == TipoCampo.DataHora => HoraBrasil(dt).ToString("dd/MM/yyyy HH:mm", PtBr),
+        DateTime dt when tipo == TipoCampo.DataHora => HoraLocal(dt, fuso).ToString("dd/MM/yyyy HH:mm", PtBr),
         DateTime dt => dt.ToString("dd/MM/yyyy", PtBr),
         string s => $"\"{s}\"",
         _ => valor.ToString() ?? "",
     };
 
-    private static DateTime HoraBrasil(DateTime utc)
-    {
-        try { return TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")); }
-        catch { return utc; }
-    }
+    private static DateTime HoraLocal(DateTime utc, TimeZoneInfo fuso)
+    => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), fuso);
 
     private static string NomeTipo(TipoCampo t) => t switch
     {

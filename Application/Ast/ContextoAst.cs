@@ -10,28 +10,14 @@ public static class ContextoAst
 {
     public static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
-    private static readonly TimeZoneInfo Fuso = ObterFuso();
+    /// <summary>Agora no fuso da conta.</summary>
+    public static DateTime AgoraLocal(TimeZoneInfo fuso) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, fuso);
 
-    private static TimeZoneInfo ObterFuso()
-    {
-        foreach (var id in new[] { "America/Sao_Paulo", "E. South America Standard Time" })
-        {
-            try { return TimeZoneInfo.FindSystemTimeZoneById(id); } catch (TimeZoneNotFoundException) { } catch (InvalidTimeZoneException) { }
-        }
-        return TimeZoneInfo.CreateCustomTimeZone("BRT", TimeSpan.FromHours(-3), "Brasília", "Brasília");
-    }
+    /// <summary>Início do dia local (fuso da conta) convertido para UTC, deslocado em <paramref name="dias"/>.</summary>
+    public static DateTime InicioDoDiaUtc(TimeZoneInfo fuso, int dias = 0)
+        => Infrastructure.Fusos.FusoHorarioEmpresa.ParaUtc(AgoraLocal(fuso).Date.AddDays(dias), fuso);
 
-    /// <summary>Agora no horário de Brasília.</summary>
-    public static DateTime AgoraLocal() => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Fuso);
-
-    /// <summary>Início do dia local (Brasília) convertido para UTC, deslocado em <paramref name="dias"/>.</summary>
-    public static DateTime InicioDoDiaUtc(int dias = 0)
-    {
-        var local = AgoraLocal().Date.AddDays(dias);
-        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Fuso);
-    }
-
-    public static DateTime ParaLocal(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Fuso);
+    public static DateTime ParaLocal(DateTime utc, TimeZoneInfo fuso) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), fuso);
 
     public static string Moeda(decimal? valor) => (valor ?? 0m).ToString("C", PtBr);
 

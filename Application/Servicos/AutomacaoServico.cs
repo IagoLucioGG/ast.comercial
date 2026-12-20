@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using AST.Comercial.Application.Dtos;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Entidades;
@@ -85,7 +85,7 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
     {
         var v = await ValidarAsync(entrada, ct);
         var a = new Automacao { EmpresaId = db.EmpresaIdAtual, Ativo = entrada.Ativo ?? true, CriadoPorUsuarioId = db.UsuarioIdAtual };
-        Aplicar(a, entrada, v);
+        Aplicar(a, entrada, v, await Infrastructure.Fusos.FusoHorarioEmpresa.ObterAsync(db, db.EmpresaIdAtual, ct));
         db.Automacoes.Add(a);
         await db.SaveChangesAsync(ct);
         return (await ObterDtoAsync(a.Id, ct))!;
@@ -105,7 +105,7 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         a.Acoes = [];
 
         if (entrada.Ativo is not null) a.Ativo = entrada.Ativo.Value;
-        Aplicar(a, entrada, v);
+        Aplicar(a, entrada, v, await Infrastructure.Fusos.FusoHorarioEmpresa.ObterAsync(db, db.EmpresaIdAtual, ct));
         await db.SaveChangesAsync(ct);
         return await ObterDtoAsync(a.Id, ct);
     }
@@ -140,7 +140,8 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
             if (erros.Count > 0) throw new ValidacaoAutomacaoException(erros);
 
             if (a.Gatilho == TipoGatilho.Periodicamente && a.HorarioExecucao is not null)
-                a.ProximaExecucao = ProximoHorario(a.HorarioExecucao.Value);
+                a.ProximaExecucao = Infrastructure.Fusos.FusoHorarioEmpresa.ProximaOcorrencia(a.HorarioExecucao.Value,
+                    await Infrastructure.Fusos.FusoHorarioEmpresa.ObterAsync(db, a.EmpresaId, ct));
         }
         else
         {
@@ -232,7 +233,7 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         if (gatilho == TipoGatilho.Periodicamente)
         {
             if (!TimeOnly.TryParseExact(e.HorarioExecucao, ["HH:mm", "HH:mm:ss"], null, System.Globalization.DateTimeStyles.None, out var h))
-                erros.Add("Gatilho Periodicamente exige horarioExecucao no formato HH:mm (UTC).");
+                erros.Add("Gatilho Periodicamente exige horarioExecucao no formato HH:mm (horário da conta).");
             else horario = h;
         }
         else if (!string.IsNullOrWhiteSpace(e.HorarioExecucao))
@@ -372,7 +373,7 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         return erros;
     }
 
-    private static void Aplicar(Automacao a, AutomacaoEntradaDto e, Validado v)
+    private static void Aplicar(Automacao a, AutomacaoEntradaDto e, Validado v, TimeZoneInfo fuso)
     {
         a.Nome = e.Nome!.Trim();
         a.Descricao = string.IsNullOrWhiteSpace(e.Descricao) ? null : e.Descricao.Trim();
@@ -385,7 +386,7 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         a.GatilhoCampoReferencia = null;
         a.HorarioExecucao = v.Horario;
         a.ProximaExecucao = v.Gatilho == TipoGatilho.Periodicamente && a.Ativo && v.Horario is not null
-            ? ProximoHorario(v.Horario.Value) : null;
+            ? Infrastructure.Fusos.FusoHorarioEmpresa.ProximaOcorrencia(v.Horario.Value, fuso) : null;
 
         var ordemFiltro = 0;
         foreach (var f in v.Filtros)
@@ -398,13 +399,6 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         var ordemAcao = 0;
         foreach (var ac in v.Acoes)
             a.Acoes.Add(new AcaoAutomacao { EmpresaId = a.EmpresaId, Ordem = ordemAcao++, Tipo = ac.Tipo, Configuracao = ac.Json });
-    }
-
-    private static DateTime ProximoHorario(TimeOnly horario)
-    {
-        var agora = DateTime.UtcNow;
-        var hoje = agora.Date.Add(horario.ToTimeSpan());
-        return hoje > agora ? hoje : hoje.AddDays(1);
     }
 
     private static AutomacaoDto ParaDto(Automacao a) => new()

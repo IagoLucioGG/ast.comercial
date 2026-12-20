@@ -32,6 +32,7 @@ const categorias: AdminCategoria[] = [
     items: [
       { icon: 'mdi-domain', label: 'Dados da empresa', componente: 'DadosEmpresa', slug: 'dados-empresa', descricao: 'Nome, CNPJ, logotipo e vendas integradas ao ERP' },
       { icon: 'mdi-form-select', label: 'Campos e formulários', componente: 'CamposFormularios', slug: 'campos-formularios', descricao: 'Campos personalizados, obrigatórios, fórmulas e formulários de cadastro' },
+      { icon: 'mdi-form-textbox', label: 'Formulários externos', componente: 'FormulariosExternos', slug: 'formularios-externos', descricao: 'Páginas públicas que criam cliente, contato e negócio: link, código para incorporar e envios recentes' },
       { icon: 'mdi-filter-outline', label: 'Funis', componente: 'Funis', slug: 'funis', descricao: 'Etapas, regras para ganhar e perder, checklists' },
       { icon: 'mdi-auto-fix', label: 'Automações', componente: 'Automacoes', slug: 'automacoes', descricao: 'Gatilhos, filtros e ações automáticas' },
       { icon: 'mdi-timer-sand', label: 'Automações em execução', componente: 'FilaProcessamento', slug: 'fila-automacoes', descricao: 'Fila de processamento: execuções das automações que estão pendentes ou falharam' },

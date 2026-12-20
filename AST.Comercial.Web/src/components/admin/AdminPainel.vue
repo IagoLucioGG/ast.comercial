@@ -11,6 +11,7 @@ import AstAdmin from './AstAdmin.vue'
 import IntegracoesAdmin from './IntegracoesAdmin.vue'
 import DadosEmpresa from './DadosEmpresa.vue'
 import CamposFormularios from './CamposFormularios.vue'
+import FormulariosExternosAdmin from './FormulariosExternosAdmin.vue'
 import ImportadorPloomes from './ImportadorPloomes.vue'
 import ImportacaoAdmin from './importacao/ImportacaoAdmin.vue'
 import ModelosDocumentoAdmin from './ModelosDocumentoAdmin.vue'
@@ -43,6 +44,7 @@ const componentes: Record<string, any> = {
   Integracoes: IntegracoesAdmin,
   DadosEmpresa,
   CamposFormularios,
+  FormulariosExternos: FormulariosExternosAdmin,
   ImportadorPloomes,
   ImportacaoDados: ImportacaoAdmin,
   ModelosDocumentos: ModelosDocumentoAdmin,

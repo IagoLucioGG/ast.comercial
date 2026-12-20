@@ -64,6 +64,13 @@ const router = createRouter({
       props: { restrito: true },
     },
     {
+      // Formulário externo público (sem login e sem layout): cria cliente, contato e negócio
+      path: '/f/:token',
+      name: 'formulario-publico',
+      component: () => import('../views/FormularioPublicoView.vue'),
+      meta: { public: true },
+    },
+    {
       // Página pública de aceite da proposta (sem login e sem layout)
       path: '/p/:chave',
       name: 'proposta-publica',

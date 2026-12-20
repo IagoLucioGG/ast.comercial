@@ -20,6 +20,10 @@ public class PessoaContatoServico(AppDbContext db, IFilaAutomacaoPublicador publ
         var pessoa = new PessoaContato { EmpresaId = db.EmpresaIdAtual };
         delta.Patch(pessoa);
         pessoa.EmpresaId = db.EmpresaIdAtual;
+        // Usuário de integração com a opção ligada: o contato do mesmo cliente com o mesmo e-mail ou CPF é reaproveitado.
+        if (await FormulariosExternos.ApoioEntradaPublica.UsuarioDeduplicaAsync(db, ct)
+            && await FormulariosExternos.ApoioEntradaPublica.LocalizarContatoAsync(db, pessoa.ClienteId, pessoa.Email, pessoa.Documento, ct) is { } existente)
+            return existente;
 
         db.PessoasContato.Add(pessoa);
         await db.SaveChangesAsync(ct);

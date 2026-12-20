@@ -9,6 +9,7 @@ import FunisAdmin from './FunisAdmin.vue'
 import EtiquetasAdmin from './EtiquetasAdmin.vue'
 import AstAdmin from './AstAdmin.vue'
 import IntegracoesAdmin from './IntegracoesAdmin.vue'
+import IntegracoesProntasAdmin from './IntegracoesProntasAdmin.vue'
 import DadosEmpresa from './DadosEmpresa.vue'
 import CamposFormularios from './CamposFormularios.vue'
 import FormulariosExternosAdmin from './FormulariosExternosAdmin.vue'
@@ -44,6 +45,7 @@ const componentes: Record<string, any> = {
   Etiquetas: EtiquetasAdmin,
   Ast: AstAdmin,
   Integracoes: IntegracoesAdmin,
+  IntegracoesProntas: IntegracoesProntasAdmin,
   DadosEmpresa,
   CamposFormularios,
   FormulariosExternos: FormulariosExternosAdmin,

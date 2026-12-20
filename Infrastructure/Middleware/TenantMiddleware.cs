@@ -55,6 +55,34 @@ public class TenantMiddleware(RequestDelegate next)
                 await next(context);
                 return;
             }
+
+            // Chave de API da empresa (Integrações prontas: Zapier, Make, n8n). Age como o usuário de integração dela, com o
+            // perfil de acesso dele: o principal montado aqui segue para o ramo do JWT, que carrega o perfil e o escopo do banco.
+            if (chave.StartsWith(Application.Servicos.ChavesApiServico.Prefixo, StringComparison.Ordinal) && chave.Length <= 200)
+            {
+                var hash = Application.Servicos.ChavesApiServico.Hash(chave);
+                var registro = await db.ChavesApi.IgnoreQueryFilters().AsNoTracking()
+                    .FirstOrDefaultAsync(k => k.Hash == hash && k.Ativo && k.RevogadaEm == null);
+                var dono = registro is null ? null : await db.Usuarios.IgnoreQueryFilters().AsNoTracking()
+                    .Where(u => u.Id == registro.UsuarioId && u.EmpresaId == registro.EmpresaId && u.Ativo && u.Tipo == TipoUsuario.Integracao)
+                    .Select(u => new { u.Id, u.EmpresaId, u.Nome }).FirstOrDefaultAsync();
+                if (registro is not null && dono is not null)
+                {
+                    if (registro.UltimoUsoEm is null || DateTime.UtcNow - registro.UltimoUsoEm > TimeSpan.FromMinutes(5))
+                    {
+                        var agora = DateTime.UtcNow;
+                        await db.ChavesApi.IgnoreQueryFilters().Where(k => k.Id == registro.Id).ExecuteUpdateAsync(s => s.SetProperty(k => k.UltimoUsoEm, agora));
+                    }
+                    db.ChaveApiIdAtual = registro.Id;
+                    context.User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [
+                        new Claim("sub", dono.Id.ToString()),
+                        new Claim("empresa_id", dono.EmpresaId.ToString()),
+                        new Claim("nome", dono.Nome),
+                        new Claim("tipo", nameof(TipoUsuario.Integracao))
+                    ], "ApiKey"));
+                }
+            }
         }
 
         // 2. Via JWT Bearer (usuário normal)

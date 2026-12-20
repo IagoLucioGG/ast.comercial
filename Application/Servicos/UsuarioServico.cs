@@ -47,6 +47,7 @@ public class UsuarioServico(AppDbContext db, IPermissaoServico permissoes, Senha
             FotoUrl = LimparFoto(request.FotoUrl),
             DescricaoIntegracao = string.IsNullOrWhiteSpace(request.DescricaoIntegracao) ? null : request.DescricaoIntegracao.Trim(),
         };
+        usuario.DeduplicarCriacao = usuario.Tipo == TipoUsuario.Integracao && request.DeduplicarCriacao;
         if (usuario.DescricaoIntegracao is { Length: > 300 })
             throw new RegraNegocioException("A descrição da integração deve ter no máximo 300 caracteres.");
         usuario.PerfilAcessoId = request.PerfilAcessoId;
@@ -90,6 +91,7 @@ public class UsuarioServico(AppDbContext db, IPermissaoServico permissoes, Senha
         usuario.UltimoAcesso = ultimoAcesso;
         usuario.ChaveExterna = chave;
         usuario.MfaAtivo = mfaAtivo; // só muda pelos endpoints de MFA
+        if (usuario.Tipo != TipoUsuario.Integracao) usuario.DeduplicarCriacao = false;
         usuario.Nome = (usuario.Nome ?? "").Trim();
         usuario.Email = (usuario.Email ?? "").Trim().ToLowerInvariant();
         usuario.FotoUrl = LimparFoto(usuario.FotoUrl);
@@ -177,8 +179,9 @@ public class UsuarioServico(AppDbContext db, IPermissaoServico permissoes, Senha
     /// </summary>
     private async Task AplicarPerfilAsync(Usuario usuario, bool perfilAcessoMudou, CancellationToken ct)
     {
-        // Usuário de integração entra como Administrador da empresa (TenantMiddleware); o perfil não se aplica.
-        if (usuario.Tipo == TipoUsuario.Integracao) return;
+        // Usuário de integração com a chave antiga (X-Api-Key = token do usuário) entra como Administrador da empresa
+        // (TenantMiddleware). O perfil de acesso só vale para as chaves de API novas (Integrações prontas) e só quando informado.
+        if (usuario.Tipo == TipoUsuario.Integracao && !perfilAcessoMudou) return;
 
         PerfilAcesso? perfil;
         if (perfilAcessoMudou && usuario.PerfilAcessoId is { } id)

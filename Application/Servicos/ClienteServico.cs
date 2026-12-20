@@ -49,6 +49,11 @@ public class ClienteServico(AppDbContext db, IFilaAutomacaoPublicador publicador
         var cliente = new Cliente { EmpresaId = db.EmpresaIdAtual };
         delta.Patch(cliente);
         cliente.EmpresaId = db.EmpresaIdAtual;
+        // Usuário de integração com a opção ligada: o cliente existente (mesmo CNPJ/CPF ou e-mail) é reaproveitado, sem criar outro.
+        if (await FormulariosExternos.ApoioEntradaPublica.UsuarioDeduplicaAsync(db, ct)
+            && await FormulariosExternos.ApoioEntradaPublica.LocalizarClienteAsync(db,
+                new() { ["Documento"] = cliente.Documento, ["Email"] = cliente.Email }, [], ct) is { } existente)
+            return existente;
         cliente.ResponsavelId ??= db.UsuarioIdAtual;
         if (cliente.ResponsavelId is { } resp && !await db.Usuarios.AnyAsync(u => u.Id == resp, ct))
             throw new RegraNegocioException("O responsável informado não existe.");

@@ -32,6 +32,9 @@ public sealed class ApiFixture : IAsyncLifetime
     /// <summary>E-mails enviados pela API durante os testes.</summary>
     public CaixaEmailTeste Emails { get; } = new();
 
+    /// <summary>Destinos dos REST hooks: nenhum envio sai para a internet; as requisições ficam aqui.</summary>
+    public DestinosHookFalsos DestinosHook { get; } = new();
+
     public async Task InitializeAsync()
     {
         var conexao = ObterConexao();
@@ -58,6 +61,9 @@ public sealed class ApiFixture : IAsyncLifetime
                 // Consulta de CNPJ sem internet: respostas fixas por CNPJ (ver CnpjFalso).
                 foreach (var d in s.Where(d => d.ServiceType == typeof(AST.Comercial.Application.Clientes.ICnpjConsulta)).ToList()) s.Remove(d);
                 s.AddSingleton<AST.Comercial.Application.Clientes.ICnpjConsulta>(new CnpjFalso());
+                // REST hooks sem internet: handler falso que registra as requisições.
+                foreach (var d in s.Where(d => d.ServiceType == typeof(AST.Comercial.Infrastructure.Integracoes.IFabricaHttpDestino)).ToList()) s.Remove(d);
+                s.AddSingleton<AST.Comercial.Infrastructure.Integracoes.IFabricaHttpDestino>(DestinosHook);
             });
         });
 
@@ -146,6 +152,10 @@ public sealed class ApiFixture : IAsyncLifetime
         }
         return pendentes.Count;
     }
+
+    /// <summary>Faz o papel do serviço em segundo plano (desligado nos testes): envia as entregas de hooks vencidas.</summary>
+    public Task<int> ProcessarHooksAsync()
+        => NoEscopoAsync(sp => sp.GetRequiredService<AST.Comercial.Infrastructure.Integracoes.EntregadorHooks>().ProcessarPendentesAsync());
 
     private static string ObterConexao()
     {

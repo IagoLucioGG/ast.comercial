@@ -394,6 +394,8 @@ public static partial class MapaPermissaoRotas
             case "permissoes":   // o controller decide (matriz e PUT = Administrador; catálogo e "minhas" = qualquer usuário)
             case "aprovacoes":   // caixa de aprovações: o serviço confere o aprovador
             case "fusos-horario": // lista de fusos para a tela de Configurações (dado público, sem registros)
+            case "hooks":        // REST hooks (Zapier etc.): o serviço confere ver a entidade e o escopo; cada um cancela só os seus
+            case "minha-agenda": // link .ics do próprio usuário
             case "ast":          // copiloto: consulta só pelo escopo do usuário; configuração = Administrador (no controller)
                 return RegraRota.Livre;
             // Consulta de CNPJ (BrasilAPI) para o cadastro de cliente: exige poder ver clientes.

@@ -1,3 +1,4 @@
+using AST.Comercial.Application.Clientes;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Entidades;
 using Microsoft.AspNetCore.Mvc;
@@ -19,22 +20,37 @@ public class ClientesController(IClienteServico servico) : ODataController
         return resultado is null ? NotFound() : Ok(resultado);
     }
 
-    public async Task<ActionResult> Post([FromBody] Delta<Cliente> delta)
+    public async Task<ActionResult> Post([FromBody] Delta<Cliente> delta, CancellationToken ct)
     {
-        var resultado = await servico.CriarAsync(delta);
+        var resultado = await servico.CriarAsync(delta, ct, Duplicidade());
         return Created(resultado);
     }
 
-    public async Task<ActionResult> Patch(long key, [FromBody] Delta<Cliente> delta)
+    public async Task<ActionResult> Patch(long key, [FromBody] Delta<Cliente> delta, CancellationToken ct)
     {
-        var resultado = await servico.AtualizarAsync(key, delta);
+        var resultado = await servico.AtualizarAsync(key, delta, ct, Duplicidade());
         return resultado is null ? NotFound() : Ok(resultado);
     }
+
+    /// <summary>A tela reenvia com X-Confirmar-Duplicidade: 1 depois que o usuário confirma o aviso de nome repetido.</summary>
+    private VerificacaoDuplicidade Duplicidade()
+        => Request.Headers["X-Confirmar-Duplicidade"] == "1" ? VerificacaoDuplicidade.Confirmada : VerificacaoDuplicidade.Verificar;
 
     public async Task<ActionResult> Delete(long key)
     {
         var removido = await servico.RemoverAsync(key);
         return removido ? NoContent() : NotFound();
+    }
+
+    /// <summary>Resumo comercial de até 100 clientes: GET odata/Clientes@Resumo?ids=1,2,3.</summary>
+    [HttpGet("odata/Clientes@Resumo")]
+    public async Task<ActionResult> Resumo([FromQuery] string? ids, CancellationToken ct)
+    {
+        var lista = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => long.TryParse(x, out var v) ? v : 0).Where(v => v > 0).ToList();
+        var r = await servico.ResumoAsync(lista, ct);
+        // PascalCase como as respostas OData (fora do roteamento OData o padrão seria camelCase).
+        return new JsonResult(r, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = null });
     }
 
     [EnableQuery]

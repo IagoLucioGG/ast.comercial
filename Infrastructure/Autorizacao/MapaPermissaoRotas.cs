@@ -1,10 +1,12 @@
 using System.Text.RegularExpressions;
+using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Autorizacao;
 using Microsoft.AspNetCore.Http;
 
 namespace AST.Comercial.Infrastructure.Autorizacao;
 
-public enum AcaoPermissao { Ver, Criar, Editar, Excluir }
+/// <summary>GanharPerder e Reabrir valem só para Negócios (ações próprias, separadas de Editar).</summary>
+public enum AcaoPermissao { Ver, Criar, Editar, Excluir, GanharPerder, Reabrir, Mesclar }
 
 public enum TipoRegra
 {
@@ -23,8 +25,10 @@ public enum TipoRegra
 }
 
 public sealed record RegraRota(
-    TipoRegra Tipo, AcaoPermissao Acao = AcaoPermissao.Ver, string? Entidade = null, string[]? LeituraAlternativa = null)
+    TipoRegra Tipo, AcaoPermissao Acao = AcaoPermissao.Ver, string? Entidade = null, string[]? LeituraAlternativa = null,
+    PermissaoGeral? Geral = null)
 {
+    // Geral: permissão geral do perfil exigida além da regra do tipo (ex.: importar planilha, configurar etiquetas).
     public static readonly RegraRota Livre = new(TipoRegra.Livre);
 }
 
@@ -87,6 +91,9 @@ public static partial class MapaPermissaoRotas
         ["filaautomacao"] = new(CatalogoEntidades.Automacao, Filho: true),
         ["integracoes"] = new(CatalogoEntidades.Integracao),
         ["logsintegracao"] = new(CatalogoEntidades.Integracao, Filho: true),
+        ["fluxosintegracao"] = new(CatalogoEntidades.Integracao, Filho: true),
+        ["mapeamentosintegracao"] = new(CatalogoEntidades.Integracao, Filho: true),
+        ["etapasfluxointegracao"] = new(CatalogoEntidades.Integracao, Filho: true),
         ["usuarios"] = new(CatalogoEntidades.Usuario),
         ["equipes"] = new(CatalogoEntidades.Equipe),
         ["membrosequipe"] = new(CatalogoEntidades.Equipe, Filho: true),
@@ -94,12 +101,15 @@ public static partial class MapaPermissaoRotas
         ["cargos"] = new(CatalogoEntidades.Cargo),
         ["campos"] = new(CatalogoEntidades.Campo, LeituraLivre: true),
         ["opcoescampo"] = new(CatalogoEntidades.Campo, LeituraLivre: true, Filho: true),
+        ["listas-opcoes"] = new(CatalogoEntidades.Campo, LeituraLivre: true),
         ["regrascampo"] = new(CatalogoEntidades.Campo, LeituraLivre: true, Filho: true),
         ["configuracoescampo"] = new(CatalogoEntidades.Campo, LeituraLivre: true, Filho: true),
         ["valorescampo"] = new(CatalogoEntidades.Campo, LeituraLivre: true, EscritaComercial: true),
+        ["valores-campo"] = new(CatalogoEntidades.Campo, LeituraLivre: true, EscritaComercial: true),
         ["formularios"] = new(CatalogoEntidades.Formulario, LeituraLivre: true),
         ["secoesformulario"] = new(CatalogoEntidades.Formulario, LeituraLivre: true, Filho: true),
         ["camposformulario"] = new(CatalogoEntidades.Formulario, LeituraLivre: true, Filho: true),
+        ["formularios-externos"] = new(CatalogoEntidades.Formulario),
         ["modelosdocumento"] = new(CatalogoEntidades.ModeloDocumento, AltProposta),
         ["secoesmodelo"] = new(CatalogoEntidades.ModeloDocumento, AltProposta, Filho: true),
         ["fluxosaprovacao"] = new(CatalogoEntidades.FluxoAprovacao),
@@ -107,6 +117,8 @@ public static partial class MapaPermissaoRotas
         ["empresas"] = new(CatalogoEntidades.Empresa),
         ["statusnegocios"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["statusclientes"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
+        ["tiposatividade"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
+        ["tiposinteracao"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["motivosperda"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["origenscontato"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
         ["ramosatividade"] = new(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true),
@@ -118,11 +130,18 @@ public static partial class MapaPermissaoRotas
         ["admincadastros"] = new(CatalogoEntidades.CadastroAuxiliar),
     };
 
+    private static readonly Dictionary<string, string> ConjuntosMesclagem = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["clientes"] = CatalogoEntidades.Cliente,
+        ["contatos"] = CatalogoEntidades.PessoaContato,
+        ["negocios"] = CatalogoEntidades.Negocio,
+    };
+
     /// <summary>Rotas "Conjunto@Sub" que são cadastros auxiliares (leitura livre; escrita = CadastroAuxiliar com a ação do verbo).</summary>
     private static readonly HashSet<string> SubCadastrosAuxiliares = new(StringComparer.OrdinalIgnoreCase)
     {
         "clientes@origens", "clientes@status", "clientes@statusclientes", "clientes@ramosatividade", "clientes@portes",
-        "negocios@status", "negocios@motivosperda",
+        "negocios@status", "negocios@motivosperda", "atividades@tipos",
         "produtos@familias", "produtos@grupos",
     };
 
@@ -156,6 +175,69 @@ public static partial class MapaPermissaoRotas
         if (seg[0].Equals("odata", StringComparison.OrdinalIgnoreCase)) return ResolverOData(metodo, seg, query, usuarioId);
         if (seg[0].Equals("api", StringComparison.OrdinalIgnoreCase)) return ResolverApi(metodo, seg);
         return RegraRota.Livre; // fora de odata/* e api/* a matriz não atua
+    }
+
+    /// <summary>Rota do módulo Pedidos: odata/Pedidos*, ItensPedido*, EtapasPedido* e api/pedidos*.</summary>
+    public static bool EhRotaDePedidos(PathString caminho)
+    {
+        var seg = (caminho.Value ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (seg.Length < 2) return false;
+        if (!seg[0].Equals("odata", StringComparison.OrdinalIgnoreCase) && !seg[0].Equals("api", StringComparison.OrdinalIgnoreCase)) return false;
+
+        var nome = seg[1];
+        var fim = nome.IndexOfAny(['(', '@']);
+        if (fim >= 0) nome = nome[..fim];
+        return nome.Equals("Pedidos", StringComparison.OrdinalIgnoreCase)
+            || nome.Equals("ItensPedido", StringComparison.OrdinalIgnoreCase)
+            || nome.Equals("EtapasPedido", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Módulo (chave de <see cref="ModulosSistema"/>) a que a rota pertence, ou nulo quando não é de módulo.
+    /// Módulo desligado na empresa ou no perfil: 403 antes da matriz. Cadastros auxiliares (tipos de atividade) ficam de fora.
+    /// </summary>
+    public static string? ModuloDaRota(string metodo, PathString caminho)
+    {
+        if (metodo.Equals("OPTIONS", StringComparison.OrdinalIgnoreCase)) return null;
+        var seg = (caminho.Value ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (seg.Length < 2) return null;
+        if (!seg[0].Equals("odata", StringComparison.OrdinalIgnoreCase) && !seg[0].Equals("api", StringComparison.OrdinalIgnoreCase)) return null;
+
+        var nome = seg[1];
+        var fim = nome.IndexOf('(');
+        if (fim >= 0) nome = nome[..fim];
+        string? sub = null;
+        var arroba = nome.IndexOf('@');
+        if (arroba >= 0) { sub = nome[(arroba + 1)..]; nome = nome[..arroba]; }
+        var acao = seg.Length > 2 ? seg[2] : null;
+        var pedeAprovacao = acao is not null && (acao.Equals("SolicitarAprovacao", StringComparison.OrdinalIgnoreCase)
+            || acao.Equals("Aprovar", StringComparison.OrdinalIgnoreCase) || acao.Equals("Rejeitar", StringComparison.OrdinalIgnoreCase));
+
+        switch (nome.ToLowerInvariant())
+        {
+            case "atividades":
+                return string.Equals(sub, "Tipos", StringComparison.OrdinalIgnoreCase) ? null : ModulosSistema.Atividades;
+            case "propostas":
+                return pedeAprovacao ? ModulosSistema.Aprovacoes : ModulosSistema.Propostas;
+            case "negocios":
+                return pedeAprovacao ? ModulosSistema.Aprovacoes : null;
+            case "itensproposta" or "secoesproposta" or "parcelasproposta" or "numeracao-propostas":
+                return ModulosSistema.Propostas;
+            case "pedidos" or "itenspedido" or "etapaspedido":
+                return ModulosSistema.Pedidos;
+            case "produtos" or "listaspreco" or "listas-preco" or "itenslistapreco":
+                return ModulosSistema.Produtos;
+            case "metas":
+                return ModulosSistema.Metas;
+            case "paineisrelatorio" or "graficosrelatorio" or "relatorios" or "paineis":
+                return ModulosSistema.Relatorios;
+            case "aprovacoes" or "fluxosaprovacao" or "fluxos-aprovacao" or "solicitacoesaprovacao":
+                return ModulosSistema.Aprovacoes;
+            case "ast":
+                return ModulosSistema.Ast;
+            default:
+                return null;
+        }
     }
 
     private static AcaoPermissao? AcaoDoVerbo(string metodo) => metodo.ToUpperInvariant() switch
@@ -194,8 +276,19 @@ public static partial class MapaPermissaoRotas
         if (ehPostDeAcao)
             acao = extras[0].StartsWith("Renderizar", StringComparison.OrdinalIgnoreCase) ? AcaoPermissao.Ver : AcaoPermissao.Editar;
 
+        // Ganhar/Perder e Reabrir negócio têm permissão própria.
+        if (ehPostDeAcao && sub is null && conjuntoNome.Equals("Negocios", StringComparison.OrdinalIgnoreCase))
+        {
+            if (extras[0].Equals("Ganhar", StringComparison.OrdinalIgnoreCase) || extras[0].Equals("Perder", StringComparison.OrdinalIgnoreCase))
+                return new RegraRota(TipoRegra.Entidade, AcaoPermissao.GanharPerder, CatalogoEntidades.Negocio);
+            if (extras[0].Equals("Reabrir", StringComparison.OrdinalIgnoreCase))
+                return new RegraRota(TipoRegra.Entidade, AcaoPermissao.Reabrir, CatalogoEntidades.Negocio);
+        }
+
         // Visualizações salvas: preferências do próprio usuário.
-        if (conjuntoNome.Equals("Visualizacoes", StringComparison.OrdinalIgnoreCase)) return RegraRota.Livre;
+        // Criar, alterar e excluir abas e colunas exige a permissão geral "Criar abas e alterar colunas das grades".
+        if (conjuntoNome.Equals("Visualizacoes", StringComparison.OrdinalIgnoreCase))
+            return acao == AcaoPermissao.Ver ? RegraRota.Livre : new RegraRota(TipoRegra.Livre, Geral: PermissaoGeral.ConfigurarGrades);
         // Solicitações de aprovação: o serviço confere se o usuário é o aprovador do nível.
         if (conjuntoNome.Equals("SolicitacoesAprovacao", StringComparison.OrdinalIgnoreCase)) return RegraRota.Livre;
         if (conjuntoNome.Equals("FluxosAprovacao", StringComparison.OrdinalIgnoreCase) && sub is not null &&
@@ -213,21 +306,37 @@ public static partial class MapaPermissaoRotas
         {
             if (acao == AcaoPermissao.Ver && sub is null && extras.Length == 0 && EhListaDeSelecaoDeUsuarios(query))
                 return RegraRota.Livre;
+            // Redefinir o MFA de alguém é ato do administrador.
+            if (ehPostDeAcao && extras[0].Equals("RedefinirMfa", StringComparison.OrdinalIgnoreCase))
+                return new RegraRota(TipoRegra.SomenteAdministrador);
             if (ehPostDeAcao && extras[0].Equals("AlterarSenha", StringComparison.OrdinalIgnoreCase) &&
                 usuarioId is not null && ChaveDe(primeiro) == usuarioId)
                 return RegraRota.Livre;
         }
 
         var ehAuxiliar = sub is not null && SubCadastrosAuxiliares.Contains($"{conjuntoNome}@{sub}");
+        // Campos@Valores lê e grava ValorCampo cru: sem escopo do registro, sem validação e sem permissão por campo.
+        // As telas usam api/valores-campo; a rota crua fica só para o administrador.
         if (conjuntoNome.Equals("Campos", StringComparison.OrdinalIgnoreCase) &&
             string.Equals(sub, "Valores", StringComparison.OrdinalIgnoreCase))
-            conjunto = Conjuntos["valorescampo"]; // valores de campos personalizados gravam-se junto com o registro
-        else if (ehAuxiliar)
+            return new RegraRota(TipoRegra.SomenteAdministrador);
+        if (ehAuxiliar)
             conjunto = new Conjunto(CatalogoEntidades.CadastroAuxiliar, LeituraLivre: true);
         else if (sub is not null)
             conjunto = conjunto with { Filho = true }; // Conjunto@Algo: dado filho/derivado do conjunto
 
-        return Aplicar(acao, conjunto);
+        return ComGeral(Aplicar(acao, conjunto), conjuntoNome, metodo);
+    }
+
+    /// <summary>Importar planilhas e configurar etiquetas (marcadores) exigem, na escrita, a permissão geral do perfil.</summary>
+    private static RegraRota ComGeral(RegraRota regra, string conjuntoNome, string metodo)
+    {
+        if (AcaoDoVerbo(metodo) is null or AcaoPermissao.Ver) return regra;
+        if (conjuntoNome.Equals("importacoes", StringComparison.OrdinalIgnoreCase) || conjuntoNome.Equals("importacao", StringComparison.OrdinalIgnoreCase))
+            return regra with { Geral = PermissaoGeral.Importar };
+        if (conjuntoNome.Equals("etiquetas", StringComparison.OrdinalIgnoreCase))
+            return regra with { Geral = PermissaoGeral.ConfigurarEtiquetas };
+        return regra;
     }
 
     private static long? ChaveDe(string segmento)
@@ -277,15 +386,61 @@ public static partial class MapaPermissaoRotas
         if (seg.Length < 2) return RegraRota.Livre;
 
         var recurso = seg[1].ToLowerInvariant();
+        // Marcar o negócio como lido (api/negocios/{id}/lido) só grava a leitura do próprio usuário: basta poder ver negócios.
+        if (recurso == "negocios" && seg.Length == 4 && seg[3].Equals("lido", StringComparison.OrdinalIgnoreCase)
+            && metodo.Equals("POST", StringComparison.OrdinalIgnoreCase))
+            return new RegraRota(TipoRegra.Entidade, AcaoPermissao.Ver, CatalogoEntidades.Negocio);
         switch (recurso)
         {
+            // Aparência: todos leem (o app se veste com a marca); só o Administrador altera.
+            case "aparencia":
+                return metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) ? RegraRota.Livre : new RegraRota(TipoRegra.SomenteAdministrador);
+            // Acesso do suporte e e-mails enviados: Administrador (a entrada do suporte é anônima e protegida pela chave da plataforma).
+            case "suporte":
+            case "emails-enviados":
+                return new RegraRota(TipoRegra.SomenteAdministrador);
+            case "mfa":          // MFA do próprio usuário (o controller só mexe no usuário logado)
             case "autenticacao": // login/refresh são anônimos; logout só precisa estar autenticado
             case "publico":      // anônimo
             case "permissoes":   // o controller decide (matriz e PUT = Administrador; catálogo e "minhas" = qualquer usuário)
             case "aprovacoes":   // caixa de aprovações: o serviço confere o aprovador
+            case "idioma-conta": // idioma da conta (pt-BR, en-US, es) para a tela escolher o título dos campos
+            case "fusos-horario": // lista de fusos para a tela de Configurações (dado público, sem registros)
+            case "hooks":        // REST hooks (Zapier etc.): o serviço confere ver a entidade e o escopo; cada um cancela só os seus
+            case "minha-agenda": // link .ics do próprio usuário
+            case "ast":          // copiloto: consulta só pelo escopo do usuário; configuração = Administrador (no controller)
                 return RegraRota.Livre;
+            // Consulta de CNPJ (BrasilAPI) para o cadastro de cliente: exige poder ver clientes.
+            case "cnpj":
+                return metodo.Equals("GET", StringComparison.OrdinalIgnoreCase)
+                    ? new RegraRota(TipoRegra.Entidade, AcaoPermissao.Ver, CatalogoEntidades.Cliente)
+                    : new RegraRota(TipoRegra.NaoMapeada);
             case "importar-modelo-ploomes":
+            case "assinatura-eletronica": // credenciais do provedor de assinatura: só o administrador
+            case "lgpd": // exportar e anonimizar dados pessoais de cliente PF e contato
                 return new RegraRota(TipoRegra.SomenteAdministrador);
+            // Mesclar duplicados (api/mesclagem/{clientes|contatos|negocios}/...): comparar, varrer e mesclar exigem "Mesclar" na entidade.
+            case "mesclagem":
+                return seg.Length > 2 && ConjuntosMesclagem.TryGetValue(seg[2], out var entidadeMesclagem)
+                    ? new RegraRota(TipoRegra.Entidade, AcaoPermissao.Mesclar, entidadeMesclagem)
+                    : new RegraRota(TipoRegra.NaoMapeada);
+            // Prefixo e próximo número das propostas: todos leem (a tela mostra o código); só o administrador muda.
+            // Catálogo de campos do editor de modelos (só nomes e tipos, sem dados): qualquer usuário.
+            // Modelos que o usuário pode usar (filtrados por equipe e funil no controller): qualquer usuário.
+            case "modelos-documento":
+                return metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) ? RegraRota.Livre : new RegraRota(TipoRegra.SomenteAdministrador);
+            case "campos-documento":
+                return metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) ? RegraRota.Livre : new RegraRota(TipoRegra.SomenteAdministrador);
+            case "numeracao-propostas":
+                return metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) ? RegraRota.Livre : new RegraRota(TipoRegra.SomenteAdministrador);
+            // Estado dos campos (ocultos/obrigatórios/bloqueados) de um registro: quem o enxerga pode consultar
+            // (o controller só responde para registro visível pelos filtros globais). Testar fórmulas = só Administrador.
+            case "formulas":
+                // POST em estado só avalia (não grava): também livre para quem vê o registro.
+                return seg.Length > 2 && seg[2].Equals("estado", StringComparison.OrdinalIgnoreCase)
+                       && (metodo.Equals("GET", StringComparison.OrdinalIgnoreCase) || metodo.Equals("POST", StringComparison.OrdinalIgnoreCase))
+                    ? RegraRota.Livre
+                    : new RegraRota(TipoRegra.SomenteAdministrador);
         }
 
         if (!Conjuntos.TryGetValue(recurso, out var conjunto))
@@ -307,6 +462,10 @@ public static partial class MapaPermissaoRotas
         if (extras.Length > 1 && long.TryParse(extras[0], out _) && acao != AcaoPermissao.Ver)
             acao = AcaoPermissao.Editar;
 
-        return Aplicar(acao, conjunto);
+        // Carteira do usuário (api/usuarios/{id}/carteira): só quem edita usuários vê as quantidades.
+        if (recurso == "usuarios" && acao == AcaoPermissao.Ver && extras.Length > 1 && extras[1].Equals("carteira", StringComparison.OrdinalIgnoreCase))
+            return new RegraRota(TipoRegra.Entidade, AcaoPermissao.Editar, CatalogoEntidades.Usuario);
+
+        return ComGeral(Aplicar(acao, conjunto), recurso, metodo);
     }
 }

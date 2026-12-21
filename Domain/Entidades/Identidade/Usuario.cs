@@ -16,7 +16,39 @@ public class Usuario : EntidadeBase
     [System.Text.Json.Serialization.JsonIgnore]
     public string? SenhaHash { get; set; }
     public TipoUsuario Tipo { get; set; } = TipoUsuario.Normal;
+    /// <summary>Tipo base do perfil (espelha <see cref="PerfilAcesso.Base"/>; quem decide as permissões é o PerfilAcesso).</summary>
     public PerfilUsuario Perfil { get; set; } = PerfilUsuario.Vendedor;
+
+    /// <summary>Perfil de acesso (cadastro). Nulo só em dados antigos: vale o perfil padrão do tipo base.</summary>
+    public long? PerfilAcessoId { get; set; }
+    public PerfilAcesso? PerfilAcesso { get; set; }
+
+    /// <summary>Quando a senha foi definida pela última vez (nulo: vale a data de criação).</summary>
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTime? SenhaAlteradaEm { get; set; }
+
+    /// <summary>Verificação em duas etapas (aplicativo autenticador) ativa. Só muda pelos endpoints de MFA.</summary>
+    public bool MfaAtivo { get; set; }
+
+    /// <summary>Segredo TOTP cifrado (Data Protection). Antes da confirmação guarda o segredo pendente. Nunca exposto.</summary>
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? MfaSegredoCifrado { get; set; }
+
+    /// <summary>Último intervalo de 30 s aceito: o mesmo código não vale duas vezes.</summary>
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long? MfaUltimoPasso { get; set; }
+
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int MfaTentativasFalhas { get; set; }
+
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTime? MfaBloqueadoAte { get; set; }
+
     public bool EmailConfirmado { get; set; }
     public DateTime? UltimoAcesso { get; set; }
 
@@ -37,7 +69,17 @@ public class Usuario : EntidadeBase
     /// Descrição do propósito da integração (ex: "Integração ERP", "Webhook Bimer")
     /// </summary>
     public string? DescricaoIntegracao { get; set; }
+    /// <summary>
+    /// Só para usuário de integração: ao criar cliente ou contato, usa o existente com o mesmo CNPJ/CPF ou e-mail
+    /// em vez de criar outro. Desligado por padrão.
+    /// </summary>
+    public bool DeduplicarCriacao { get; set; }
 
+    /// <summary>
+    /// Usuário técnico da empresa que assina as alterações das automações dos funis com essa opção. Tipo Integração,
+    /// sem senha nem token (não entra), oculto das listas de usuários. Um por empresa.
+    /// </summary>
+    public bool UsuarioAutomacao { get; set; }
     public long? CargoId { get; set; }
     public Cargo? Cargo { get; set; }
 

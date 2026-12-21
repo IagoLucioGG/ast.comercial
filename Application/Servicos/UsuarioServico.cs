@@ -2,6 +2,7 @@ using System.Net.Mail;
 using System.Security.Cryptography;
 using AST.Comercial.Application.Dtos;
 using AST.Comercial.Application.Interfaces;
+using AST.Comercial.Application.Seguranca;
 using AST.Comercial.Domain.Entidades;
 using AST.Comercial.Infrastructure.Data;
 using Microsoft.AspNetCore.OData.Deltas;
@@ -9,10 +10,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AST.Comercial.Application.Servicos;
 
-public class UsuarioServico(AppDbContext db) : IUsuarioServico
+public class UsuarioServico(AppDbContext db, IPermissaoServico permissoes, SenhaServico senhas, MfaServico mfa) : IUsuarioServico
 {
-    private const int SenhaMinima = 8;
-    private const int SenhaMaxima = 100;
+    /// <summary>
+    /// Grava e descarta o cache de usuários e permissões da empresa: desativar, trocar de perfil ou de senha
+    /// vale na próxima requisição (sem isso o usuário seguia com o contexto antigo por até 30 s).
+    /// </summary>
+    private async Task SalvarAsync(CancellationToken ct)
+    {
+        await db.SaveChangesAsync(ct);
+        permissoes.InvalidarEmpresa(db.EmpresaIdAtual);
+    }
 
     // SenhaHash e TokenIntegracao são IgnoreDataMember na entidade: não saem na API.
     public IQueryable<Usuario> ObterTodos()
@@ -20,7 +28,7 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
 
     // Inclui inativos (a tela de administração precisa reativar). Sempre restrito à empresa atual.
     public IQueryable<Usuario> ObterTodosInclusiveInativos()
-        => db.Usuarios.IgnoreQueryFilters().AsNoTracking().Where(u => u.EmpresaId == db.EmpresaIdAtual);
+        => db.Usuarios.IgnoreQueryFilters().AsNoTracking().Where(u => u.EmpresaId == db.EmpresaIdAtual && !u.UsuarioAutomacao);
 
     public async Task<Usuario?> ObterPorIdAsync(long id, CancellationToken ct = default)
         => await db.Usuarios.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct);
@@ -39,14 +47,16 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
             FotoUrl = LimparFoto(request.FotoUrl),
             DescricaoIntegracao = string.IsNullOrWhiteSpace(request.DescricaoIntegracao) ? null : request.DescricaoIntegracao.Trim(),
         };
+        usuario.DeduplicarCriacao = usuario.Tipo == TipoUsuario.Integracao && request.DeduplicarCriacao;
         if (usuario.DescricaoIntegracao is { Length: > 300 })
             throw new RegraNegocioException("A descrição da integração deve ter no máximo 300 caracteres.");
+        usuario.PerfilAcessoId = request.PerfilAcessoId;
+        await AplicarPerfilAsync(usuario, perfilAcessoMudou: request.PerfilAcessoId is not null, ct);
         await ValidarAsync(usuario, ct);
 
         if (usuario.Tipo == TipoUsuario.Normal)
         {
-            ValidarSenha(request.Senha);
-            usuario.SenhaHash = BCrypt.Net.BCrypt.HashPassword(request.Senha);
+            await senhas.DefinirAsync(usuario, request.Senha, ct);
         }
         else
         {
@@ -54,7 +64,7 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
         }
 
         db.Usuarios.Add(usuario);
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
         return usuario;
     }
 
@@ -66,8 +76,12 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
         var eraAdminAtivo = usuario.Ativo && usuario.Perfil == PerfilUsuario.Administrador && usuario.Tipo == TipoUsuario.Normal;
         var (empresaId, criadoEm, tipo, ultimoAcesso, chave) =
             (usuario.EmpresaId, usuario.CriadoEm, usuario.Tipo, usuario.UltimoAcesso, usuario.ChaveExterna);
+        var (perfilAntes, perfilAcessoAntes) = (usuario.Perfil, usuario.PerfilAcessoId);
+        var mfaAtivo = usuario.MfaAtivo;
 
         delta.Patch(usuario);
+        if (usuario.PerfilAcessoId != perfilAcessoAntes) await AplicarPerfilAsync(usuario, perfilAcessoMudou: true, ct);
+        else if (usuario.Perfil != perfilAntes) await AplicarPerfilAsync(usuario, perfilAcessoMudou: false, ct);
 
         // Campos que o cliente não pode alterar por PATCH.
         usuario.Id = id;
@@ -76,6 +90,8 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
         usuario.Tipo = tipo;
         usuario.UltimoAcesso = ultimoAcesso;
         usuario.ChaveExterna = chave;
+        usuario.MfaAtivo = mfaAtivo; // só muda pelos endpoints de MFA
+        if (usuario.Tipo != TipoUsuario.Integracao) usuario.DeduplicarCriacao = false;
         usuario.Nome = (usuario.Nome ?? "").Trim();
         usuario.Email = (usuario.Email ?? "").Trim().ToLowerInvariant();
         usuario.FotoUrl = LimparFoto(usuario.FotoUrl);
@@ -89,7 +105,7 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
             await ExigirOutroAdminAsync(id, ct);
 
         usuario.AtualizadoEm = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
         return usuario;
     }
 
@@ -102,7 +118,7 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
         usuario.Ativo = false;
         usuario.AtualizadoEm = DateTime.UtcNow;
         await RevogarTokensAsync(id, ct);
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
         return true;
     }
 
@@ -114,7 +130,7 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
             throw new InvalidOperationException("Apenas usuários de integração podem ter token regenerado.");
         usuario.TokenIntegracao = NovoToken();
         usuario.AtualizadoEm = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
         return usuario.TokenIntegracao;
     }
 
@@ -126,10 +142,9 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
             throw new InvalidOperationException("Usuários de integração não possuem senha.");
         if (!string.IsNullOrEmpty(usuario.SenhaHash) && !BCrypt.Net.BCrypt.Verify(senhaAtual, usuario.SenhaHash))
             throw new UnauthorizedAccessException("Senha atual incorreta.");
-        ValidarSenha(novaSenha);
-        usuario.SenhaHash = BCrypt.Net.BCrypt.HashPassword(novaSenha);
+        await senhas.DefinirAsync(usuario, novaSenha, ct);
         usuario.AtualizadoEm = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
     }
 
     public async Task RedefinirSenhaAsync(long id, string novaSenha, CancellationToken ct = default)
@@ -138,14 +153,48 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
             ?? throw new KeyNotFoundException($"Usuário {id} não encontrado.");
         if (usuario.Tipo != TipoUsuario.Normal)
             throw new InvalidOperationException("Usuários de integração não possuem senha.");
-        ValidarSenha(novaSenha);
-        usuario.SenhaHash = BCrypt.Net.BCrypt.HashPassword(novaSenha);
+        await senhas.DefinirAsync(usuario, novaSenha, ct);
         usuario.AtualizadoEm = DateTime.UtcNow;
         await RevogarTokensAsync(id, ct);
-        await db.SaveChangesAsync(ct);
+        await SalvarAsync(ct);
+    }
+
+    public async Task RedefinirMfaAsync(long id, CancellationToken ct = default)
+    {
+        var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Id == id, ct)
+            ?? throw new KeyNotFoundException($"Usuário {id} não encontrado.");
+        if (usuario.Tipo != TipoUsuario.Normal)
+            throw new InvalidOperationException("Usuários de integração não possuem MFA.");
+        await mfa.RedefinirAsync(usuario, ct);
+        usuario.AtualizadoEm = DateTime.UtcNow;
+        await RevogarTokensAsync(id, ct);
+        await SalvarAsync(ct);
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /// <summary>
+    /// Mantém perfil de acesso e tipo base coerentes. Com o perfil de acesso informado, o tipo base vem dele;
+    /// sem ele (cliente antigo que manda só "Perfil"), usa o perfil padrão do tipo.
+    /// </summary>
+    private async Task AplicarPerfilAsync(Usuario usuario, bool perfilAcessoMudou, CancellationToken ct)
+    {
+        // Usuário de integração com a chave antiga (X-Api-Key = token do usuário) entra como Administrador da empresa
+        // (TenantMiddleware). O perfil de acesso só vale para as chaves de API novas (Integrações prontas) e só quando informado.
+        if (usuario.Tipo == TipoUsuario.Integracao && !perfilAcessoMudou) return;
+
+        PerfilAcesso? perfil;
+        if (perfilAcessoMudou && usuario.PerfilAcessoId is { } id)
+            perfil = await db.PerfisAcesso.FirstOrDefaultAsync(p => p.Id == id, ct)
+                ?? throw new RegraNegocioException("Perfil de acesso não encontrado.");
+        else
+            perfil = await db.PerfisAcesso.FirstOrDefaultAsync(p => p.Padrao && p.Base == usuario.Perfil, ct);
+
+        if (perfil is null) return; // empresa ainda sem perfis cadastrados (o seed vincula depois)
+        usuario.PerfilAcessoId = perfil.Id;
+        usuario.Perfil = perfil.Administrador ? PerfilUsuario.Administrador
+            : perfil.Base == PerfilUsuario.Administrador ? PerfilUsuario.Gerente : perfil.Base;
+    }
 
     private async Task RevogarTokensAsync(long usuarioId, CancellationToken ct)
     {
@@ -177,14 +226,6 @@ public class UsuarioServico(AppDbContext db) : IUsuarioServico
             throw new RegraNegocioException("Cargo não encontrado.");
         if (u.DepartamentoId is long depId && !await db.Departamentos.AnyAsync(d => d.Id == depId, ct))
             throw new RegraNegocioException("Departamento não encontrado.");
-    }
-
-    private static void ValidarSenha(string? senha)
-    {
-        if (string.IsNullOrWhiteSpace(senha) || senha.Length < SenhaMinima)
-            throw new RegraNegocioException($"A senha deve ter ao menos {SenhaMinima} caracteres.");
-        if (senha.Length > SenhaMaxima)
-            throw new RegraNegocioException($"A senha deve ter no máximo {SenhaMaxima} caracteres.");
     }
 
     private static bool EmailValido(string email)

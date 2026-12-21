@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.OData.Deltas;
 
 namespace AST.Comercial.Application.Interfaces;
 
+/// <param name="CampoId">Campo ligado ao item: concluído = campo preenchido (não se marca à mão).</param>
 public record ItemChecklistNegocioDto(
     long ItemId, string Texto, bool Obrigatorio, int Ordem, bool Concluido,
-    long? ConcluidoPorUsuarioId, string? ConcluidoPorNome, DateTime? ConcluidoEm);
+    long? ConcluidoPorUsuarioId, string? ConcluidoPorNome, DateTime? ConcluidoEm,
+    long? CampoId = null, string? CampoNome = null);
 
 public record ChecklistNegocioDto(long ChecklistId, string Nome, int Ordem, List<ItemChecklistNegocioDto> Itens);
 

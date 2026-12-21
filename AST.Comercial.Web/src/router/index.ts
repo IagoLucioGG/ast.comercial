@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import AppLayout from '@/layouts/AppLayout.vue'
-import { usePermissoes } from '@/composables/usePermissoes'
+import { moduloDaEntidade, usePermissoes, type ModuloSistema } from '@/composables/usePermissoes'
 import { useToast } from '@/composables/useToast'
 
 declare module 'vue-router' {
@@ -12,6 +12,8 @@ declare module 'vue-router' {
     titulo?: string
     /** Só o perfil Administrador entra. */
     somenteAdmin?: boolean
+    /** Módulo da rota (para telas sem entidade no catálogo): desligado, a rota volta ao Resumo com aviso. */
+    modulo?: ModuloSistema
   }
 }
 
@@ -22,6 +24,13 @@ const router = createRouter({
       path: '/login',
       name: 'login',
       component: () => import('../views/LoginView.vue'),
+      meta: { public: true },
+    },
+    // Entrada do suporte da plataforma (chave do servidor + liberação do administrador da empresa).
+    {
+      path: '/suporte/entrar',
+      name: 'suporte-entrar',
+      component: () => import('../views/SuporteEntradaView.vue'),
       meta: { public: true },
     },
     {
@@ -45,7 +54,9 @@ const router = createRouter({
         { path: 'relatorios/:id(\\d+)', name: 'relatorio-painel', component: () => import('../views/RelatoriosView.vue'), meta: { entidade: 'PainelRelatorio', titulo: 'Relatórios' } },
         { path: 'metas', name: 'metas', component: () => import('../views/MetasView.vue'), meta: { entidade: 'Meta', titulo: 'Metas' } },
         // Caixa de aprovações: aberta a qualquer usuário (o servidor confere se ele é aprovador).
-        { path: 'aprovacoes', name: 'aprovacoes', component: () => import('../views/AprovacoesView.vue') },
+        { path: 'aprovacoes', name: 'aprovacoes', component: () => import('../views/AprovacoesView.vue'), meta: { modulo: 'aprovacoes', titulo: 'Aprovações' } },
+        // Senha e verificação em duas etapas do próprio usuário (qualquer perfil).
+        { path: 'minha-conta', name: 'minha-conta', component: () => import('../views/MinhaContaView.vue'), meta: { titulo: 'Minha conta' } },
         { path: 'admin', name: 'admin', component: () => import('../views/AdminView.vue'), meta: { somenteAdmin: true, titulo: 'Administração' },
           children: [
             { path: ':painel', name: 'admin-painel', component: () => import('../views/AdminView.vue') },
@@ -53,6 +64,20 @@ const router = createRouter({
         },
         { path: 'admin/modelo-documento/:id', name: 'editor-modelo', component: () => import('../views/EditorModeloView.vue'), meta: { somenteAdmin: true, titulo: 'Administração' } },
       ],
+    },
+    {
+      // Senha vencida ou MFA exigido: sem o layout do sistema (o servidor recusa o resto até resolver).
+      path: '/acesso-restrito',
+      name: 'acesso-restrito',
+      component: () => import('../views/MinhaContaView.vue'),
+      props: { restrito: true },
+    },
+    {
+      // Formulário externo público (sem login e sem layout): cria cliente, contato e negócio
+      path: '/f/:token',
+      name: 'formulario-publico',
+      component: () => import('../views/FormularioPublicoView.vue'),
+      meta: { public: true },
     },
     {
       // Página pública de aceite da proposta (sem login e sem layout)
@@ -75,8 +100,13 @@ router.beforeEach(async (to) => {
     return { name: 'login' }
   }
 
+  // Sessão restrita: só a tela que resolve a pendência. Sem pendência, ela leva para "Minha conta".
+  const restricao = token ? localStorage.getItem('restricao') : null
+  if (restricao && !to.meta.public && to.name !== 'acesso-restrito') return { name: 'acesso-restrito' }
+  if (!restricao && to.name === 'acesso-restrito') return { name: token ? 'minha-conta' : 'login' }
+
   if (to.name === 'login' && token) {
-    return { name: 'home' }
+    return restricao ? { name: 'acesso-restrito' } : { name: 'home' }
   }
 
   // Permissões do perfil: rota sem permissão de Ver volta ao Resumo com aviso.
@@ -87,13 +117,36 @@ router.beforeEach(async (to) => {
     if (perm.carregado.value) {
       const bloqueado =
         (to.meta.somenteAdmin === true && !perm.administrador.value) ||
+        (!!to.meta.modulo && !perm.moduloAtivo(to.meta.modulo)) ||
         (!!to.meta.entidade && !perm.pode(to.meta.entidade, 'ver'))
       if (bloqueado) {
-        useToast().warning(`Sem permissão para acessar ${to.meta.titulo ?? 'esta tela'}.`)
+        const desativado = to.meta.entidade === 'Pedido' && perm.vendasIntegradas.value
+        const moduloRota = to.meta.modulo ?? (to.meta.entidade ? moduloDaEntidade(to.meta.entidade) : undefined)
+        const moduloOff = !!moduloRota && !perm.moduloAtivo(moduloRota)
+        useToast().warning(desativado
+          ? `${to.meta.titulo} está desativado: as vendas são integradas ao ${perm.nomeErp.value || 'ERP'}.`
+          : moduloOff
+            ? `${to.meta.titulo ?? 'Esta tela'} está desativado.`
+            : `Sem permissão para acessar ${to.meta.titulo ?? 'esta tela'}.`)
         return { name: 'home' }
       }
     }
   }
+})
+
+/**
+ * Falha ao baixar o código de uma tela (arquivo antigo depois de uma publicação, ou rede que caiu no meio):
+ * sem isto a navegação morria em silêncio e o usuário ficava parado na tela anterior.
+ * Recarrega uma vez direto na rota de destino; se falhar de novo logo em seguida, deixa o erro aparecer.
+ */
+const CHAVE_RECARGA = 'ast:recarga-por-modulo'
+router.onError((erro, destino) => {
+  const mensagem = erro instanceof Error ? erro.message : String(erro)
+  if (!/dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(mensagem)) return
+  const ultima = Number(sessionStorage.getItem(CHAVE_RECARGA) ?? 0)
+  if (Date.now() - ultima < 10_000) return
+  sessionStorage.setItem(CHAVE_RECARGA, String(Date.now()))
+  window.location.assign(destino.fullPath)
 })
 
 export default router

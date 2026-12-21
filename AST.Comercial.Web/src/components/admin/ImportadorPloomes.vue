@@ -113,7 +113,9 @@ async function importarCampos() {
     try {
       // Verificar duplicidade por nome
       if (nomesExistentes.has(campo.Name.toLowerCase())) { duplicados++; continue }
-      const payload: any = { Nome: campo.Name, Tipo: mapearTipo(campo.TypeId), EntidadeAlvo: entAlvo, Obrigatorio: campo.Required, Visivel: true, Ativo: !campo.Disabled, PermiteMultiplosValores: campo.Multiple }
+      // Lista com várias opções na Ploomes (Multiple) vira o tipo MultiLista.
+      const tipo = mapearTipo(campo.TypeId)
+      const payload: any = { Nome: campo.Name, Tipo: tipo === 'Lista' && campo.Multiple ? 'MultiLista' : tipo, EntidadeAlvo: entAlvo, Obrigatorio: campo.Required, Visivel: true, Ativo: !campo.Disabled }
       if (campo.StringLength) payload.TamanhoMaximo = campo.StringLength
       const fc = converterFormula(campo.InternalFormula)
       const fv = converterFormula(campo.FieldHideFormula)

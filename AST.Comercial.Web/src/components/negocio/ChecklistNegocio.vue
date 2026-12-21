@@ -8,7 +8,8 @@ import DetalheEstado from '@/components/detalhe/DetalheEstado.vue'
 const props = defineProps<{ negocioId: number; etapaId?: number; fechado?: boolean }>()
 const emit = defineEmits<{ alterado: [] }>()
 
-interface Item { id: number; texto: string; obrigatorio: boolean; concluido: boolean; por: string | null; em: string | null; salvando: boolean }
+/** campoNome: item ligado a um campo do negócio (conclui quando o campo é preenchido, não se marca à mão). */
+interface Item { id: number; texto: string; obrigatorio: boolean; concluido: boolean; por: string | null; em: string | null; salvando: boolean; campoId: number | null; campoNome: string | null }
 interface Checklist { id: number; nome: string; itens: Item[] }
 
 const toast = useToast()
@@ -30,6 +31,8 @@ function aplicar(r: unknown) {
       por: campo<string | null>(i, 'ConcluidoPorNome') ?? null,
       em: campo<string | null>(i, 'ConcluidoEm') ?? null,
       salvando: false,
+      campoId: campo<number | null>(i, 'CampoId') ?? null,
+      campoNome: campo<string | null>(i, 'CampoNome') ?? null,
     })),
   }))
 }
@@ -53,7 +56,7 @@ const pendentesObrig = computed(() => todos.value.filter((i) => i.obrigatorio &&
 const percentual = computed(() => (total.value ? Math.round((feitos.value / total.value) * 100) : 0))
 
 async function alternar(i: Item) {
-  if (i.salvando || props.fechado) return
+  if (i.salvando || props.fechado || i.campoId) return
   const novo = !i.concluido
   i.salvando = true
   try {
@@ -90,11 +93,12 @@ onMounted(carregar)
         <ul class="ck-itens">
           <li v-for="i in c.itens" :key="i.id" :class="{ feito: i.concluido }">
             <label class="ck-item">
-              <input type="checkbox" :checked="i.concluido" :disabled="fechado || i.salvando" @change="alternar(i)" />
+              <input type="checkbox" :checked="i.concluido" :disabled="fechado || i.salvando || !!i.campoId" @change="alternar(i)" />
               <span class="ck-texto">{{ i.texto }}</span>
               <span v-if="i.obrigatorio" class="ck-tag">Obrigatório</span>
             </label>
-            <p v-if="i.concluido && i.em" class="ck-meta">Concluído{{ i.por ? ` por ${i.por}` : '' }} em {{ formatarDataHora(i.em) }}</p>
+            <p v-if="i.campoId" class="ck-meta"><i class="mdi mdi-form-textbox" aria-hidden="true"></i> {{ i.concluido ? 'Campo preenchido' : 'Preencha o campo' }} “{{ i.campoNome ?? 'ligado ao item' }}” na aba Dados.</p>
+            <p v-else-if="i.concluido && i.em" class="ck-meta">Concluído{{ i.por ? ` por ${i.por}` : '' }} em {{ formatarDataHora(i.em) }}</p>
           </li>
         </ul>
       </section>

@@ -1,13 +1,36 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
-import { odataGet, odataPost, odataPatch, odataDelete } from '@/services/api'
+import { apiRequest, montarQuery, odataGet, odataPost, odataPatch, odataDelete, odataRequest } from '@/services/api'
+import { listarCamposDaEntidade, type CampoDef } from '@/composables/useValoresCampo'
+import QuemDoCampo, { type Quem } from '@/components/admin/campos/QuemDoCampo.vue'
+import type { ItemMarcavel } from '@/components/shared/ListaMarcavel.vue'
 
 interface Formulario {
   Id: number; Nome: string; EntidadeAlvo: string; Padrao: boolean; Ordem: number; Ativo: boolean
 }
 interface SecaoFormulario {
   Id: number; Nome: string; Ordem: number; Colunas: number | null; Colapsavel: boolean; IniciaColapsada: boolean; FormularioId: number
+  VisivelParaUsuarios?: number[]; VisivelParaEquipes?: number[]; VisivelParaPerfis?: number[]
 }
+
+// "Visível para" da seção (como no campo): listas vazias = todos; administrador sempre vê.
+const quemSecao = ref<Quem>({ usuarios: [], equipes: [], perfis: [] })
+const opcoesUsuarios = ref<ItemMarcavel[]>([])
+const opcoesEquipes = ref<ItemMarcavel[]>([])
+const opcoesPerfis = ref<ItemMarcavel[]>([])
+async function carregarOpcoesQuem() {
+  if (opcoesUsuarios.value.length || opcoesPerfis.value.length) return
+  const item = (x: Record<string, unknown>) => ({ id: Number(x.Id ?? x.id), nome: String(x.Nome ?? x.nome ?? '') })
+  const [u, e, p] = await Promise.allSettled([
+    odataRequest<{ value: Record<string, unknown>[] }>('GET', `Usuarios${montarQuery({ $select: 'Id,Nome,Tipo', $orderby: 'Nome asc', $top: 100 })}`),
+    odataRequest<{ value: Record<string, unknown>[] }>('GET', `Equipes${montarQuery({ $select: 'Id,Nome', $orderby: 'Nome asc', $top: 100 })}`),
+    apiRequest<Record<string, unknown>[]>('GET', '/api/permissoes/perfis'),
+  ])
+  if (u.status === 'fulfilled') opcoesUsuarios.value = u.value.value.filter((x) => x.Tipo !== 'Integracao').map(item)
+  if (e.status === 'fulfilled') opcoesEquipes.value = e.value.value.map(item)
+  if (p.status === 'fulfilled') opcoesPerfis.value = p.value.map(item)
+}
+const restrita = (s: SecaoFormulario) => (s.VisivelParaUsuarios?.length ?? 0) + (s.VisivelParaEquipes?.length ?? 0) + (s.VisivelParaPerfis?.length ?? 0) > 0
 
 function toggleSecaoColapsada(id: number) {
   if (secoesColapsadas.value.has(id)) secoesColapsadas.value.delete(id)
@@ -22,7 +45,13 @@ interface CampoFormulario {
   SecaoFormularioId: number | null; FormularioId: number
 }
 
-const entidades = ['Cliente', 'Produto', 'Empresa', 'Usuario', 'Atividade']
+const entidades = ['Negocio', 'Cliente', 'Atividade', 'Produto', 'Proposta', 'Empresa', 'Usuario']
+/** Entidades que podem receber um formulário novo (valor = EntidadeAlvo). */
+const ENTIDADES_FORM: { valor: string; rotulo: string }[] = [
+  { valor: 'Negocio', rotulo: 'Negócio' }, { valor: 'Cliente', rotulo: 'Cliente' }, { valor: 'PessoaContato', rotulo: 'Contato' },
+  { valor: 'Atividade', rotulo: 'Atividade' }, { valor: 'Produto', rotulo: 'Produto' }, { valor: 'Proposta', rotulo: 'Proposta' },
+  { valor: 'Empresa', rotulo: 'Sua empresa' }, { valor: 'Usuario', rotulo: 'Usuário' }, { valor: 'Equipe', rotulo: 'Equipe' },
+]
 const formularios = ref<Formulario[]>([])
 const carregando = ref(false)
 const gruposAbertos = ref<Record<string, boolean>>({})
@@ -45,15 +74,55 @@ const secaoEditandoId = ref<number | null>(null)
 
 // Modal campo
 const modalCampoAberto = ref(false)
-const campoForm = ref({ NomeCampoFixo: '', Rotulo: '', Placeholder: '', Dica: '', Coluna: null as number | null, LarguraColunas: null as number | null, Obrigatorio: false, Visivel: true, SomenteLeitura: false, SecaoFormularioId: null as number | null })
+const campoForm = ref({ Rotulo: '', Placeholder: '', Dica: '', Coluna: null as number | null, LarguraColunas: null as number | null, Obrigatorio: false, Visivel: true, SomenteLeitura: false, SecaoFormularioId: null as number | null })
 const campoEditandoId = ref<number | null>(null)
+
+// Escolha do campo: "fixo:<Propriedade>" (campo do sistema) ou "pers:<id>" (campo personalizado)
+const escolha = ref('')
+const camposDisponiveis = ref<CampoDef[]>([])
+const carregandoDisponiveis = ref(false)
+
+const propriedadeDe = (c: CampoDef) => c.Chave.slice(c.Chave.indexOf('_') + 1)
+function jaNoFormulario(valor: string): boolean {
+  return campos.value.some(c => c.Id !== campoEditandoId.value
+    && (c.CampoId ? `pers:${c.CampoId}` : `fixo:${c.NomeCampoFixo}`) === valor)
+}
+const opcoesFixas = computed(() => {
+  const lista = camposDisponiveis.value.filter(c => c.Nativo)
+    .map(c => ({ valor: `fixo:${propriedadeDe(c)}`, rotulo: c.Nome }))
+    .filter(o => !jaNoFormulario(o.valor))
+  // campo já gravado que não está mais no catálogo (ex.: inativado) continua selecionável ao editar
+  if (escolha.value.startsWith('fixo:') && !lista.some(o => o.valor === escolha.value))
+    lista.push({ valor: escolha.value, rotulo: `${escolha.value.slice(5)} (fora do catálogo)` })
+  return lista
+})
+const opcoesPersonalizadas = computed(() => camposDisponiveis.value.filter(c => !c.Nativo)
+  .map(c => ({ valor: `pers:${c.Id}`, rotulo: c.Nome }))
+  .filter(o => !jaNoFormulario(o.valor)))
+
+async function carregarDisponiveis() {
+  if (!formularioSelecionado.value) return
+  carregandoDisponiveis.value = true
+  try { camposDisponiveis.value = await listarCamposDaEntidade(formularioSelecionado.value.EntidadeAlvo) }
+  catch { camposDisponiveis.value = [] }
+  finally { carregandoDisponiveis.value = false }
+}
+
+// Ao escolher o campo, sugere o nome dele como rótulo se ainda não houver um.
+function aoEscolher() {
+  if (campoForm.value.Rotulo) return
+  const o = [...opcoesFixas.value, ...opcoesPersonalizadas.value].find(x => x.valor === escolha.value)
+  if (o) campoForm.value.Rotulo = o.rotulo
+}
 
 const formulariosPorEntidade = computed(() => {
   const mapa: Record<string, Formulario[]> = {}
   // Grupos visuais que agrupam várias entidades
   const grupoEntidades: Record<string, string[]> = {
+    Negocio: ['Negocio'],
     Cliente: ['Cliente', 'PessoaContato'],
     Produto: ['Produto'],
+    Proposta: ['Proposta'],
     Empresa: ['Empresa'],
     Usuario: ['Usuario', 'Equipe'],
     Atividade: ['Atividade']
@@ -72,8 +141,8 @@ const formulariosPorEntidade = computed(() => {
 
 function labelEntidade(e: string): string {
   const map: Record<string, string> = {
-    Cliente: 'Cliente', Produto: 'Produto', Empresa: 'Sua Empresa',
-    Usuario: 'Usuário', Atividade: 'Registro de Interação'
+    Negocio: 'Negócio', Cliente: 'Cliente e contato', Produto: 'Produto', Proposta: 'Proposta', Empresa: 'Sua empresa',
+    Usuario: 'Usuário e equipe', Atividade: 'Atividade'
   }
   return map[e] || e
 }
@@ -92,7 +161,7 @@ async function carregarFormularios() {
       gruposAbertos.value[e] = (formulariosPorEntidade.value[e]?.length ?? 0) > 0
     }
     // Selecionar primeiro formulário automaticamente
-    const primeiro = formularios.value[0]
+    const primeiro = formularios.value.find((f) => f.Padrao) ?? formularios.value[0]
     if (primeiro && !formularioSelecionado.value) {
       await selecionarFormulario(primeiro)
     }
@@ -125,6 +194,26 @@ function nomeCampo(c: CampoFormulario): string {
 }
 
 // CRUD Formulário
+/** Formulários que as telas não usam (ex.: importados da Ploomes) ficam recolhidos por entidade. */
+const outrosAbertos = ref<Record<string, boolean>>({})
+const rotuloEntidadeForm = (e: string) => ENTIDADES_FORM.find((x) => x.valor === e)?.rotulo ?? e
+
+// Formulário padrão = o que as telas usam (um por entidade).
+const definindoPadrao = ref(false)
+async function usarNasTelas(f: Formulario) {
+  if (definindoPadrao.value) return
+  definindoPadrao.value = true
+  try {
+    for (const outro of formularios.value.filter((x) => x.EntidadeAlvo === f.EntidadeAlvo && x.Padrao && x.Id !== f.Id))
+      await odataPatch('Formularios', outro.Id, { Padrao: false } as any)
+    await odataPatch('Formularios', f.Id, { Padrao: true } as any)
+    for (const x of formularios.value) if (x.EntidadeAlvo === f.EntidadeAlvo) x.Padrao = x.Id === f.Id
+    if (formularioSelecionado.value?.Id === f.Id) formularioSelecionado.value = { ...formularioSelecionado.value, Padrao: true }
+  } finally {
+    definindoPadrao.value = false
+  }
+}
+
 function abrirNovoFormulario() { novoForm.value = { Nome: '', EntidadeAlvo: 'Cliente' }; modalNovoAberto.value = true }
 async function salvarFormulario() {
   if (!novoForm.value.Nome.trim()) return
@@ -140,11 +229,17 @@ async function excluirFormulario(f: Formulario) {
 }
 
 // CRUD Seção
-function abrirNovaSecao() { secaoEditandoId.value = null; secaoForm.value = { Nome: '', Colunas: 2, Colapsavel: false, IniciaColapsada: false }; modalSecaoAberto.value = true }
-function abrirEditarSecao(s: SecaoFormulario) { secaoEditandoId.value = s.Id; secaoForm.value = { Nome: s.Nome, Colunas: s.Colunas ?? 2, Colapsavel: s.Colapsavel, IniciaColapsada: s.IniciaColapsada }; modalSecaoAberto.value = true }
+function abrirNovaSecao() { secaoEditandoId.value = null; secaoForm.value = { Nome: '', Colunas: 2, Colapsavel: false, IniciaColapsada: false }; quemSecao.value = { usuarios: [], equipes: [], perfis: [] }; void carregarOpcoesQuem(); modalSecaoAberto.value = true }
+function abrirEditarSecao(s: SecaoFormulario) {
+  secaoEditandoId.value = s.Id; secaoForm.value = { Nome: s.Nome, Colunas: s.Colunas ?? 2, Colapsavel: s.Colapsavel, IniciaColapsada: s.IniciaColapsada }
+  quemSecao.value = { usuarios: [...(s.VisivelParaUsuarios ?? [])], equipes: [...(s.VisivelParaEquipes ?? [])], perfis: [...(s.VisivelParaPerfis ?? [])] }
+  void carregarOpcoesQuem(); modalSecaoAberto.value = true
+}
 async function salvarSecao() {
   if (!secaoForm.value.Nome.trim() || !formularioSelecionado.value) return
-  const payload = { ...secaoForm.value, FormularioId: formularioSelecionado.value.Id, Ordem: secoes.value.length }
+  const q = quemSecao.value
+  const payload = { ...secaoForm.value, FormularioId: formularioSelecionado.value.Id, Ordem: secoes.value.length,
+    VisivelParaUsuarios: q.usuarios, VisivelParaEquipes: q.equipes, VisivelParaPerfis: q.perfis }
   if (secaoEditandoId.value) await odataPatch('SecoesFormulario', secaoEditandoId.value, payload)
   else await odataPost('SecoesFormulario', payload)
   modalSecaoAberto.value = false
@@ -157,12 +252,22 @@ async function excluirSecao(s: SecaoFormulario) {
 }
 
 // CRUD Campo
-function abrirNovoCampo(secaoId: number | null) { campoEditandoId.value = null; campoForm.value = { NomeCampoFixo: '', Rotulo: '', Placeholder: '', Dica: '', Coluna: null, LarguraColunas: null, Obrigatorio: false, Visivel: true, SomenteLeitura: false, SecaoFormularioId: secaoId }; modalCampoAberto.value = true }
-function abrirEditarCampo(c: CampoFormulario) { campoEditandoId.value = c.Id; campoForm.value = { NomeCampoFixo: c.NomeCampoFixo ?? '', Rotulo: c.Rotulo ?? '', Placeholder: c.Placeholder ?? '', Dica: c.Dica ?? '', Coluna: c.Coluna, LarguraColunas: c.LarguraColunas, Obrigatorio: c.Obrigatorio, Visivel: c.Visivel, SomenteLeitura: c.SomenteLeitura, SecaoFormularioId: c.SecaoFormularioId }; modalCampoAberto.value = true }
+function abrirNovoCampo(secaoId: number | null) {
+  campoEditandoId.value = null; escolha.value = ''
+  campoForm.value = { Rotulo: '', Placeholder: '', Dica: '', Coluna: null, LarguraColunas: null, Obrigatorio: false, Visivel: true, SomenteLeitura: false, SecaoFormularioId: secaoId }
+  modalCampoAberto.value = true; carregarDisponiveis()
+}
+function abrirEditarCampo(c: CampoFormulario) {
+  campoEditandoId.value = c.Id
+  escolha.value = c.CampoId ? `pers:${c.CampoId}` : `fixo:${c.NomeCampoFixo ?? ''}`
+  campoForm.value = { Rotulo: c.Rotulo ?? '', Placeholder: c.Placeholder ?? '', Dica: c.Dica ?? '', Coluna: c.Coluna, LarguraColunas: c.LarguraColunas, Obrigatorio: c.Obrigatorio, Visivel: c.Visivel, SomenteLeitura: c.SomenteLeitura, SecaoFormularioId: c.SecaoFormularioId }
+  modalCampoAberto.value = true; carregarDisponiveis()
+}
 async function salvarCampo() {
-  if (!formularioSelecionado.value) return
+  if (!formularioSelecionado.value || !escolha.value) return
   const payload: any = { ...campoForm.value, FormularioId: formularioSelecionado.value.Id, Ordem: campos.value.length }
-  if (!payload.NomeCampoFixo) delete payload.NomeCampoFixo
+  if (escolha.value.startsWith('pers:')) { payload.CampoId = Number(escolha.value.slice(5)); payload.NomeCampoFixo = null }
+  else { payload.NomeCampoFixo = escolha.value.slice(5); payload.CampoId = null }
   if (!payload.Rotulo) delete payload.Rotulo
   if (!payload.Placeholder) delete payload.Placeholder
   if (!payload.Dica) delete payload.Dica
@@ -197,7 +302,18 @@ onMounted(carregarFormularios)
               <i class="mdi" :class="gruposAbertos[ent] ? 'mdi-chevron-down' : 'mdi-chevron-right'"></i>
             </button>
             <div v-if="gruposAbertos[ent]" class="fa-grupo-itens">
-              <button v-for="f in formulariosPorEntidade[ent]" :key="f.Id" class="fa-item" :class="{ ativo: formularioSelecionado?.Id === f.Id }" @click="selecionarFormulario(f)">{{ f.Nome }}</button>
+              <button v-for="f in (formulariosPorEntidade[ent] ?? []).filter((x) => x.Padrao)" :key="f.Id" class="fa-item" :class="{ ativo: formularioSelecionado?.Id === f.Id }" @click="selecionarFormulario(f)">
+                {{ f.Nome }}<span class="fa-em-uso" title="Formulário usado nas telas desta entidade">em uso</span>
+              </button>
+              <template v-if="(formulariosPorEntidade[ent] ?? []).some((x) => !x.Padrao)">
+                <button type="button" class="fa-outros" :aria-expanded="!!outrosAbertos[ent]" @click="outrosAbertos[ent] = !outrosAbertos[ent]">
+                  <i class="mdi" :class="outrosAbertos[ent] ? 'mdi-chevron-down' : 'mdi-chevron-right'"></i>
+                  Não usados nas telas ({{ (formulariosPorEntidade[ent] ?? []).filter((x) => !x.Padrao).length }})
+                </button>
+                <template v-if="outrosAbertos[ent]">
+                  <button v-for="f in (formulariosPorEntidade[ent] ?? []).filter((x) => !x.Padrao)" :key="f.Id" class="fa-item fa-item-outro" :class="{ ativo: formularioSelecionado?.Id === f.Id }" @click="selecionarFormulario(f)">{{ f.Nome }}</button>
+                </template>
+              </template>
               <span v-if="!formulariosPorEntidade[ent]?.length" class="fa-vazio">Nenhum formulário</span>
             </div>
           </div>
@@ -209,8 +325,13 @@ onMounted(carregarFormularios)
         <div v-if="!formularioSelecionado" class="fa-placeholder"><i class="mdi mdi-form-select"></i><p>Selecione um formulário para editar</p></div>
         <div v-else class="fa-editor-content">
           <div class="fa-editor-head">
-            <h3>{{ formularioSelecionado.Nome }}</h3>
+            <div class="fa-titulo">
+              <h3>{{ formularioSelecionado.Nome }}</h3>
+              <span v-if="formularioSelecionado.Padrao" class="fa-uso">Usado nas telas de {{ rotuloEntidadeForm(formularioSelecionado.EntidadeAlvo).toLowerCase() }}</span>
+              <span v-else class="fa-uso fa-uso-nao">Não usado nas telas</span>
+            </div>
             <div class="fa-editor-actions">
+              <button v-if="!formularioSelecionado.Padrao" class="fa-btn-sec" :disabled="definindoPadrao" title="Passa a ser o formulário da tela de cadastro e de detalhes desta entidade" @click="usarNasTelas(formularioSelecionado)"><i class="mdi mdi-check-decagram-outline"></i> Usar nas telas</button>
               <button class="fa-btn-sec" @click="abrirNovaSecao"><i class="mdi mdi-card-plus-outline"></i> Nova seção</button>
               <button class="fa-btn-sec" @click="abrirNovoCampo(null)"><i class="mdi mdi-form-textbox"></i> Adicionar campo</button>
               <button class="fa-btn-del" @click="excluirFormulario(formularioSelecionado)"><i class="mdi mdi-delete-outline"></i></button>
@@ -234,6 +355,7 @@ onMounted(carregarFormularios)
                 <div class="fa-secao-nome-wrap">
                   <i v-if="s.Colapsavel" class="mdi" :class="secoesColapsadas.has(s.Id) ? 'mdi-chevron-right' : 'mdi-chevron-down'"></i>
                   <span class="fa-secao-nome">{{ s.Nome }}</span>
+                  <i v-if="restrita(s)" class="mdi mdi-eye-lock-outline fa-dica" title="Visível só para os usuários, equipes ou perfis escolhidos" aria-label="visibilidade restrita"></i>
                 </div>
                 <div class="fa-secao-actions" @click.stop>
                   <button title="Adicionar campo" @click="abrirNovoCampo(s.Id)"><i class="mdi mdi-plus"></i></button>
@@ -262,7 +384,7 @@ onMounted(carregarFormularios)
         <div class="fa-modal-head"><h3>Novo Formulário</h3><button @click="modalNovoAberto = false"><i class="mdi mdi-close"></i></button></div>
         <div class="fa-modal-body">
           <div class="fa-field"><label>Nome</label><input v-model="novoForm.Nome" placeholder="Ex: Empresas, Empresas (mini), Pessoas..." /></div>
-          <div class="fa-field"><label>Entidade</label><select v-model="novoForm.EntidadeAlvo"><option value="Cliente">Cliente</option><option value="PessoaContato">Pessoa de Contato</option><option value="Produto">Produto</option><option value="Empresa">Empresa</option><option value="Usuario">Usuário</option><option value="Equipe">Equipe</option><option value="Atividade">Registro de Interação</option></select></div>
+          <div class="fa-field"><label>Entidade</label><select v-model="novoForm.EntidadeAlvo"><option v-for="e in ENTIDADES_FORM" :key="e.valor" :value="e.valor">{{ e.rotulo }}</option></select></div>
         </div>
         <div class="fa-modal-foot"><button class="fa-btn-save" :disabled="!novoForm.Nome.trim()" @click="salvarFormulario">Criar</button></div>
       </div>
@@ -277,6 +399,8 @@ onMounted(carregarFormularios)
           <div class="fa-field"><label>Colunas</label><select v-model.number="secaoForm.Colunas"><option :value="1">1 coluna</option><option :value="2">2 colunas</option><option :value="3">3 colunas</option></select></div>
           <div class="fa-toggle"><span>Colapsável</span><label class="fa-sw"><input type="checkbox" v-model="secaoForm.Colapsavel" /><span></span></label></div>
           <div v-if="secaoForm.Colapsavel" class="fa-toggle"><span>Inicia colapsada</span><label class="fa-sw"><input type="checkbox" v-model="secaoForm.IniciaColapsada" /><span></span></label></div>
+        <QuemDoCampo v-model="quemSecao" rotulo="Visível para" todos="Todos que veem o registro" :usuarios="opcoesUsuarios" :equipes="opcoesEquipes" :perfis="opcoesPerfis" />
+        <small class="fa-dica">Administradores sempre veem. Quem não vê a seção não vê os campos dela; o valor de um campo que só está nesta seção também fica escondido.</small>
         </div>
         <div class="fa-modal-foot"><button class="fa-btn-save" :disabled="!secaoForm.Nome.trim()" @click="salvarSecao">Salvar</button></div>
       </div>
@@ -287,7 +411,21 @@ onMounted(carregarFormularios)
       <div class="fa-modal">
         <div class="fa-modal-head"><h3>{{ campoEditandoId ? 'Editar Campo' : 'Adicionar Campo' }}</h3><button @click="modalCampoAberto = false"><i class="mdi mdi-close"></i></button></div>
         <div class="fa-modal-body">
-          <div class="fa-field"><label>Nome do campo fixo</label><input v-model="campoForm.NomeCampoFixo" placeholder="Ex: Nome, Email, Valor..." /></div>
+          <div class="fa-field">
+            <label>Campo</label>
+            <select v-model="escolha" :disabled="carregandoDisponiveis" @change="aoEscolher">
+              <option value="" disabled>{{ carregandoDisponiveis ? 'Carregando campos...' : 'Selecione o campo' }}</option>
+              <optgroup v-if="opcoesFixas.length" label="Campos do sistema">
+                <option v-for="o in opcoesFixas" :key="o.valor" :value="o.valor">{{ o.rotulo }}</option>
+              </optgroup>
+              <optgroup v-if="opcoesPersonalizadas.length" label="Campos personalizados">
+                <option v-for="o in opcoesPersonalizadas" :key="o.valor" :value="o.valor">{{ o.rotulo }}</option>
+              </optgroup>
+            </select>
+            <small v-if="!carregandoDisponiveis && !opcoesFixas.length && !opcoesPersonalizadas.length" class="fa-dica">
+              Todos os campos desta entidade já estão neste formulário. Crie um campo novo em "Campos".
+            </small>
+          </div>
           <div class="fa-field"><label>Rótulo (override)</label><input v-model="campoForm.Rotulo" placeholder="Rótulo personalizado (opcional)" /></div>
           <div class="fa-field"><label>Placeholder</label><input v-model="campoForm.Placeholder" placeholder="Texto de placeholder" /></div>
           <div class="fa-field"><label>Dica</label><input v-model="campoForm.Dica" placeholder="Texto de ajuda" /></div>
@@ -302,7 +440,7 @@ onMounted(carregarFormularios)
         <div class="fa-modal-foot">
           <button v-if="campoEditandoId" class="fa-btn-del" @click="excluirCampo({ Id: campoEditandoId } as CampoFormulario)"><i class="mdi mdi-delete-outline"></i></button>
           <div style="flex:1"></div>
-          <button class="fa-btn-save" @click="salvarCampo">Salvar</button>
+          <button class="fa-btn-save" :disabled="!escolha" @click="salvarCampo">Salvar</button>
         </div>
       </div>
     </div>
@@ -325,7 +463,15 @@ onMounted(carregarFormularios)
 .fa-grupo-itens{padding:0 8px 8px}
 .fa-item{display:block;width:100%;text-align:left;padding:7px 16px;border:none;background:transparent;color:var(--text-secondary);font-size:13px;cursor:pointer;border-radius:6px;transition:all .1s}
 .fa-item:hover{background:var(--bg-elevated);color:var(--text-primary)}
-.fa-item.ativo{background:var(--accent);color:#000;font-weight:600}
+.fa-item.ativo{background:var(--accent);color:#fff;font-weight:600}
+.fa-em-uso{margin-left:6px;padding:1px 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:10px;font-weight:600}
+.fa-item.ativo .fa-em-uso{background:rgba(255,255,255,.25);color:#fff}
+.fa-titulo{display:flex;flex-direction:column;gap:2px}
+.fa-outros{display:flex;align-items:center;gap:4px;width:100%;margin-top:4px;padding:6px 10px;border:none;background:transparent;color:var(--text-muted);font-size:12px;cursor:pointer;border-radius:6px;text-align:left}
+.fa-outros:hover{color:var(--text-primary);background:var(--bg-elevated)}
+.fa-item-outro{padding-left:28px;color:var(--text-muted)}
+.fa-uso{font-size:12px;color:#157347}
+.fa-uso-nao{color:var(--text-muted)}
 .fa-vazio{display:block;padding:4px 16px;font-size:11px;color:var(--text-muted);font-style:italic}
 .fa-editor{flex:1;display:flex;flex-direction:column;overflow:hidden}
 .fa-placeholder{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--text-muted)}
@@ -368,6 +514,7 @@ onMounted(carregarFormularios)
 .fa-field input,.fa-field select{background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text-primary);font-size:14px;outline:none;width:100%;box-sizing:border-box}
 .fa-field input:focus,.fa-field select:focus{border-color:var(--accent)}
 .fa-row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fa-dica{font-size:11px;color:var(--text-muted)}
 .fa-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .fa-toggle span{font-size:13px;color:var(--text-primary)}
 .fa-sw{position:relative;display:inline-block;width:42px;height:24px;flex-shrink:0;cursor:pointer}

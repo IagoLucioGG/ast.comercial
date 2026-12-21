@@ -16,6 +16,10 @@ const campoNovo = ref<HTMLInputElement | null>(null)
 
 const selecionado = computed(() => funis.value.find((f) => f.id === selecionadoId.value) ?? null)
 
+const SELECT_FUNIL = 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas,ExigirContatoAoGanhar,ExigirItensAoGanhar,ExigirDadosClienteAoGanhar,ExigirMotivoAoPerder,GanharSomenteUltimaEtapa,UsuariosPermitidos,EquipesPermitidas,PerfisPermitidos,Remanejamento,FunisDestino,FormularioId,FormularioRapidoId,PodeGanhar,PodePerder,PodeGerarPropostas,PodeMesclarNegocios,PermiteKanban,PermiteTabela,NomeSingular,NomePlural,UnidadeFeminina,Icone,Cor,TextoGanhar,TextoPerder,CorGanhar,CorPerder,DestacarNaoLidos,AutomacoesComUsuarioAutomacao,AbrirJanelaProdutoAoAdicionar,AbrirPropostasEmTelaCheia,CamposCard'
+
+const ids = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number) : [])
+
 function paraFunil(r: Registro): FunilReg {
   return {
     id: Number(campo(r, 'Id')),
@@ -23,6 +27,38 @@ function paraFunil(r: Registro): FunilReg {
     descricao: String(campo(r, 'Descricao') ?? ''),
     proibirRetorno: !!campo(r, 'ProibirRetornoEtapa'),
     exigirTodas: !!campo(r, 'ExigirTodasEtapas'),
+    exigirContato: !!campo(r, 'ExigirContatoAoGanhar'),
+    exigirItens: !!campo(r, 'ExigirItensAoGanhar'),
+    exigirDadosCliente: !!campo(r, 'ExigirDadosClienteAoGanhar'),
+    exigirMotivoPerda: !!campo(r, 'ExigirMotivoAoPerder'),
+    ganharUltima: !!campo(r, 'GanharSomenteUltimaEtapa'),
+    usuarios: ids(campo(r, 'UsuariosPermitidos')),
+    equipes: ids(campo(r, 'EquipesPermitidas')),
+    perfis: ids(campo(r, 'PerfisPermitidos')),
+    remanejamento: (['Todos', 'Nenhum', 'Lista'] as const).find((m) => m === campo(r, 'Remanejamento')) ?? 'Todos',
+    funisDestino: ids(campo(r, 'FunisDestino')),
+    formularioId: campo<number | null>(r, 'FormularioId') ?? null,
+    formularioRapidoId: campo<number | null>(r, 'FormularioRapidoId') ?? null,
+    podeGanhar: campo(r, 'PodeGanhar') !== false,
+    podePerder: campo(r, 'PodePerder') !== false,
+    podeGerarPropostas: campo(r, 'PodeGerarPropostas') !== false,
+    podeMesclarNegocios: campo(r, 'PodeMesclarNegocios') !== false,
+    permiteKanban: campo(r, 'PermiteKanban') !== false,
+    permiteTabela: campo(r, 'PermiteTabela') !== false,
+    nomeSingular: String(campo(r, 'NomeSingular') ?? ''),
+    nomePlural: String(campo(r, 'NomePlural') ?? ''),
+    unidadeFeminina: campo(r, 'UnidadeFeminina') === true,
+    icone: String(campo(r, 'Icone') ?? ''),
+    cor: String(campo(r, 'Cor') ?? ''),
+    textoGanhar: String(campo(r, 'TextoGanhar') ?? ''),
+    textoPerder: String(campo(r, 'TextoPerder') ?? ''),
+    corGanhar: String(campo(r, 'CorGanhar') ?? ''),
+    corPerder: String(campo(r, 'CorPerder') ?? ''),
+    destacarNaoLidos: campo(r, 'DestacarNaoLidos') === true,
+    automacoesComUsuarioAutomacao: campo(r, 'AutomacoesComUsuarioAutomacao') === true,
+    abrirJanelaProdutoAoAdicionar: campo(r, 'AbrirJanelaProdutoAoAdicionar') === true,
+    abrirPropostasEmTelaCheia: campo(r, 'AbrirPropostasEmTelaCheia') === true,
+    camposCard: Array.isArray(campo(r, 'CamposCard')) ? (campo(r, 'CamposCard') as unknown[]).map(String) : [],
   }
 }
 
@@ -30,7 +66,7 @@ async function carregar(manterSelecao = true) {
   carregando.value = true
   erro.value = ''
   try {
-    const q = montarQuery({ $select: 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas', $orderby: 'Ordem asc,Id asc', $top: 100 })
+    const q = montarQuery({ $select: SELECT_FUNIL, $orderby: 'Ordem asc,Id asc', $top: 100 })
     funis.value = lista<Registro>(await odataRequest<unknown>('GET', `Funis${q}`)).map(paraFunil)
     if (!manterSelecao || !funis.value.some((f) => f.id === selecionadoId.value)) selecionadoId.value = funis.value[0]?.id ?? null
   } catch (e) {
@@ -43,7 +79,7 @@ async function carregar(manterSelecao = true) {
 /** Recarrega a lista sem mexer na tela (nomes/regras podem ter mudado). */
 async function atualizarLista() {
   try {
-    const q = montarQuery({ $select: 'Id,Nome,Descricao,Ordem,ProibirRetornoEtapa,ExigirTodasEtapas', $orderby: 'Ordem asc,Id asc', $top: 100 })
+    const q = montarQuery({ $select: SELECT_FUNIL, $orderby: 'Ordem asc,Id asc', $top: 100 })
     funis.value = lista<Registro>(await odataRequest<unknown>('GET', `Funis${q}`)).map(paraFunil)
   } catch (e) {
     toast.error(mensagemErro(e, 'Não foi possível atualizar a lista de funis'))
@@ -91,7 +127,7 @@ onMounted(() => carregar())
       <ul v-else class="fa-itens">
         <li v-for="f in funis" :key="f.id">
           <button type="button" class="fa-item" :class="{ ativo: f.id === selecionadoId }" :aria-current="f.id === selecionadoId ? 'true' : undefined" @click="selecionadoId = f.id">
-            <i class="mdi mdi-filter-variant" aria-hidden="true"></i>
+            <i class="mdi" :class="f.icone || 'mdi-filter-variant'" :style="f.cor ? { color: f.cor } : undefined" aria-hidden="true"></i>
             <span>{{ f.nome }}</span>
           </button>
         </li>
@@ -99,7 +135,7 @@ onMounted(() => carregar())
     </aside>
 
     <section class="fa-editor" aria-live="polite">
-      <FunilEditor v-if="selecionado" :key="selecionado.id" :funil="selecionado" @alterado="atualizarLista" @arquivado="aoArquivar" />
+      <FunilEditor v-if="selecionado" :key="selecionado.id" :funil="selecionado" :todos-funis="funis.map((f) => ({ id: f.id, nome: f.nome }))" @alterado="atualizarLista" @arquivado="aoArquivar" />
       <div v-else-if="!carregando && !erro" class="fa-vazio">
         <i class="mdi mdi-filter-variant-plus" aria-hidden="true"></i>
         <p>Selecione um funil para editar suas etapas, regras e checklists.</p>

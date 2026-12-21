@@ -1,7 +1,8 @@
-﻿// Camada de dados do resumo comercial. Cada bloco carrega de forma independente
+// Camada de dados do resumo comercial. Cada bloco carrega de forma independente
 // (um erro não derruba os demais). Valores monetários são sempre agrupados por moeda.
 import { ref, type Ref } from 'vue'
 import { odataQuery, odataRequest, odataAction, odataTodos, montarQuery } from '@/services/api'
+import { localeConta } from '@/composables/formatosRegionais'
 
 export type PeriodoChave = 'mes' | 'mesAnterior' | '30dias' | 'ano'
 
@@ -37,7 +38,7 @@ export interface StatusNeg { id: number; nome: string; tipoBase: number }
 export interface Etapa { id: number; nome: string; ordem: number; funilId: number }
 export interface FunilItem { id: number; nome: string; ordem: number }
 export interface AtividadeItem {
-  id: number; titulo: string; tipo: number | string; dataVencimento: string | null; concluida: boolean
+  id: number; titulo: string; tipo: number | null; dataVencimento: string | null; concluida: boolean
   negocioId?: number | null
 }
 export interface NegocioRecente {
@@ -150,19 +151,27 @@ export function negociosAbertos(status: StatusNeg[]): Promise<TotalMoeda[]> {
   return agrupar('Negocios', `(${filtroAberto(status)})`, ['MoedaId']).then(paraTotais)
 }
 
-async function fechadosNoPeriodo(status: StatusNeg[], tipo: number, p: Intervalo): Promise<TotalMoeda[]> {
+/** Recorte por responsável (null = todos que o usuário vê; lista vazia = nenhum). */
+export function filtroResponsaveis(ids: number[] | null): string {
+  if (ids === null) return ''
+  if (!ids.length) return 'ResponsavelId eq -1'
+  return `(${ids.map((id) => `ResponsavelId eq ${id}`).join(' or ')})`
+}
+
+async function fechadosNoPeriodo(status: StatusNeg[], tipo: number, p: Intervalo, responsaveis: number[] | null): Promise<TotalMoeda[]> {
   const ids = idsDoTipo(status, tipo)
   if (!ids.length) return []
-  const filtro = `(${lista(ids)}) and FechadoEm ge ${iso(p.ini)} and FechadoEm lt ${iso(p.fim)}`
+  const filtro = [`(${lista(ids)}) and FechadoEm ge ${iso(p.ini)} and FechadoEm lt ${iso(p.fim)}`, filtroResponsaveis(responsaveis)].filter(Boolean).join(' and ')
   return agrupar('Negocios', filtro, ['MoedaId']).then(paraTotais)
 }
 
-export const negociosGanhos = (s: StatusNeg[], p: Intervalo) => fechadosNoPeriodo(s, 1, p)
-export const negociosPerdidos = (s: StatusNeg[], p: Intervalo) => fechadosNoPeriodo(s, 2, p)
+export const negociosGanhos = (s: StatusNeg[], p: Intervalo, r: number[] | null = null) => fechadosNoPeriodo(s, 1, p, r)
+export const negociosPerdidos = (s: StatusNeg[], p: Intervalo, r: number[] | null = null) => fechadosNoPeriodo(s, 2, p, r)
 
-/** Propostas que aguardam aprovação (Pendente) ou revisão, ignorando modelos. */
-export async function propostasAguardando(): Promise<TotalMoeda[]> {
-  const linhas = await agrupar('Propostas', 'IsTemplate eq false and UltimaRevisao eq true', ['StatusAprovacao', 'MoedaId'])
+/** Propostas que aguardam aprovação (Pendente) ou revisão, ignorando modelos; com recorte por responsável. */
+export async function propostasAguardando(responsaveis: number[] | null = null): Promise<TotalMoeda[]> {
+  const filtro = ['IsTemplate eq false and UltimaRevisao eq true', filtroResponsaveis(responsaveis)].filter(Boolean).join(' and ')
+  const linhas = await agrupar('Propostas', filtro, ['StatusAprovacao', 'MoedaId'])
   const aguardando = linhas.filter((l) => {
     const s = pega(l, 'StatusAprovacao')
     return s === 0 || s === 3 || s === 'Pendente' || s === 'EmRevisao'
@@ -186,12 +195,12 @@ export async function atividadesPendentes(escopo: Escopo, usuarioId: number | nu
   const filtro = juntar('Concluida eq false', filtroEscopo(escopo, usuarioId))
   const r = await odataQuery<Record<string, unknown>>(`Atividades${montarQuery({
     $filter: filtro, $orderby: 'DataVencimento asc,Id asc', $top: 8,
-    $select: 'Id,Titulo,Tipo,DataVencimento,Concluida,NegocioId',
+    $select: 'Id,Titulo,TipoAtividadeId,DataVencimento,Concluida,NegocioId',
   })}`)
   return (r.value ?? []).map((l) => ({
     id: num(pega(l, 'Id')),
     titulo: texto(pega(l, 'Titulo')) || '(sem título)',
-    tipo: (pega(l, 'Tipo') as number | string | undefined) ?? 0,
+    tipo: typeof pega(l, 'TipoAtividadeId') === 'number' ? num(pega(l, 'TipoAtividadeId')) : null,
     dataVencimento: texto(pega(l, 'DataVencimento')) || null,
     concluida: pega(l, 'Concluida') === true,
     negocioId: idOuNulo(pega(l, 'NegocioId')),
@@ -260,7 +269,7 @@ export function inicialDoNome(nome: string | null | undefined): string {
 export function formatarData(iso8601: string | null | undefined): string {
   if (!iso8601) return ''
   const d = new Date(iso8601)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR')
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(localeConta())
 }
 
 /**
@@ -269,7 +278,7 @@ export function formatarData(iso8601: string | null | undefined): string {
  */
 export function formatarValor(valor: number, moedaId: number | null, moedas: Moeda[]): string {
   const m = moedaId === null ? moedas.find((x) => x.padrao) : moedas.find((x) => x.id === moedaId)
-  const numero = valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const numero = valor.toLocaleString(localeConta(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   if (!m) return moedaId === null ? numero : `${numero} (moeda #${moedaId})`
   return `${m.simbolo || m.codigo}\u00a0${numero}`
 }

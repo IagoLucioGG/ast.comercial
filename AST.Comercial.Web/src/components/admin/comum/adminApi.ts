@@ -1,4 +1,5 @@
 import { ApiError, montarQuery, odataQuery, odataRequest } from '@/services/api'
+import { localeConta } from '@/composables/formatosRegionais'
 
 /** Texto amigável para toast a partir de qualquer erro. */
 export function msgErro(e: unknown, padrao = 'Não foi possível concluir a operação.'): string {
@@ -7,7 +8,11 @@ export function msgErro(e: unknown, padrao = 'Não foi possível concluir a oper
   return padrao
 }
 
-export type TipoCampo = 'texto' | 'textarea' | 'numero' | 'cor' | 'select' | 'checkbox'
+/**
+ * multi: vários valores das opções (lista de ids); vazio é gravado como lista vazia.
+ * icone: escolha de uma das opções (valor = classe mdi), mostrada como grade de ícones.
+ */
+export type TipoCampo = 'texto' | 'textarea' | 'numero' | 'cor' | 'select' | 'checkbox' | 'multi' | 'icone'
 
 export interface OpcaoCampo { valor: string | number; rotulo: string }
 
@@ -24,6 +29,8 @@ export interface CampoCadastro {
   /** Formata o valor na lista. */
   formatar?: (valor: unknown, item: Record<string, unknown>) => string
   valorPadrao?: unknown
+  /** Texto na lista quando o campo multi está vazio. */
+  textoVazio?: string
   /** Ocupa a linha inteira no formulário. */
   largo?: boolean
 }
@@ -91,11 +98,11 @@ export function ehIntegracao(tipo: unknown): boolean {
 export function dataBr(v: unknown): string {
   if (!v) return '-'
   const d = new Date(String(v))
-  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleDateString('pt-BR')
+  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleDateString(localeConta())
 }
 
 export function dataHoraBr(v: unknown): string {
   if (!v) return '-'
   const d = new Date(String(v))
-  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString(localeConta(), { dateStyle: 'short', timeStyle: 'short' })
 }

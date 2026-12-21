@@ -22,11 +22,47 @@ async function tentarRefresh(): Promise<boolean> {
     const data = await res.json()
     localStorage.setItem('token', data.token)
     if (data.refreshToken) localStorage.setItem('refreshToken', data.refreshToken)
+    definirRestricao(data.restricao)
     return true
   } catch { return false }
 }
 
-async function fetchComRefresh(url: string, options: RequestInit): Promise<Response> {
+/** Renova o token agora (ex.: depois de resolver a pendência de segurança, para o servidor reavaliar a sessão). */
+export function renovarSessao(): Promise<boolean> {
+  if (!refreshPromise) refreshPromise = tentarRefresh().finally(() => { refreshPromise = null })
+  return refreshPromise
+}
+
+/** Pendência de segurança da sessão ("senha_expirada" ou "mfa_obrigatorio"); o servidor só libera o que a resolve. */
+export const CHAVE_RESTRICAO = 'restricao'
+
+export function definirRestricao(restricao?: string | null) {
+  if (restricao) localStorage.setItem(CHAVE_RESTRICAO, restricao)
+  else localStorage.removeItem(CHAVE_RESTRICAO)
+}
+
+/** 403 com { codigo } de restrição: guarda a pendência e leva à tela de resolução (o servidor já bloqueou o resto). */
+function tratarRestricao(status: number, corpo: unknown) {
+  if (status !== 403 || !corpo || typeof corpo !== 'object') return
+  const codigo = (corpo as Record<string, unknown>).codigo
+  if (codigo !== 'senha_expirada' && codigo !== 'mfa_obrigatorio') return
+  definirRestricao(codigo)
+  if (window.location.pathname !== '/acesso-restrito') window.location.assign('/acesso-restrito')
+}
+
+/**
+ * Prazo de cada requisição. Sem ele, uma requisição que perde a conexão no meio (Wi-Fi que cai e volta)
+ * podia ficar pendente para sempre e a tela parava em "Carregando...". Com o prazo, vira erro e a tela segue.
+ */
+export const PRAZO_REQUISICAO_MS = 30_000
+
+function comPrazo(options: RequestInit): RequestInit {
+  if (options.signal || typeof AbortSignal === 'undefined' || typeof AbortSignal.timeout !== 'function') return options
+  return { ...options, signal: AbortSignal.timeout(PRAZO_REQUISICAO_MS) }
+}
+
+async function fetchComRefresh(url: string, opcoes: RequestInit): Promise<Response> {
+  const options = comPrazo(opcoes)
   let res = await fetch(url, options)
   if (res.status === 401) {
     if (!refreshPromise) refreshPromise = tentarRefresh().finally(() => { refreshPromise = null })
@@ -39,13 +75,19 @@ async function fetchComRefresh(url: string, options: RequestInit): Promise<Respo
   return res
 }
 
-function tratarErro(res: Response, url: string): never {
+/**
+ * Lança ApiError com a mensagem que o servidor enviou ({ erro, status }). Sem corpo legível,
+ * cai no texto genérico "NNN em url".
+ */
+async function tratarErro(res: Response, url: string): Promise<never> {
   if (res.status === 401) {
     localStorage.removeItem('token')
     localStorage.removeItem('refreshToken')
     window.location.href = '/login'
   }
-  throw new Error(`${res.status} em ${url}`)
+  const corpo = await lerCorpo(res).catch(() => null)
+  tratarRestricao(res.status, corpo)
+  throw new ApiError(res.status, mensagemDoCorpo(corpo, `${res.status} em ${url}`), corpo)
 }
 
 export interface ODataResponse<T> {
@@ -61,6 +103,8 @@ export interface ODataParams {
   select?: string
   expand?: string
   count?: boolean
+  /** Parâmetros que não são do OData (ex.: `campo=12:5`), já no formato chave=valor. */
+  extras?: string[]
 }
 
 function buildQuery(params?: ODataParams): string {
@@ -73,41 +117,42 @@ function buildQuery(params?: ODataParams): string {
   if (params.select) parts.push(`$select=${params.select}`)
   if (params.expand) parts.push(`$expand=${params.expand}`)
   if (params.count) parts.push('$count=true')
+  if (params.extras?.length) parts.push(...params.extras)
   return parts.length ? '?' + parts.join('&') : ''
 }
 
 export async function odataGet<T>(endpoint: string, params?: ODataParams): Promise<ODataResponse<T>> {
   const url = `${BASE}/odata/${endpoint}${buildQuery(params)}`
   const res = await fetchComRefresh(url, { headers: headers() })
-  if (!res.ok) tratarErro(res, url)
+  if (!res.ok) await tratarErro(res, url)
   return res.json()
 }
 
 export async function odataGetOne<T>(endpoint: string, id: number): Promise<T> {
   const url = `${BASE}/odata/${endpoint}(${id})`
   const res = await fetchComRefresh(url, { headers: headers() })
-  if (!res.ok) tratarErro(res, url)
+  if (!res.ok) await tratarErro(res, url)
   return res.json()
 }
 
 export async function odataPost<T>(endpoint: string, data: Partial<T>): Promise<T> {
   const url = `${BASE}/odata/${endpoint}`
   const res = await fetchComRefresh(url, { method: 'POST', headers: headers(), body: JSON.stringify(data) })
-  if (!res.ok) tratarErro(res, url)
+  if (!res.ok) await tratarErro(res, url)
   return res.json()
 }
 
 export async function odataPatch<T>(endpoint: string, id: number, data: Partial<T>): Promise<T> {
   const url = `${BASE}/odata/${endpoint}(${id})`
   const res = await fetchComRefresh(url, { method: 'PATCH', headers: headers(), body: JSON.stringify(data) })
-  if (!res.ok) tratarErro(res, url)
+  if (!res.ok) await tratarErro(res, url)
   return res.json()
 }
 
 export async function odataDelete(endpoint: string, id: number): Promise<void> {
   const url = `${BASE}/odata/${endpoint}(${id})`
   const res = await fetchComRefresh(url, { method: 'DELETE', headers: headers() })
-  if (!res.ok) tratarErro(res, url)
+  if (!res.ok) await tratarErro(res, url)
 }
 
 // ---------------------------------------------------------------------------
@@ -148,15 +193,21 @@ function mensagemDoCorpo(corpo: unknown, fallback: string): string {
  * Requisição OData com erro tipado (ApiError). `path` é relativo a /odata/,
  * ex.: "Negocios(5)" ou "Negocios?$top=15&$filter=...". Já deve vir com a query codificada.
  */
-export async function odataRequest<T>(
-  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
-  path: string,
-  body?: unknown,
-): Promise<T> {
-  const url = `${BASE}/odata/${path}`
+type Metodo = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
+
+export function odataRequest<T>(method: Metodo, path: string, body?: unknown, cabecalhos?: Record<string, string>): Promise<T> {
+  return requisitar<T>(method, `${BASE}/odata/${path}`, body, cabecalhos)
+}
+
+/** Requisição para rotas api/* (JSON em camelCase) com o mesmo tratamento de erro. `path` começa com "/api/". */
+export function apiRequest<T>(method: Metodo, path: string, body?: unknown): Promise<T> {
+  return requisitar<T>(method, `${BASE}${path}`, body)
+}
+
+async function requisitar<T>(method: Metodo, url: string, body?: unknown, cabecalhos?: Record<string, string>): Promise<T> {
   const res = await fetchComRefresh(url, {
     method,
-    headers: headers(),
+    headers: { ...headers(), ...cabecalhos },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (res.status === 401) {
@@ -166,7 +217,10 @@ export async function odataRequest<T>(
     throw new ApiError(401, 'Sessão expirada')
   }
   const corpo = await lerCorpo(res)
-  if (!res.ok) throw new ApiError(res.status, mensagemDoCorpo(corpo, `${res.status} em ${url}`), corpo)
+  if (!res.ok) {
+    tratarRestricao(res.status, corpo)
+    throw new ApiError(res.status, mensagemDoCorpo(corpo, `${res.status} em ${url}`), corpo)
+  }
   return corpo as T
 }
 
@@ -196,14 +250,53 @@ export function montarQuery(opcoes: Record<string, string | number | boolean | u
  * Aceita tanto a resposta OData ({ value: [...] }) quanto as rotas "@" que devolvem array puro.
  * `maximo` limita o total de itens (padrão 2000) para evitar carregar tabelas enormes por engano.
  */
-export async function odataTodos<T>(path: string, maximo = 2000): Promise<T[]> {
+export async function odataTodos<T>(path: string, maximo = 2000, cabecalhos?: Record<string, string>): Promise<T[]> {
   const sep = path.includes('?') ? '&' : '?'
   const itens: T[] = []
   for (let skip = 0; skip < maximo; skip += 100) {
-    const r = await odataRequest<unknown>('GET', `${path}${sep}$top=100&$skip=${skip}`)
+    const r = await odataRequest<unknown>('GET', `${path}${sep}$top=100&$skip=${skip}`, undefined, cabecalhos)
     const pagina: T[] = Array.isArray(r) ? (r as T[]) : (((r as { value?: T[] } | null)?.value) ?? [])
     itens.push(...pagina)
     if (pagina.length < 100) break
   }
   return itens
+}
+
+/** Cabeçalho só com o token (multipart: o navegador define o Content-Type com o boundary). */
+function cabecalhoToken(): Record<string, string> {
+  const token = localStorage.getItem('token')
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+/** Envia um arquivo (multipart, parte "arquivo") para uma rota api/*; devolve o JSON da resposta. */
+export async function apiEnviarArquivo<T>(path: string, arquivo: File): Promise<T> {
+  const corpo = new FormData()
+  corpo.append('arquivo', arquivo, arquivo.name)
+  const url = `${BASE}${path}`
+  // Sem prazo curto: um arquivo grande numa conexão lenta passa de 30 s.
+  const res = await fetchComRefresh(url, { method: 'POST', headers: cabecalhoToken(), body: corpo, signal: new AbortController().signal })
+  if (!res.ok) await tratarErro(res, url)
+  return (await lerCorpo(res)) as T
+}
+
+/** Busca uma imagem (ou arquivo) protegido por token e devolve um endereço local para <img src>. Quem chama libera com URL.revokeObjectURL. */
+export async function apiUrlDoArquivo(path: string): Promise<string> {
+  const url = `${BASE}${path}`
+  const res = await fetchComRefresh(url, { headers: cabecalhoToken(), signal: new AbortController().signal })
+  if (!res.ok) await tratarErro(res, url)
+  return URL.createObjectURL(await res.blob())
+}
+/** Baixa um arquivo protegido por token e dispara o "salvar como" com o nome informado. */
+export async function apiBaixarArquivo(path: string, nome: string): Promise<void> {
+  const url = `${BASE}${path}`
+  const res = await fetchComRefresh(url, { headers: cabecalhoToken(), signal: new AbortController().signal })
+  if (!res.ok) await tratarErro(res, url)
+  const objeto = URL.createObjectURL(await res.blob())
+  const link = document.createElement('a')
+  link.href = objeto
+  link.download = nome
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(objeto), 2000)
 }

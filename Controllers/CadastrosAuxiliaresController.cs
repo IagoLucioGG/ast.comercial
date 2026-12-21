@@ -30,17 +30,24 @@ public partial class CadastrosAuxiliaresController(AppDbContext db) : Controller
         public string? TipoBase { get; set; }
         /// <summary>GrupoProduto: família (0 limpa o vínculo no PATCH).</summary>
         public long? FamiliaProdutoId { get; set; }
+        /// <summary>MotivoPerda: funis em que o motivo vale (vazio = todos).</summary>
+        public List<long>? Funis { get; set; }
+        /// <summary>TipoAtividade: classe do Material Design Icons (ex.: mdi-phone-outline).</summary>
+        public string? Icone { get; set; }
         public bool Ativo { get; set; } = true;
     }
 
     private static readonly string[] Tipos =
     [
         "origens", "ramos", "portes", "status-cliente", "motivos-perda",
-        "status-negocio", "familias-produto", "grupos-produto",
+        "status-negocio", "familias-produto", "grupos-produto", "tipos-atividade", "tipos-interacao",
     ];
 
     [GeneratedRegex("^#[0-9a-fA-F]{6}$")]
     private static partial Regex CorRegex();
+
+    [GeneratedRegex("^mdi-[a-z0-9-]{1,70}$")]
+    private static partial Regex IconeRegex();
 
     [HttpGet("tipos")]
     public ActionResult ListarTipos() => Ok(Tipos);
@@ -59,13 +66,17 @@ public partial class CadastrosAuxiliaresController(AppDbContext db) : Controller
             "status-cliente" => Ok(await db.StatusClientes.AsNoTracking().OrderBy(x => x.Ordem).ThenBy(x => x.Nome)
                 .Select(x => new CadastroDto { Id = x.Id, Nome = x.Nome, Ordem = x.Ordem, Cor = x.Cor, Padrao = x.Padrao, Ativo = x.Ativo }).ToListAsync(ct)),
             "motivos-perda" => Ok(await db.MotivosPerda.AsNoTracking().OrderBy(x => x.Ordem).ThenBy(x => x.Nome)
-                .Select(x => new CadastroDto { Id = x.Id, Nome = x.Nome, Ordem = x.Ordem, Ativo = x.Ativo }).ToListAsync(ct)),
+                .Select(x => new CadastroDto { Id = x.Id, Nome = x.Nome, Ordem = x.Ordem, Funis = x.Funis, Ativo = x.Ativo }).ToListAsync(ct)),
             "status-negocio" => Ok((await db.StatusNegocios.AsNoTracking().OrderBy(x => x.Ordem).ThenBy(x => x.Nome).ToListAsync(ct))
                 .Select(x => new CadastroDto { Id = x.Id, Nome = x.Nome, Ordem = x.Ordem, Cor = x.Cor, Padrao = x.Padrao, TipoBase = x.TipoBase.ToString(), Ativo = x.Ativo })),
             "familias-produto" => Ok(await db.FamiliasProduto.AsNoTracking().OrderBy(x => x.Ordem).ThenBy(x => x.Nome)
                 .Select(x => new CadastroDto { Id = x.Id, Nome = x.Nome, Ordem = x.Ordem, Ativo = x.Ativo }).ToListAsync(ct)),
             "grupos-produto" => Ok(await db.GruposProduto.AsNoTracking().OrderBy(x => x.Ordem).ThenBy(x => x.Nome)
                 .Select(x => new CadastroDto { Id = x.Id, Nome = x.Nome, Ordem = x.Ordem, FamiliaProdutoId = x.FamiliaProdutoId, Ativo = x.Ativo }).ToListAsync(ct)),
+            "tipos-atividade" => Ok(await db.TiposAtividade.AsNoTracking().OrderBy(x => x.Ordem).ThenBy(x => x.Nome)
+                .Select(x => new CadastroDto { Id = x.Id, Nome = x.Nome, Ordem = x.Ordem, Cor = x.Cor, Icone = x.Icone, Padrao = x.Padrao, Ativo = x.Ativo }).ToListAsync(ct)),
+            "tipos-interacao" => Ok(await db.TiposInteracao.AsNoTracking().OrderBy(x => x.Ordem).ThenBy(x => x.Nome)
+                .Select(x => new CadastroDto { Id = x.Id, Nome = x.Nome, Ordem = x.Ordem, Cor = x.Cor, Icone = x.Icone, Padrao = x.Padrao, Ativo = x.Ativo }).ToListAsync(ct)),
             _ => NotFound(new { erro = "Tipo de cadastro desconhecido.", status = 404 }),
         };
     }
@@ -96,13 +107,23 @@ public partial class CadastrosAuxiliaresController(AppDbContext db) : Controller
                 db.StatusClientes.Add(sc); await db.SaveChangesAsync(ct);
                 return Ok(new CadastroDto { Id = sc.Id, Nome = sc.Nome, Ordem = sc.Ordem, Cor = sc.Cor, Padrao = sc.Padrao, Ativo = true });
             case "motivos-perda":
-                var m = new MotivoPerda { EmpresaId = empresaId, Nome = nome, Ordem = ordem };
-                db.MotivosPerda.Add(m); await db.SaveChangesAsync(ct); return Ok(Simples(m.Id, m.Nome, m.Ordem));
+                var m = new MotivoPerda { EmpresaId = empresaId, Nome = nome, Ordem = ordem, Funis = await ValidarFunisAsync(dto.Funis, ct) };
+                db.MotivosPerda.Add(m); await db.SaveChangesAsync(ct); return Ok(new CadastroDto { Id = m.Id, Nome = m.Nome, Ordem = m.Ordem, Funis = m.Funis, Ativo = true });
             case "status-negocio":
                 var sn = new StatusNegocio { EmpresaId = empresaId, Nome = nome, Ordem = ordem, Cor = cor, Padrao = dto.Padrao ?? false, TipoBase = ParseTipoBase(dto.TipoBase, TipoStatusNegocio.Aberto) };
                 if (sn.Padrao) await DesmarcarPadraoAsync(db.StatusNegocios, 0, ct);
                 db.StatusNegocios.Add(sn); await db.SaveChangesAsync(ct);
                 return Ok(new CadastroDto { Id = sn.Id, Nome = sn.Nome, Ordem = sn.Ordem, Cor = sn.Cor, Padrao = sn.Padrao, TipoBase = sn.TipoBase.ToString(), Ativo = true });
+            case "tipos-atividade":
+                var ta = new TipoAtividade { EmpresaId = empresaId, Nome = nome, Ordem = ordem, Cor = cor, Icone = ValidarIcone(dto.Icone), Padrao = dto.Padrao ?? false };
+                if (ta.Padrao) await DesmarcarPadraoAsync(db.TiposAtividade, 0, ct);
+                db.TiposAtividade.Add(ta); await db.SaveChangesAsync(ct);
+                return Ok(TipoDto(ta));
+            case "tipos-interacao":
+                var ti = new TipoInteracao { EmpresaId = empresaId, Nome = nome, Ordem = ordem, Cor = cor, Icone = ValidarIcone(dto.Icone), Padrao = dto.Padrao ?? false };
+                if (ti.Padrao) await DesmarcarPadraoAsync(db.TiposInteracao, 0, ct);
+                db.TiposInteracao.Add(ti); await db.SaveChangesAsync(ct);
+                return Ok(TipoInteracaoDto(ti));
             case "familias-produto":
                 var f = new FamiliaProduto { EmpresaId = empresaId, Nome = nome, Ordem = ordem };
                 db.FamiliasProduto.Add(f); await db.SaveChangesAsync(ct); return Ok(Simples(f.Id, f.Nome, f.Ordem));
@@ -149,7 +170,8 @@ public partial class CadastrosAuxiliaresController(AppDbContext db) : Controller
             case "motivos-perda":
                 var m = await db.MotivosPerda.FirstOrDefaultAsync(x => x.Id == id, ct); if (m is null) return NotFound();
                 if (nome is not null) m.Nome = nome; if (ordem is not null) m.Ordem = ordem.Value;
-                m.AtualizadoEm = agora; await db.SaveChangesAsync(ct); return Ok(Simples(m.Id, m.Nome, m.Ordem));
+                if (dto.Funis is not null) m.Funis = await ValidarFunisAsync(dto.Funis, ct);
+                m.AtualizadoEm = agora; await db.SaveChangesAsync(ct); return Ok(new CadastroDto { Id = m.Id, Nome = m.Nome, Ordem = m.Ordem, Funis = m.Funis, Ativo = m.Ativo });
             case "status-negocio":
                 var sn = await db.StatusNegocios.FirstOrDefaultAsync(x => x.Id == id, ct); if (sn is null) return NotFound();
                 if (nome is not null) sn.Nome = nome; if (ordem is not null) sn.Ordem = ordem.Value;
@@ -158,6 +180,22 @@ public partial class CadastrosAuxiliaresController(AppDbContext db) : Controller
                 if (dto.Padrao is bool padSn) { if (padSn) await DesmarcarPadraoAsync(db.StatusNegocios, id, ct); sn.Padrao = padSn; }
                 sn.AtualizadoEm = agora; await db.SaveChangesAsync(ct);
                 return Ok(new CadastroDto { Id = sn.Id, Nome = sn.Nome, Ordem = sn.Ordem, Cor = sn.Cor, Padrao = sn.Padrao, TipoBase = sn.TipoBase.ToString(), Ativo = sn.Ativo });
+            case "tipos-atividade":
+                var ta = await db.TiposAtividade.FirstOrDefaultAsync(x => x.Id == id, ct); if (ta is null) return NotFound();
+                if (nome is not null) ta.Nome = nome; if (ordem is not null) ta.Ordem = ordem.Value;
+                if (dto.Cor is not null) ta.Cor = cor;
+                if (dto.Icone is not null) ta.Icone = ValidarIcone(dto.Icone);
+                if (dto.Padrao is bool padTa) { if (padTa) await DesmarcarPadraoAsync(db.TiposAtividade, id, ct); ta.Padrao = padTa; }
+                ta.AtualizadoEm = agora; await db.SaveChangesAsync(ct);
+                return Ok(TipoDto(ta));
+            case "tipos-interacao":
+                var ti = await db.TiposInteracao.FirstOrDefaultAsync(x => x.Id == id, ct); if (ti is null) return NotFound();
+                if (nome is not null) ti.Nome = nome; if (ordem is not null) ti.Ordem = ordem.Value;
+                if (dto.Cor is not null) ti.Cor = cor;
+                if (dto.Icone is not null) ti.Icone = ValidarIcone(dto.Icone);
+                if (dto.Padrao is bool padTi) { if (padTi) await DesmarcarPadraoAsync(db.TiposInteracao, id, ct); ti.Padrao = padTi; }
+                ti.AtualizadoEm = agora; await db.SaveChangesAsync(ct);
+                return Ok(TipoInteracaoDto(ti));
             case "familias-produto":
                 var f = await db.FamiliasProduto.FirstOrDefaultAsync(x => x.Id == id, ct); if (f is null) return NotFound();
                 if (nome is not null) f.Nome = nome; if (ordem is not null) f.Ordem = ordem.Value;
@@ -190,6 +228,28 @@ public partial class CadastrosAuxiliaresController(AppDbContext db) : Controller
                 var sn = await db.StatusNegocios.FirstOrDefaultAsync(x => x.Id == id, ct);
                 if (sn is { Padrao: true }) throw new AST.Comercial.Application.RegraNegocioException("O status padrão não pode ser excluído. Defina outro como padrão antes.");
                 e = sn; break;
+            case "tipos-atividade":
+                var ta = await db.TiposAtividade.FirstOrDefaultAsync(x => x.Id == id, ct);
+                if (ta is null) return NotFound();
+                if (ta.Padrao) throw new AST.Comercial.Application.RegraNegocioException("O tipo padrão não pode ser excluído. Defina outro como padrão antes.");
+                // Conta também as atividades que o usuário não enxerga pelo escopo (o filtro de visibilidade é desligado; empresa e ativo ficam explícitos).
+                var emUso = await db.Atividades.IgnoreQueryFilters().CountAsync(a => a.EmpresaId == ta.EmpresaId && a.Ativo && a.TipoAtividadeId == id, ct);
+                if (emUso > 0) throw new AST.Comercial.Application.RegraNegocioException($"Há {emUso} atividade(s) deste tipo. Mude o tipo delas antes de excluir.");
+                if (!await db.TiposAtividade.AnyAsync(x => x.Id != id, ct))
+                    throw new AST.Comercial.Application.RegraNegocioException("Mantenha ao menos um tipo de atividade.");
+                e = ta; break;
+            case "tipos-interacao":
+                var tin = await db.TiposInteracao.FirstOrDefaultAsync(x => x.Id == id, ct);
+                if (tin is null) return NotFound();
+                if (tin.Padrao) throw new AST.Comercial.Application.RegraNegocioException("O tipo padrão não pode ser excluído. Defina outro como padrão antes.");
+                if (!await db.TiposInteracao.AnyAsync(x => x.Id != id, ct))
+                    throw new AST.Comercial.Application.RegraNegocioException("Mantenha ao menos um tipo de interação.");
+                // Os registros que usavam o tipo passam para o tipo padrão (o histórico não tem filtro de usuário, só de empresa).
+                var padraoTi = await db.TiposInteracao.Where(x => x.Padrao && x.Id != id).Select(x => x.Id).FirstAsync(ct);
+                var empresaTi = tin.EmpresaId;
+                await db.RegistrosAlteracao.Where(r => r.EmpresaId == empresaTi && r.TipoInteracaoId == id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(r => r.TipoInteracaoId, (long?)padraoTi), ct);
+                e = tin; break;
             case "familias-produto":
                 if (await db.GruposProduto.AnyAsync(x => x.FamiliaProdutoId == id, ct))
                     throw new AST.Comercial.Application.RegraNegocioException("Esta família tem grupos ativos. Exclua ou mova os grupos antes.");
@@ -204,6 +264,18 @@ public partial class CadastrosAuxiliaresController(AppDbContext db) : Controller
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private static CadastroDto TipoDto(TipoAtividade t) => new() { Id = t.Id, Nome = t.Nome, Ordem = t.Ordem, Cor = t.Cor, Icone = t.Icone, Padrao = t.Padrao, Ativo = t.Ativo };
+
+    private static CadastroDto TipoInteracaoDto(TipoInteracao t) => new() { Id = t.Id, Nome = t.Nome, Ordem = t.Ordem, Cor = t.Cor, Icone = t.Icone, Padrao = t.Padrao, Ativo = t.Ativo };
+
+    private static string? ValidarIcone(string? icone)
+    {
+        var i = icone?.Trim();
+        if (string.IsNullOrEmpty(i)) return null;
+        if (!IconeRegex().IsMatch(i)) throw new AST.Comercial.Application.RegraNegocioException("Ícone inválido. Use uma classe do Material Design Icons, como mdi-phone-outline.");
+        return i;
+    }
 
     private static CadastroDto Simples(long id, string nome, int ordem) => new() { Id = id, Nome = nome, Ordem = ordem, Ativo = true };
 
@@ -242,6 +314,15 @@ public partial class CadastrosAuxiliaresController(AppDbContext db) : Controller
         if (string.IsNullOrWhiteSpace(valor)) return padrao;
         if (Enum.TryParse<TipoStatusNegocio>(valor.Trim(), true, out var t) && Enum.IsDefined(t)) return t;
         throw new AST.Comercial.Application.RegraNegocioException("Tipo base inválido. Use Aberto, Ganho ou Perdido.");
+    }
+
+    /// <summary>Funis do motivo de perda: sem repetidos e todos da empresa. Nulo ou vazio = vale para todos.</summary>
+    private async Task<List<long>> ValidarFunisAsync(List<long>? funis, CancellationToken ct)
+    {
+        var ids = (funis ?? []).Distinct().ToList();
+        if (ids.Count > 0 && await db.Funis.CountAsync(f => ids.Contains(f.Id), ct) != ids.Count)
+            throw new AST.Comercial.Application.RegraNegocioException("Algum funil informado não existe.");
+        return ids;
     }
 
     private async Task<long?> ValidarFamiliaAsync(long? familiaId, CancellationToken ct)

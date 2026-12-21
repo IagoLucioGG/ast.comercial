@@ -8,7 +8,12 @@ namespace AST.Comercial.Domain.Entidades;
 public class VisualizacaoSalva : EntidadeBase
 {
     public string Nome { get; set; } = string.Empty;
-    public EntidadeAlvo EntidadeAlvo { get; set; }
+
+    /// <summary>
+    /// Tela/entidade a que a aba pertence (ex.: "Cliente", "Pedido", "Campo"). Texto livre: toda grade pode ter abas,
+    /// inclusive as que não são uma entidade de campos personalizados.
+    /// </summary>
+    public string EntidadeAlvo { get; set; } = string.Empty;
 
     /// <summary>
     /// Expressão OData $filter salva (ex: "Perfil eq 'Administrador' and Ativo eq true")
@@ -36,7 +41,17 @@ public class VisualizacaoSalva : EntidadeBase
     public string? UsuariosVisiveis { get; set; }
 
     /// <summary>
-    /// Usuário que criou a visualização
+    /// Equipes que veem a aba (IDs separados por vírgula). Com usuários e equipes vazios, todos da empresa veem.
+    /// </summary>
+    public string? EquipesVisiveis { get; set; }
+
+    /// <summary>
+    /// Só o dono (e o administrador) altera ou exclui a aba; quem só a vê não muda filtro, colunas nem nome.
+    /// </summary>
+    public bool SomenteDonoEdita { get; set; }
+
+    /// <summary>
+    /// Usuário que criou a visualização (o dono)
     /// </summary>
     public long? CriadoPorId { get; set; }
 

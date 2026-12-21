@@ -14,6 +14,13 @@ public class Cliente : EntidadeBase
     public string? Observacoes { get; set; }
     public string? Site { get; set; }
 
+    // Dados fiscais e de endereço que o ERP exige para cadastrar o cliente.
+    public string? InscricaoEstadual { get; set; }
+    public string? CodigoCnae { get; set; }
+    public string? Bairro { get; set; }
+    public string? Complemento { get; set; }
+    public string? Pais { get; set; }
+
     public long? StatusClienteId { get; set; }
     public StatusCliente? StatusCliente { get; set; }
 
@@ -26,8 +33,15 @@ public class Cliente : EntidadeBase
     public long? PorteEmpresaId { get; set; }
     public PorteEmpresa? PorteEmpresa { get; set; }
 
+    /// <summary>Dono do cliente (carteira). Sem responsável, o cliente é visível a quem pode ver clientes.</summary>
+    public long? ResponsavelId { get; set; }
+    public Usuario? Responsavel { get; set; }
+
     public ICollection<PessoaContato> Contatos { get; set; } = [];
     public ICollection<Negocio> Negocios { get; set; } = [];
     public ICollection<Atividade> Atividades { get; set; } = [];
     public ICollection<ValorCampo> OutrasPropriedades { get; set; } = [];
+
+    /// <summary>Colaboradores (fora do OData; gerenciados em api/clientes/{id}/colaboradores).</summary>
+    public ICollection<ColaboradorCliente> Colaboradores { get; set; } = [];
 }

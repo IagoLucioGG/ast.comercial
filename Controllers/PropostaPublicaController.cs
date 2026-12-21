@@ -27,8 +27,23 @@ public class PropostaPublicaController(IPropostaServico servico) : ControllerBas
     public async Task<ActionResult> Obter(string chave, CancellationToken ct)
     {
         ProtegerCache();
-        var dto = await servico.ObterPublicaAsync(chave, ct);
+        var dto = await servico.ObterPublicaAsync(chave, Request.Query["e"].FirstOrDefault(), Request.Headers.UserAgent.ToString(),
+            HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
         return dto is null ? Erro(404, "Proposta não encontrada.") : Ok(dto);
+    }
+
+    /// <summary>PDF do documento compartilhado (o mesmo que o cliente vê na página).</summary>
+    [HttpGet("{chave}/pdf")]
+    public async Task<ActionResult> Pdf(string chave, CancellationToken ct)
+    {
+        ProtegerCache();
+        try
+        {
+            var arquivo = await servico.PdfPublicoAsync(chave, ct);
+            return arquivo is null ? Erro(404, "Documento não encontrado.") : File(arquivo.Conteudo, "application/pdf", arquivo.NomeArquivo);
+        }
+        catch (AST.Comercial.Infrastructure.Pdf.PdfIndisponivelException) { return Erro(503, "O PDF não está disponível no momento. Tente mais tarde."); }
+        catch (TimeoutException) { return Erro(504, "O PDF demorou demais para ser gerado. Tente de novo."); }
     }
 
     [HttpPost("{chave}/aceitar")]
@@ -36,14 +51,14 @@ public class PropostaPublicaController(IPropostaServico servico) : ControllerBas
     {
         ProtegerCache();
         if (corpo is null) return Erro(400, "Corpo da requisição inválido.");
-        return Responder(await servico.AceitarPublicaAsync(chave, corpo.Nome, corpo.Email, ObterIp(), ct));
+        return Responder(await servico.AceitarPublicaAsync(chave, corpo.Nome, corpo.Email, corpo.Assinatura, ObterIp(), Request.Headers.UserAgent.ToString(), ct));
     }
 
     [HttpPost("{chave}/recusar")]
     public async Task<ActionResult> Recusar(string chave, [FromBody] RecusaPropostaEntradaDto? corpo, CancellationToken ct)
     {
         ProtegerCache();
-        return Responder(await servico.RecusarPublicaAsync(chave, corpo?.Motivo, ObterIp(), ct));
+        return Responder(await servico.RecusarPublicaAsync(chave, corpo?.Motivo, ObterIp(), Request.Headers.UserAgent.ToString(), ct));
     }
 
     private ActionResult Responder(RespostaPublicaResultado r) => r.Resultado switch

@@ -9,16 +9,36 @@ public enum EscopoVisibilidade
     Proprios = 2
 }
 
-/// <summary>Permissão de um perfil sobre uma entidade do sistema (ver CatalogoEntidades).</summary>
+/// <summary>Permissão de um perfil de acesso sobre uma entidade do sistema (ver CatalogoEntidades).</summary>
 public class PermissaoPerfil : EntidadeBase
 {
+    /// <summary>Tipo base do perfil (legado: a matriz é por <see cref="PerfilAcessoId"/>).</summary>
     public PerfilUsuario Perfil { get; set; }
+
+    public long? PerfilAcessoId { get; set; }
+    public PerfilAcesso? PerfilAcesso { get; set; }
+
     public string Entidade { get; set; } = string.Empty;
     public bool PodeVer { get; set; }
     public bool PodeCriar { get; set; }
     public bool PodeEditar { get; set; }
     public bool PodeExcluir { get; set; }
+
+    /// <summary>Quais registros o perfil enxerga.</summary>
     public EscopoVisibilidade Escopo { get; set; } = EscopoVisibilidade.Todos;
+    /// <summary>Quais registros o perfil pode editar (dentro dos que enxerga).</summary>
+    public EscopoVisibilidade EscopoEditar { get; set; } = EscopoVisibilidade.Todos;
+    /// <summary>Quais registros o perfil pode excluir (dentro dos que enxerga).</summary>
+    public EscopoVisibilidade EscopoExcluir { get; set; } = EscopoVisibilidade.Todos;
+
+    /// <summary>Negócios: pode ganhar e perder.</summary>
+    public bool PodeGanharPerder { get; set; } = true;
+    /// <summary>Negócios: pode reabrir ganhos e perdidos.</summary>
+    public bool PodeReabrir { get; set; } = true;
+    /// <summary>Negócios: pode remanejar para outro funil.</summary>
+    public bool PodeRemanejar { get; set; } = true;
+    /// <summary>Clientes, contatos e negócios: pode mesclar dois registros duplicados (o que sai é inativado).</summary>
+    public bool PodeMesclar { get; set; }
 }
 
 // ===== Itens do negócio =====
@@ -89,6 +109,12 @@ public class ItemChecklistEtapa : EntidadeBase
     public string Texto { get; set; } = string.Empty;
     public bool Obrigatorio { get; set; }
     public int Ordem { get; set; }
+
+    /// <summary>
+    /// Campo do negócio (do sistema ou personalizado) ligado ao item: o item fica concluído quando o campo
+    /// está preenchido e não é marcado à mão. Só o id (sem chave estrangeira), conferido ao gravar.
+    /// </summary>
+    public long? CampoId { get; set; }
 }
 
 public class RespostaChecklistNegocio : EntidadeBase
@@ -114,7 +140,9 @@ public enum MetricaMeta
     QuantidadeGanhos = 1,
     NegociosCriados = 2,
     AtividadesConcluidas = 3,
-    PropostasAprovadas = 4
+    PropostasAprovadas = 4,
+    /// <summary>Definida pela própria meta: entidade, agregação, campo de data e filtros (ver <see cref="Meta.FiltrosJson"/>).</summary>
+    Personalizada = 5
 }
 
 public class Meta : EntidadeBase
@@ -137,6 +165,15 @@ public class Meta : EntidadeBase
 
     public DateTime Inicio { get; set; }
     public DateTime Fim { get; set; }
+    // Só para Metrica = Personalizada. Entidade: Negocio, Atividade, Proposta ou Cliente. Agregacao: Contagem, Soma ou Media.
+    // CampoValor: chave do campo numérico (Valor, Desconto...) ou Campo:{id} de campo personalizado. CampoData: campo de data que define o período.
+    public string? Entidade { get; set; }
+    public string? Agregacao { get; set; }
+    public string? CampoValor { get; set; }
+    public string? CampoData { get; set; }
+    /// <summary>Filtros em JSON: [{ campo, operador, valor }], no formato dos filtros de relatório (mais Etiqueta e Campo:{id}).</summary>
+    public string? FiltrosJson { get; set; }
+    public string? Cor { get; set; }
 }
 
 // ===== Relatórios =====

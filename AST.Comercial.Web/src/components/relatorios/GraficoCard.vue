@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiMenu from '@/components/ui/UiMenu.vue'
 import GraficoConteudo from './GraficoConteudo.vue'
 import type { Catalogo, Grafico } from './relatoriosApi'
 
@@ -23,12 +24,15 @@ const icones: Record<string, string> = { Numero: 'numeric', Barras: 'chart-bar',
       <h3 :title="grafico.titulo">{{ grafico.titulo }}</h3>
       <div class="acoes">
         <button class="ic" aria-label="Ver em tela cheia" title="Ampliar" @click="$emit('ampliar')"><i class="mdi mdi-arrow-expand"></i></button>
-        <template v-if="podeEditar">
-          <button class="ic" aria-label="Mover para trás" title="Mover para trás" :disabled="primeiro" @click="$emit('mover', -1)"><i class="mdi mdi-arrow-left"></i></button>
-          <button class="ic" aria-label="Mover para frente" title="Mover para frente" :disabled="ultimo" @click="$emit('mover', 1)"><i class="mdi mdi-arrow-right"></i></button>
-          <button class="ic" aria-label="Editar gráfico" title="Editar" @click="$emit('editar')"><i class="mdi mdi-pencil-outline"></i></button>
-          <button class="ic perigo" aria-label="Excluir gráfico" title="Excluir" @click="$emit('excluir')"><i class="mdi mdi-trash-can-outline"></i></button>
-        </template>
+        <UiMenu v-if="podeEditar" class="acoes-menu" rotulo="" :rotulo-acessivel="`Ações do gráfico ${grafico.titulo}`">
+          <template #default="{ escolher }">
+            <button role="menuitem" type="button" :disabled="primeiro" @click="escolher(() => $emit('mover', -1))"><i class="mdi mdi-arrow-left" aria-hidden="true"></i> Mover para trás</button>
+            <button role="menuitem" type="button" :disabled="ultimo" @click="escolher(() => $emit('mover', 1))"><i class="mdi mdi-arrow-right" aria-hidden="true"></i> Mover para frente</button>
+            <button role="menuitem" type="button" @click="escolher(() => $emit('editar'))"><i class="mdi mdi-pencil-outline" aria-hidden="true"></i> Editar</button>
+            <hr />
+            <button role="menuitem" type="button" class="perigo-item" @click="escolher(() => $emit('excluir'))"><i class="mdi mdi-trash-can-outline" aria-hidden="true"></i> Excluir</button>
+          </template>
+        </UiMenu>
       </div>
     </header>
     <GraficoConteudo
@@ -45,7 +49,11 @@ const icones: Record<string, string> = { Numero: 'numeric', Barras: 'chart-bar',
 .card.w4 { grid-column: span 4; }
 .card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .card-head > i { color: var(--accent); font-size: 18px; }
-.card-head h3 { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-head h3 { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--text-primary); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+.acoes-menu :deep(.ui-menu-botao) { width: 26px; height: 26px; padding: 0; justify-content: center; gap: 0; border: 0; background: none; color: var(--text-secondary); font-size: 15px; }
+.acoes-menu :deep(.ui-menu-botao:hover), .acoes-menu :deep(.ui-menu-botao[aria-expanded='true']) { background: var(--bg-elevated); color: var(--accent); }
+.acoes-menu :deep(.ui-menu-lista) { min-width: 170px; }
+.acoes-menu :deep(.perigo-item) { color: var(--danger); }
 .acoes { display: flex; gap: 2px; opacity: .55; transition: opacity .15s; }
 .card:hover .acoes, .card:focus-within .acoes { opacity: 1; }
 .ic { width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--text-secondary); border-radius: 6px; cursor: pointer; font-size: 15px; }

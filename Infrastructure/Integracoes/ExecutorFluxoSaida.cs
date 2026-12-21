@@ -191,12 +191,14 @@ public partial class ExecutorFluxoSaida(AppDbContext db, ILogger<ExecutorFluxoSa
         };
     }
 
-    private static string Substituir(string template, Dictionary<string, object?> dados, Dictionary<string, JsonElement> ctx)
+    internal static string Substituir(string template, Dictionary<string, object?> dados, Dictionary<string, JsonElement> ctx)
     {
         return PlaceholderRegex().Replace(template, m =>
         {
-            var chave = m.Groups[1].Value;
-            if (dados.TryGetValue(chave, out var v) && v is not null) return v.ToString() ?? "";
+            var chave = m.Groups[1].Value.Trim();
+            // Chave plana ou caminho em sub-objetos: {{Cliente.Documento}}, {{Cliente.Campos.Cliente_abc}}
+            var valor = ProcessadorMapeamento.ResolverValorInterno(chave, dados);
+            if (valor is not null and not Dictionary<string, object?>) return TextoInvariante(valor);
             var p = chave.Split('.', 2);
             if (ctx.TryGetValue(p[0], out var el))
             {
@@ -207,6 +209,15 @@ public partial class ExecutorFluxoSaida(AppDbContext db, ILogger<ExecutorFluxoSa
             return "";
         });
     }
+
+    /// <summary>Texto independente da cultura do servidor (decimais com ponto, datas ISO, booleanos em minúsculas).</summary>
+    internal static string TextoInvariante(object valor) => valor switch
+    {
+        DateTime d => d.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+        bool b => b ? "true" : "false",
+        IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+        _ => valor.ToString() ?? ""
+    };
 
     [GeneratedRegex(@"\{\{(.+?)\}\}")]
     private static partial Regex PlaceholderRegex();

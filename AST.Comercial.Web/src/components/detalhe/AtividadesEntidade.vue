@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { odataRequest, odataAction, montarQuery } from '@/services/api'
-import { campo, lista, mensagemErro, formatarData, TIPOS_ATIVIDADE, type Registro } from '@/composables/useEntidadeDetalhe'
+import { campo, lista, mensagemErro, formatarData, type Registro } from '@/composables/useEntidadeDetalhe'
+import { useTiposAtividade } from '@/composables/useTiposAtividade'
 import { useToast } from '@/composables/useToast'
 import DetalheEstado from './DetalheEstado.vue'
 
@@ -20,9 +21,10 @@ const carregando = ref(false)
 const erro = ref('')
 const criando = ref(false)
 const concluindo = ref<number | null>(null)
-const novo = ref({ titulo: '', tipo: 'Tarefa', vencimento: '' })
-
-const TIPOS_CRIACAO = ['Tarefa', 'Ligacao', 'Email', 'Reuniao', 'Nota']
+const { tipos, padrao, meta } = useTiposAtividade()
+// Tipo vazio = o padrão da empresa (o servidor resolve).
+const novo = ref<{ titulo: string; tipo: number | null; vencimento: string }>({ titulo: '', tipo: null, vencimento: '' })
+watch(padrao, (p) => { if (novo.value.tipo === null && p) novo.value.tipo = p.id }, { immediate: true })
 
 async function carregar() {
   carregando.value = true
@@ -59,7 +61,7 @@ async function criar() {
   if (!titulo) { toast.error('Informe o título da atividade.'); return }
   criando.value = true
   try {
-    const corpo: Record<string, unknown> = { Titulo: titulo, Tipo: novo.value.tipo, ...props.vinculo }
+    const corpo: Record<string, unknown> = { Titulo: titulo, TipoAtividadeId: novo.value.tipo, ...props.vinculo }
     if (novo.value.vencimento) corpo.DataVencimento = `${novo.value.vencimento}T12:00:00Z`
     await odataRequest('POST', 'Atividades', corpo)
     novo.value = { titulo: '', tipo: novo.value.tipo, vencimento: '' }
@@ -96,7 +98,7 @@ defineExpose({ carregar })
   <div>
     <form class="ae-nova" @submit.prevent="criar">
       <select v-model="novo.tipo" aria-label="Tipo da atividade">
-        <option v-for="t in TIPOS_CRIACAO" :key="t" :value="t">{{ TIPOS_ATIVIDADE[t]?.nome }}</option>
+        <option v-for="t in tipos" :key="t.id" :value="t.id">{{ t.nome }}</option>
       </select>
       <input v-model="novo.titulo" class="ae-titulo" type="text" placeholder="Nova atividade..." aria-label="Título da nova atividade" maxlength="200" />
       <input v-model="novo.vencimento" type="date" aria-label="Vencimento" />
@@ -110,7 +112,7 @@ defineExpose({ carregar })
           <button class="ae-check" :disabled="concluindo === campo(a, 'Id')" :aria-label="`Concluir ${campo(a, 'Titulo')}`" @click="concluir(a)">
             <i class="mdi mdi-checkbox-blank-circle-outline"></i>
           </button>
-          <i class="mdi ae-tipo" :class="TIPOS_ATIVIDADE[campo(a, 'Tipo')]?.icone ?? 'mdi-checkbox-marked-circle-outline'"></i>
+          <i class="mdi ae-tipo" :class="meta(campo(a, 'TipoAtividadeId')).icone" :title="meta(campo(a, 'TipoAtividadeId')).rotulo"></i>
           <div class="ae-corpo">
             <div class="ae-t">{{ campo(a, 'Titulo') }}</div>
             <div v-if="campo(a, 'Descricao')" class="ae-d">{{ campo(a, 'Descricao') }}</div>
@@ -124,7 +126,7 @@ defineExpose({ carregar })
       <ul class="ae-lista">
         <li v-for="a in concluidas" :key="campo(a, 'Id')" class="ae-item feita">
           <span class="ae-check ok" aria-hidden="true"><i class="mdi mdi-check-circle"></i></span>
-          <i class="mdi ae-tipo" :class="TIPOS_ATIVIDADE[campo(a, 'Tipo')]?.icone ?? 'mdi-checkbox-marked-circle-outline'"></i>
+          <i class="mdi ae-tipo" :class="meta(campo(a, 'TipoAtividadeId')).icone" :title="meta(campo(a, 'TipoAtividadeId')).rotulo"></i>
           <div class="ae-corpo"><div class="ae-t">{{ campo(a, 'Titulo') }}</div></div>
           <span class="ae-data">{{ formatarData(campo(a, 'ConcluidaEm')) }}</span>
         </li>

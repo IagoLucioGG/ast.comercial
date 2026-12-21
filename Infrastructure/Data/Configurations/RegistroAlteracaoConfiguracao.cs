@@ -19,8 +19,11 @@ public class RegistroAlteracaoConfiguracao : IEntityTypeConfiguration<RegistroAl
         builder.Property(r => r.DadosDepois).HasColumnType("jsonb");
 
         builder.HasIndex(r => r.DataHora);
+        builder.HasOne(r => r.TipoInteracao).WithMany().HasForeignKey(r => r.TipoInteracaoId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(r => r.TipoInteracaoId);
         builder.HasIndex(r => new { r.EntidadeAlvo, r.RegistroId });
         builder.HasIndex(r => r.Usuario);
+        builder.HasIndex(r => new { r.NegocioId, r.Id });
         builder.HasIndex(r => new { r.EmpresaId, r.DataHora });
     }
 }

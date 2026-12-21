@@ -52,6 +52,7 @@ public static class SeedCamposPloomesProduto
 
     private static Campo Criar(long empresaId, string nome, string chave, TipoCampo tipo, bool obrigatorio = false, bool multiplo = false)
     {
+        if (multiplo && tipo == TipoCampo.Lista) tipo = TipoCampo.MultiLista;
         return new Campo
         {
             Nome = nome,

@@ -1,4 +1,5 @@
 import { computed, type Ref } from 'vue'
+import { localeConta } from './formatosRegionais'
 
 /** Linha mínima necessária para o cálculo de totais. */
 export interface LinhaCalculo {
@@ -30,6 +31,12 @@ export function registrarSimbolos(moedas: { Codigo?: string | null; Simbolo?: st
   for (const m of moedas) if (m.Codigo && m.Simbolo) simbolos.set(m.Codigo.toUpperCase(), m.Simbolo)
 }
 
+/** Símbolo da moeda para prefixar campos ("R$"); sem cadastro, o código; sem moeda, vazio. */
+export function simboloMoeda(moeda?: string | null): string {
+  const codigo = (moeda ?? '').trim().toUpperCase()
+  return codigo ? (simbolos.get(codigo) ?? codigo) : ''
+}
+
 /**
  * Formata dinheiro na moeda da proposta (código ISO). Usa o símbolo cadastrado em Moedas;
  * sem cadastro, usa o formato internacional do código; sem moeda conhecida, só o número
@@ -38,12 +45,12 @@ export function registrarSimbolos(moedas: { Codigo?: string | null; Simbolo?: st
 export function formatarMoeda(v: number | null | undefined, moeda?: string | null): string {
   const n = arredondar(Number(v ?? 0))
   const codigo = (moeda ?? '').trim().toUpperCase()
-  const numero = n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const numero = n.toLocaleString(localeConta(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   if (!codigo) return numero
   const simbolo = simbolos.get(codigo)
   if (simbolo) return `${simbolo} ${numero}`
   try {
-    return n.toLocaleString('pt-BR', { style: 'currency', currency: codigo })
+    return n.toLocaleString(localeConta(), { style: 'currency', currency: codigo })
   } catch {
     return `${codigo} ${numero}`
   }

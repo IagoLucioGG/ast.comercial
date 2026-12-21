@@ -21,6 +21,8 @@ export interface PassoAprovacao {
 export interface PropostaResumo {
   id: number
   numero: number | null
+  /** Código exibido (PRO-252-1). */
+  codigo?: string | null
   titulo: string | null
   clienteId: number | null
   clienteNome: string | null
@@ -31,6 +33,22 @@ export interface PropostaResumo {
   descontoPercentual: number
   statusAprovacao: string | null
 }
+
+/** Resumo do registro em aprovação (proposta ou negócio). */
+export interface RegistroResumo {
+  id: number
+  numero: number | null
+  titulo: string | null
+  clienteId: number | null
+  clienteNome: string | null
+  valor: number | null
+  moedaId: number | null
+  moedaSimbolo: string | null
+  moedaCodigo: string | null
+  statusAprovacao: string | null
+}
+
+export type EntidadeAprovacao = 'Proposta' | 'Negocio'
 
 export interface Solicitacao {
   id: number
@@ -52,17 +70,25 @@ export interface Solicitacao {
   comentarioDecisao: string | null
   podeDecidir: boolean
   proposta: PropostaResumo | null
+  registro: RegistroResumo | null
   passos: PassoAprovacao[]
 }
 
 export interface FiltroFluxo { grupo: number; campoReferencia: string; operador: string; valor: string | null }
-export interface AprovadorFluxo { usuarioId: number | null; usuarioNome?: string | null; perfil: string | null }
+export interface AprovadorFluxo { usuarioId: number | null; usuarioNome?: string | null; perfil: string | null; /** Recebe o e-mail de aviso (vale se a regra notifica aprovadores). */ notificar?: boolean }
 export interface NivelFluxo { nivel?: number; descricao: string | null; aprovadores: AprovadorFluxo[] }
 export interface Fluxo {
   id: number | null
   nome: string
   tipo: 'Alerta' | 'Bloqueio' | 'ControleAlcada'
+  /** Cadastro em que a regra vale (não muda depois de criada). */
+  entidade: EntidadeAprovacao
+  /** Aviso ao usuário; aceita variáveis do registro ($negocio.Titulo, $cliente.Nome...). */
   mensagem: string | null
+  /** Avisa por e-mail os aprovadores do nível ao pedir a aprovação e ao passar de nível. */
+  notificarAprovadores?: boolean
+  /** Avisa por e-mail quem pediu quando a solicitação é aprovada ou rejeitada. */
+  notificarSolicitante?: boolean
   ordem: number
   ativo: boolean | null
   filtros: FiltroFluxo[]
@@ -126,14 +152,14 @@ function mensagemPadrao(status: number): string {
 }
 
 // ---- helpers de exibição ----
-export function dinheiro(r: PropostaResumo | null): string {
+export function dinheiro(r: { valor: number | null; moedaCodigo: string | null; moedaSimbolo: string | null } | null): string {
   if (!r || r.valor === null) return '-'
   if (r.moedaCodigo && r.moedaSimbolo) registrarSimbolos([{ Codigo: r.moedaCodigo, Simbolo: r.moedaSimbolo }])
   return formatarMoeda(r.valor, r.moedaCodigo)
 }
 
-export function numeroProposta(r: { id: number; numero: number | null }): string {
-  return `PRO-${String(r.numero ?? r.id).padStart(6, '0')}`
+export function numeroProposta(r: { id: number; numero: number | null; codigo?: string | null }): string {
+  return r.codigo || `PRO-${r.numero ?? r.id}-1`
 }
 
 export function dataHora(iso: string | null | undefined): string {

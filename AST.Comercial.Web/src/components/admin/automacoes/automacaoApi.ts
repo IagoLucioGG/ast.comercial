@@ -1,7 +1,8 @@
 // Tipos e acesso à API de automações (contrato: mapeamento/analise/07-contrato-automacoes.md)
 import { ApiError } from '@/services/api'
 
-export interface CampoCatalogo { nome: string; tipo: string; opcoes?: string[] | null }
+/** soFiltro: dado do evento (ex.: EtiquetaId) que serve só para filtrar; não é campo gravável do registro. */
+export interface CampoCatalogo { nome: string; tipo: string; opcoes?: string[] | null; editavel?: boolean; soFiltro?: boolean }
 export interface EntidadeCatalogo { valor: string; nome: string; gatilhos: string[]; campos: CampoCatalogo[] }
 export interface GatilhoCatalogo { valor: string; nome: string; implementado: boolean; entidades: string[]; observacao?: string | null }
 export interface ParamAcao { chave: string; tipo: string; obrigatorio: boolean; descricao?: string | null }
@@ -31,6 +32,8 @@ export interface ExecucaoDto {
   detalhes: string | null; erro: string | null; disparadoPor: string | null
 }
 export interface Pagina<T> { total: number; itens: T[] }
+export interface VariavelEmail { caminho: string; rotulo: string; tipo: string }
+export interface GrupoVariaveis { raiz: string; rotulo: string; campos: VariavelEmail[] }
 
 /** Erro de validação do servidor com a lista completa de mensagens. */
 export function mensagensDoErro(e: unknown): string[] {
@@ -97,6 +100,8 @@ function qs(o: Record<string, string | number | boolean | null | undefined>): st
 
 export const automacaoApi = {
   catalogo: () => api<Catalogo>('GET', '/catalogo'),
+  /** Variáveis ($cliente.Nome...) que o assunto e o corpo do e-mail aceitam para o cadastro. */
+  variaveisEmail: (entidadeAlvo: string) => api<GrupoVariaveis[]>('GET', `/variaveis-email${qs({ entidadeAlvo })}`),
   listar: (f: { entidadeAlvo?: string; busca?: string; skip?: number; top?: number }) =>
     api<Pagina<AutomacaoDto>>('GET', qs({ ...f, top: f.top ?? 100 })),
   obter: (id: number) => api<AutomacaoDto>('GET', `/${id}`),

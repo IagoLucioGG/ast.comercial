@@ -171,7 +171,9 @@ public class ImportacoesController(IImportacaoServico servico, AppDbContext db, 
     private async Task<ActionResult?> ChecarPermissaoDestinoAsync(string entidade, string? duplicidade, CancellationToken ct)
     {
         if (db.PerfilAtual is null or PerfilUsuario.Administrador) return null;
-        var matriz = await permissoes.ObterMatrizAsync(db.EmpresaIdAtual, db.PerfilAtual.Value, ct);
+        IReadOnlyDictionary<string, PermissaoEfetiva> matriz = db.PerfilAcessoIdAtual is { } perfilId
+            ? await permissoes.ObterMatrizAsync(db.EmpresaIdAtual, perfilId, ct)
+            : new Dictionary<string, PermissaoEfetiva>();
         matriz.TryGetValue(entidade, out var perm);
         perm ??= PermissaoEfetiva.Nenhuma;
         var atualiza = string.Equals(Normalizador.Chave(duplicidade), "atualizar", StringComparison.Ordinal);

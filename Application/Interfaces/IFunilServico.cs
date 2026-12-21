@@ -16,4 +16,7 @@ public interface IFunilServico
     /// <summary>Inativa a etapa; 422 se houver negócios abertos nela.</summary>
     Task<bool> RemoverEtapaAsync(long funilId, long etapaId, CancellationToken cancellationToken = default);
     Task ReordenarEtapasAsync(long funilId, IReadOnlyList<long> ids, CancellationToken cancellationToken = default);
+
+    /// <summary>Status que um negócio do funil pode ter: os de andamento do funil (ou todos, sem configuração) e Ganho/Perdido.</summary>
+    Task<IReadOnlyList<Dtos.StatusFunilDto>?> ObterStatusNegocioAsync(long funilId, CancellationToken cancellationToken = default);
 }

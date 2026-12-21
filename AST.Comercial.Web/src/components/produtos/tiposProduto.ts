@@ -20,6 +20,19 @@ export async function carregarFamiliasEGrupos(): Promise<{ familias: Opcao[]; gr
   }
 }
 
+/** Unidades comuns do produto; 'Outra…' (OUTRA_UNIDADE) libera texto livre. O texto escolhido é o que se grava. */
+export const UNIDADES = [
+  { valor: 'un', rotulo: 'Unidade (un)' }, { valor: 'h', rotulo: 'Hora (h)' }, { valor: 'mês', rotulo: 'Mês' },
+  { valor: 'ano', rotulo: 'Ano' }, { valor: 'licença', rotulo: 'Licença' }, { valor: 'usuário', rotulo: 'Usuário' },
+  { valor: 'kg', rotulo: 'Kg' }, { valor: 'm', rotulo: 'Metro (m)' }, { valor: 'caixa', rotulo: 'Caixa' },
+]
+export const OUTRA_UNIDADE = '__outra__'
+/** Valor do select para uma unidade gravada: a da lista, vazio, ou "Outra…" quando é texto livre. */
+export function selecaoUnidade(unidade: string | null | undefined): string {
+  const u = (unidade ?? '').trim()
+  if (!u) return ''
+  return UNIDADES.some((x) => x.valor === u) ? u : OUTRA_UNIDADE
+}
 export const CATEGORIAS = [
   { valor: 'Produto', rotulo: 'Produto' },
   { valor: 'Servico', rotulo: 'Serviço' },

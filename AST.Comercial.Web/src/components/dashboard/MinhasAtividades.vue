@@ -3,6 +3,7 @@
 import { computed, ref } from 'vue'
 import SeletorEscopo from './SeletorEscopo.vue'
 import type { AtividadeItem, Escopo } from './dashboardDados'
+import { useTiposAtividade } from '@/composables/useTiposAtividade'
 
 const props = defineProps<{ itens: AtividadeItem[]; escopo: Escopo; carregando: boolean; erro: string }>()
 const emit = defineEmits<{ (e: 'concluir', id: number): void; (e: 'tentar'): void; (e: 'escopo', v: Escopo): void }>()
@@ -10,12 +11,7 @@ const emit = defineEmits<{ (e: 'concluir', id: number): void; (e: 'tentar'): voi
 const proximas = computed(() => props.itens.slice(0, 8))
 const emAndamento = ref<number | null>(null)
 
-const ICONES = ['mdi-checkbox-marked-circle-outline', 'mdi-phone', 'mdi-email-outline', 'mdi-account-group-outline', 'mdi-note-text-outline']
-const NOMES = ['Tarefa', 'Ligacao', 'Email', 'Reuniao', 'Nota']
-function icone(tipo: number | string): string {
-  const i = typeof tipo === 'number' ? tipo : NOMES.indexOf(tipo)
-  return ICONES[i] ?? ICONES[0]!
-}
+const { meta } = useTiposAtividade()
 function atrasada(a: AtividadeItem): boolean {
   if (!a.dataVencimento) return false
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0)
@@ -57,7 +53,7 @@ defineExpose({ liberar: () => { emAndamento.value = null } })
           type="button" class="check" :disabled="emAndamento === a.id"
           :aria-label="`Concluir atividade ${a.titulo}`" @click="concluir(a)"
         ><i class="mdi mdi-check"></i></button>
-        <i :class="['mdi', icone(a.tipo), 'tipo']"></i>
+        <i :class="['mdi', meta(a.tipo).icone, 'tipo']" :title="meta(a.tipo).rotulo"></i>
         <span class="titulo">{{ a.titulo }}</span>
         <span :class="['data', { atrasada: atrasada(a) }]">{{ data(a) }}</span>
       </li>

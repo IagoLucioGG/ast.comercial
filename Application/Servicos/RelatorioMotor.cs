@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Linq.Expressions;
 using System.Text.Json;
 using AST.Comercial.Application.Dtos;
@@ -13,7 +13,7 @@ namespace AST.Comercial.Application.Servicos;
 /// de campos (valor, agrupamento, filtro, período) já mapeados para expressões tipadas; o cliente só escolhe
 /// chaves dessa lista, operadores fixos e valores que são convertidos para o tipo do campo.
 /// </summary>
-public static class RelatorioMotor
+public static partial class RelatorioMotor
 {
     public static readonly string[] Agregacoes = ["Contagem", "Soma", "Media"];
 
@@ -129,16 +129,15 @@ public static class RelatorioMotor
         dic[negocio.Chave] = negocio;
 
         // ----- Atividades -----
-        var tipoAtiv = new[] { O("Tarefa", "Tarefa"), O("Ligacao", "Ligação"), O("Email", "E-mail"), O("Reuniao", "Reunião"), O("Nota", "Nota") };
         var atividade = new EntidadeRel<Atividade>("Atividade", "Atividades", db => db.Atividades.AsNoTracking(), null, "CriadoEm");
-        atividade.Dims.Add(new("Tipo", "Tipo", "texto", EnumTexto<Atividade, TipoAtividade>(e => e.Tipo), null) { Rotulos = Dic(tipoAtiv) });
+        atividade.Dims.Add(new("Tipo", "Tipo", "id", e => e.TipoAtividadeId == null ? null : e.TipoAtividadeId.Value.ToString(), "TipoAtividade"));
         atividade.Dims.Add(new("Situacao", "Situação (concluída/pendente)", "texto", e => e.Concluida ? "Concluida" : "Pendente", null) { Rotulos = Dic([O("Concluida", "Concluída"), O("Pendente", "Pendente")]) });
         atividade.Dims.Add(new("Responsavel", "Responsável", "id", e => e.ResponsavelId == null ? null : e.ResponsavelId.Value.ToString(), "Usuario"));
         atividade.Dims.Add(new("Cliente", "Cliente", "id", e => e.ClienteId == null ? null : e.ClienteId.Value.ToString(), "Cliente"));
         atividade.Dims.Add(new("DataVencimento", "Mês de vencimento", "mes", e => e.DataVencimento == null ? null : (e.DataVencimento.Value.Year * 100 + e.DataVencimento.Value.Month).ToString(), null));
         atividade.Dims.Add(new("ConcluidaEm", "Mês de conclusão", "mes", e => e.ConcluidaEm == null ? null : (e.ConcluidaEm.Value.Year * 100 + e.ConcluidaEm.Value.Month).ToString(), null));
         atividade.Dims.Add(new("CriadoEm", "Mês de criação", "mes", e => (e.CriadoEm.Year * 100 + e.CriadoEm.Month).ToString(), null));
-        atividade.Filtros.Add(Cmp<Atividade, TipoAtividade>("Tipo", "Tipo", "enum", e => e.Tipo, tipoAtiv));
+        atividade.Filtros.Add(Cmp<Atividade, long?>("Tipo", "Tipo", "id", e => e.TipoAtividadeId, ref_: "TipoAtividade"));
         atividade.Filtros.Add(Cmp<Atividade, bool>("Concluida", "Concluída", "bool", e => e.Concluida));
         atividade.Filtros.Add(Cmp<Atividade, long?>("Responsavel", "Responsável", "id", e => e.ResponsavelId, ref_: "Usuario"));
         atividade.Filtros.Add(Cmp<Atividade, long?>("Cliente", "Cliente", "id", e => e.ClienteId, ref_: "Cliente"));
@@ -152,7 +151,7 @@ public static class RelatorioMotor
         // ----- Propostas -----
         var statusResp = new[] { O("Aguardando", "Aguardando resposta"), O("Aceita", "Aceita"), O("Recusada", "Recusada") };
         var statusAprov = new[] { O("Pendente", "Pendente"), O("Aprovada", "Aprovada"), O("Rejeitada", "Rejeitada"), O("EmRevisao", "Em revisão") };
-        var proposta = new EntidadeRel<Proposta>("Proposta", "Propostas", db => db.Propostas.AsNoTracking().Where(p => !p.IsTemplate), e => e.MoedaId, "Data");
+        var proposta = new EntidadeRel<Proposta>("Proposta", "Propostas", db => db.Propostas.AsNoTracking().Where(p => !p.IsTemplate && p.UltimaRevisao), e => e.MoedaId, "Data");
         proposta.Valores.Add(new("Valor", "Valor", true, e => e.Valor));
         proposta.Valores.Add(new("Desconto", "Desconto", true, e => e.Desconto));
         proposta.Dims.Add(new("StatusResposta", "Resposta do cliente", "texto", EnumTexto<Proposta, StatusRespostaProposta>(e => e.StatusResposta), null) { Rotulos = Dic(statusResp) });
@@ -213,6 +212,7 @@ public static class RelatorioMotor
         item.Filtros.Add(Cmp<ItemNegocio, DateTime?>("CriadoEm", "Data de criação", "data", e => e.CriadoEm));
         item.Periodos.Add("CriadoEm");
         dic[item.Chave] = item;
+        ConfigurarMeta(dic);
 
         return dic;
     }
@@ -303,9 +303,12 @@ public static class RelatorioMotor
         EntidadeCatalogoDto Catalogo();
         void Validar(DefinicaoGraficoDto def);
         Task<RespostaDadosDto> ExecutarAsync(AppDbContext db, ConsultaDadosDto consulta, CancellationToken ct);
+        bool AceitaFunilMeta { get; }
+        Task<InfoMeta> ValidarMetaAsync(AppDbContext db, ConsultaMeta consulta, CancellationToken ct);
+        Task<List<BucketMeta>> AgregarMetaAsync(AppDbContext db, ConsultaMeta consulta, CancellationToken ct);
     }
 
-    public sealed class EntidadeRel<T> : IEntidadeRel where T : class
+    public sealed partial class EntidadeRel<T> : IEntidadeRel where T : class
     {
         private readonly Func<AppDbContext, IQueryable<T>> _fonte;
         private readonly Expression<Func<T, long?>>? _moeda;
@@ -388,6 +391,11 @@ public static class RelatorioMotor
         {
             var campo = Filtros.FirstOrDefault(c => c.Chave == f.Campo)
                 ?? throw new RegraNegocioException($"Campo de filtro '{f.Campo}' não está disponível para {Rotulo}.");
+            return MontarFiltro(campo, f);
+        }
+
+        internal Expression<Func<T, bool>> MontarFiltro(CampoRel<T> campo, FiltroRelatorioDto f)
+        {
             var op = (f.Operador ?? "").ToLowerInvariant();
             if (!OperadoresPorTipo[campo.Tipo].Contains(op))
                 throw new RegraNegocioException($"Operador '{f.Operador}' não é permitido para o campo '{campo.Rotulo}'.");
@@ -648,6 +656,7 @@ public static class RelatorioReferencias
 
     private static readonly Dictionary<string, Func<AppDbContext, IQueryable<Opc>>> Mapa = new()
     {
+        ["Etiqueta"] = db => db.Etiquetas.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
         ["Funil"] = db => db.Funis.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
         ["EtapaFunil"] = db => db.EtapasFunil.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Funil.Nome + " › " + x.Nome }),
         ["Usuario"] = db => db.Usuarios.AsNoTracking().Where(x => x.Tipo == TipoUsuario.Normal).Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
@@ -657,6 +666,7 @@ public static class RelatorioReferencias
         ["MotivoPerda"] = db => db.MotivosPerda.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
         ["Produto"] = db => db.Produtos.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
         ["StatusCliente"] = db => db.StatusClientes.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
+        ["TipoAtividade"] = db => db.TiposAtividade.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
         ["Origem"] = db => db.OrigensContato.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
         ["Ramo"] = db => db.RamosAtividade.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),
         ["Porte"] = db => db.PortesEmpresa.AsNoTracking().Select(x => new Opc { Id = x.Id, Rotulo = x.Nome }),

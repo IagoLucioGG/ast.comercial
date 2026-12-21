@@ -19,6 +19,8 @@ public interface IAutomacaoServico
     Task<bool> RemoverAsync(long id, CancellationToken ct = default);
     Task<AutomacaoDto?> DefinirAtivoAsync(long id, bool ativo, CancellationToken ct = default);
     Task<ListaPaginadaDto<ExecucaoAutomacaoDto>?> ListarExecucoesAsync(long id, string? status, int skip, int top, CancellationToken ct = default);
+    /// <summary>Variáveis ($cliente.Nome...) que o e-mail da ação "Enviar e-mail" aceita para o cadastro. 422 se o cadastro for inválido.</summary>
+    Task<List<Documentos.GrupoCatalogoDto>> VariaveisEmailAsync(string? entidadeAlvo, CancellationToken ct = default);
 }
 
 /// <summary>Falha de validação de uma automação (mapeada para HTTP 422 pelo controller).</summary>

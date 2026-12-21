@@ -3,7 +3,8 @@ import { computed, ref } from 'vue'
 import { odataRequest } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { paraInputData, deInputData, type ParcelaProposta } from '@/composables/usePropostaApi'
-import { arredondar, formatarMoeda } from '@/composables/usePropostaTotais'
+import { arredondar, formatarMoeda, simboloMoeda } from '@/composables/usePropostaTotais'
+import CampoMoeda from '@/components/detalhe/CampoMoeda.vue'
 
 const props = defineProps<{ propostaId: number; moeda: string; total: number; somenteLeitura?: boolean }>()
 const parcelas = defineModel<ParcelaProposta[]>({ required: true })
@@ -67,10 +68,6 @@ function aoMudarData(p: ParcelaProposta, ev: Event) {
   p.DataVencimento = deInputData((ev.target as HTMLInputElement).value)
   salvar(p)
 }
-function aoMudarValor(p: ParcelaProposta, ev: Event) {
-  const v = Number((ev.target as HTMLInputElement).value)
-  p.Valor = Number.isFinite(v) && v >= 0 ? v : 0
-}
 </script>
 
 <template>
@@ -91,17 +88,23 @@ function aoMudarValor(p: ParcelaProposta, ev: Event) {
           <tr v-for="p in parcelas" :key="p.Id">
             <td class="c-n">{{ p.Numero }}</td>
             <td><input type="date" aria-label="Vencimento" :value="paraInputData(p.DataVencimento)" :disabled="somenteLeitura" @change="aoMudarData(p, $event)" /></td>
-            <td class="c-val"><input type="number" min="0" step="0.01" aria-label="Valor da parcela" :value="p.Valor ?? 0" :disabled="somenteLeitura" @input="aoMudarValor(p, $event)" @change="salvar(p)" /></td>
+            <td class="c-val">
+          <span v-if="somenteLeitura" class="leitura">{{ formatarMoeda(p.Valor ?? 0, moeda) }}</span>
+          <CampoMoeda
+            v-else :model-value="p.Valor ?? 0" :simbolo="simboloMoeda(moeda)" aria-label="Valor da parcela"
+            @update:model-value="(v) => (p.Valor = v === '' ? 0 : v)" @change="salvar(p)"
+          />
+        </td>
             <td><input type="text" maxlength="120" aria-label="Descrição da parcela" v-model="p.Descricao" :disabled="somenteLeitura" @change="salvar(p)" /></td>
             <td class="c-acao">
-              <button v-if="!somenteLeitura" type="button" class="icone" aria-label="Remover parcela" @click="remover(p)"><i class="mdi mdi-delete-outline"></i></button>
+              <button v-if="!somenteLeitura" type="button" class="icone" aria-label="Remover parcela" @click="remover(p)"><i aria-hidden="true" class="mdi mdi-delete-outline"></i></button>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
     <div class="rodape">
-      <button v-if="!somenteLeitura" type="button" class="btn" :disabled="adicionando" @click="adicionar"><i class="mdi mdi-plus"></i> Adicionar parcela</button>
+      <button v-if="!somenteLeitura" type="button" class="btn" :disabled="adicionando" @click="adicionar"><i aria-hidden="true" class="mdi mdi-plus"></i> Adicionar parcela</button>
       <span class="soma" :class="{ alerta: parcelas.length > 0 && diferenca !== 0 }">
         Soma das parcelas: {{ formatarMoeda(soma, moeda) }}
         <template v-if="parcelas.length && diferenca !== 0"> · diferença de {{ formatarMoeda(diferenca, moeda) }} em relação ao total</template>
@@ -117,7 +120,11 @@ function aoMudarValor(p: ParcelaProposta, ev: Event) {
 th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); padding: 8px 10px; background: var(--bg-secondary); }
 td { padding: 6px 10px; border-top: 1px solid var(--border); }
 .c-n { width: 50px; color: var(--text-secondary); }
-.c-val { width: 140px; }
+.c-val { width: 170px; }
+.c-val :deep(.cm) { border-radius: 6px; }
+.c-val :deep(.cm-input) { padding: 6px 8px; font-size: 13px; }
+.c-val :deep(.cm-simbolo) { padding: 0 8px; font-size: 12px; }
+.leitura { font-variant-numeric: tabular-nums; }
 .c-acao { width: 44px; text-align: center; }
 td input { width: 100%; padding: 6px 8px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font-size: 13px; }
 td input:focus { outline: none; border-color: var(--accent); }

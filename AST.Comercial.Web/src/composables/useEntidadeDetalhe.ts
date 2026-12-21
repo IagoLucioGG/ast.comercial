@@ -1,5 +1,6 @@
 import { ref, type Ref } from 'vue'
 import { ApiError, odataRequest, montarQuery } from '@/services/api'
+import { localeConta } from './formatosRegionais'
 
 /** Registro OData genérico (propriedades em PascalCase nas entidades, camelCase nas rotas "@"). */
 export type Registro = Record<string, any>
@@ -44,21 +45,21 @@ export function formatarData(valor: string | null | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.0+)?(?:Z|[+-]00:00)?)?$/.exec(valor)
   if (m) return `${m[3]}/${m[2]}/${m[1]}`
   const d = new Date(valor)
-  return isNaN(d.getTime()) ? '-' : d.toLocaleDateString('pt-BR')
+  return isNaN(d.getTime()) ? '-' : d.toLocaleDateString(localeConta())
 }
 
 export function formatarDataHora(valor: string | null | undefined): string {
   if (!valor) return '-'
   const d = new Date(valor)
-  return isNaN(d.getTime()) ? '-' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+  return isNaN(d.getTime()) ? '-' : d.toLocaleString(localeConta(), { dateStyle: 'short', timeStyle: 'short' })
 }
 
 export function formatarMoeda(valor: number | null | undefined, codigo?: string | null): string {
   const n = valor ?? 0
   try {
-    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: (codigo || 'BRL').toUpperCase() }).format(n)
+    return new Intl.NumberFormat(localeConta(), { style: 'currency', currency: (codigo || 'BRL').toUpperCase() }).format(n)
   } catch {
-    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(n)
+    return new Intl.NumberFormat(localeConta(), { style: 'currency', currency: 'BRL' }).format(n)
   }
 }
 
@@ -67,7 +68,7 @@ export function formatarValorMoeda(valor: number | null | undefined, simbolo?: s
   const n = Number(valor ?? 0)
   const simb = simbolo || codigo
   if (!simb) return formatarMoeda(n, codigo)
-  return `${simb} ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  return `${simb} ${n.toLocaleString(localeConta(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 export interface MoedaInfo { id: number; codigo: string; simbolo: string; nome: string }
@@ -88,19 +89,6 @@ export function carregarMoedas(): Promise<MoedaInfo[]> {
 /** Escapa aspas simples para literais de $filter. */
 export function lit(texto: string): string {
   return texto.replace(/'/g, "''")
-}
-
-export const TIPOS_ATIVIDADE: Record<number | string, { nome: string; icone: string }> = {
-  0: { nome: 'Tarefa', icone: 'mdi-checkbox-marked-circle-outline' },
-  1: { nome: 'Ligação', icone: 'mdi-phone-outline' },
-  2: { nome: 'E-mail', icone: 'mdi-email-outline' },
-  3: { nome: 'Reunião', icone: 'mdi-account-group-outline' },
-  4: { nome: 'Nota', icone: 'mdi-note-text-outline' },
-  Tarefa: { nome: 'Tarefa', icone: 'mdi-checkbox-marked-circle-outline' },
-  Ligacao: { nome: 'Ligação', icone: 'mdi-phone-outline' },
-  Email: { nome: 'E-mail', icone: 'mdi-email-outline' },
-  Reuniao: { nome: 'Reunião', icone: 'mdi-account-group-outline' },
-  Nota: { nome: 'Nota', icone: 'mdi-note-text-outline' },
 }
 
 export const STATUS_APROVACAO: Record<number | string, { nome: string; tom: 'neutro' | 'sucesso' | 'perigo' | 'aviso' | 'info' }> = {

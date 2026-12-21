@@ -13,7 +13,7 @@ namespace AST.Comercial.Infrastructure.Autorizacao;
 /// </summary>
 public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMiddleware> logger)
 {
-    public async Task InvokeAsync(HttpContext context, AppDbContext db, IPermissaoServico permissoes)
+    public async Task InvokeAsync(HttpContext context, AppDbContext db, IPermissaoServico permissoes, IModulosEmpresaServico modulos)
     {
         var caminho = context.Request.Path;
         var controlado = caminho.StartsWithSegments("/odata", StringComparison.OrdinalIgnoreCase)
@@ -29,6 +29,35 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
             return;
         }
 
+        // Vendas integradas ao ERP: o módulo Pedidos fica desativado para a empresa toda, inclusive para o Administrador.
+        if (MapaPermissaoRotas.EhRotaDePedidos(caminho)
+            && (await modulos.ObterAsync(db.EmpresaIdAtual, context.RequestAborted)).VendasIntegradasErp)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            await context.Response.WriteAsJsonAsync(new
+            {
+                erro = "O módulo Pedidos está desativado: as vendas desta empresa são integradas ao ERP.",
+                status = 404
+            });
+            return;
+        }
+
+        // Módulos: desligado na empresa vale para todos (inclusive o Administrador); desligado no perfil, para quem o usa.
+        // O Administrador não tem módulos desligados no perfil (a lista dele é sempre vazia).
+        if (MapaPermissaoRotas.ModuloDaRota(context.Request.Method, caminho) is { } modulo)
+        {
+            if (!(await modulos.ObterAsync(db.EmpresaIdAtual, context.RequestAborted)).Ativo(modulo))
+            {
+                await NegarModuloAsync(context, $"O módulo {ModulosSistema.Rotulo(modulo)} está desativado para a empresa.");
+                return;
+            }
+            if (db.ModulosDesativadosAtual.Contains(modulo))
+            {
+                await NegarModuloAsync(context, $"Seu perfil não tem acesso ao módulo {ModulosSistema.Rotulo(modulo)}.");
+                return;
+            }
+        }
+
         // Administrador (e usuário de integração, tratado como Administrador da empresa) sempre passa.
         if (db.PerfilAtual == PerfilUsuario.Administrador)
         {
@@ -36,14 +65,28 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
             return;
         }
 
+        // Exportação: o front marca as buscas que alimentam o CSV com este cabeçalho. Perfil sem "Exportar" é recusado.
+        if (context.Request.Headers.ContainsKey(CabecalhoExportacao) && !db.PermissoesGeraisAtual.Exportar)
+        {
+            await NegarPermissaoGeralAsync(context, PermissaoGeral.Exportar);
+            return;
+        }
+
         var regra = MapaPermissaoRotas.Resolver(context.Request.Method, caminho, context.Request.Query, db.UsuarioIdAtual);
+        if (regra.Geral is { } geral && !db.PermissoesGeraisAtual.Tem(geral))
+        {
+            await NegarPermissaoGeralAsync(context, geral);
+            return;
+        }
         if (regra.Tipo == TipoRegra.Livre)
         {
             await next(context);
             return;
         }
 
-        var matriz = await permissoes.ObterMatrizAsync(db.EmpresaIdAtual, db.PerfilAtual.Value, context.RequestAborted);
+        IReadOnlyDictionary<string, PermissaoEfetiva> matriz = db.PerfilAcessoIdAtual is { } perfilId
+            ? await permissoes.ObterMatrizAsync(db.EmpresaIdAtual, perfilId, context.RequestAborted)
+            : new Dictionary<string, PermissaoEfetiva>();
 
         if (Permitido(regra, matriz, out var entidadeNegada, out var acaoNegada))
         {
@@ -66,6 +109,31 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
 
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         await context.Response.WriteAsJsonAsync(new { erro = mensagem, status = 403 });
+    }
+
+    /// <summary>Cabeçalho que marca uma busca feita para exportar a grade (CSV).</summary>
+    public const string CabecalhoExportacao = "X-Exportacao";
+
+    private static string DescricaoDaPermissaoGeral(PermissaoGeral g) => g switch
+    {
+        PermissaoGeral.Exportar => "exportar",
+        PermissaoGeral.Importar => "importar planilhas",
+        PermissaoGeral.VerAtividadesDeTodos => "ver atividades de todos",
+        PermissaoGeral.ConfigurarEtiquetas => "configurar marcadores",
+        PermissaoGeral.ConfigurarGrades => "criar abas e alterar colunas das grades",
+        _ => "executar esta ação",
+    };
+
+    private static async Task NegarModuloAsync(HttpContext context, string mensagem)
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(new { erro = mensagem, status = 403 });
+    }
+
+    private static async Task NegarPermissaoGeralAsync(HttpContext context, PermissaoGeral geral)
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(new { erro = $"Seu perfil não tem permissão para {DescricaoDaPermissaoGeral(geral)}.", status = 403 });
     }
 
     private static bool Permitido(
@@ -108,6 +176,9 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
             AcaoPermissao.Criar => p.Criar && p.Ver,
             AcaoPermissao.Editar => p.Editar && p.Ver,
             AcaoPermissao.Excluir => p.Excluir && p.Ver,
+            AcaoPermissao.GanharPerder => p.GanharPerder && p.Ver,
+            AcaoPermissao.Reabrir => p.Reabrir && p.Ver,
+            AcaoPermissao.Mesclar => p.Mesclar && p.Editar && p.Ver,
             _ => false
         };
     }
@@ -118,6 +189,9 @@ public class AutorizacaoMiddleware(RequestDelegate next, ILogger<AutorizacaoMidd
         AcaoPermissao.Criar => "criar",
         AcaoPermissao.Editar => "editar",
         AcaoPermissao.Excluir => "excluir",
+        AcaoPermissao.GanharPerder => "ganhar ou perder",
+        AcaoPermissao.Reabrir => "reabrir",
+        AcaoPermissao.Mesclar => "mesclar",
         _ => "acessar"
     };
 }

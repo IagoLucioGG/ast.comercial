@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using AST.Comercial.Application.Dtos;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Entidades;
@@ -85,7 +85,7 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
     {
         var v = await ValidarAsync(entrada, ct);
         var a = new Automacao { EmpresaId = db.EmpresaIdAtual, Ativo = entrada.Ativo ?? true, CriadoPorUsuarioId = db.UsuarioIdAtual };
-        Aplicar(a, entrada, v);
+        Aplicar(a, entrada, v, await Infrastructure.Fusos.FusoHorarioEmpresa.ObterAsync(db, db.EmpresaIdAtual, ct));
         db.Automacoes.Add(a);
         await db.SaveChangesAsync(ct);
         return (await ObterDtoAsync(a.Id, ct))!;
@@ -105,7 +105,7 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         a.Acoes = [];
 
         if (entrada.Ativo is not null) a.Ativo = entrada.Ativo.Value;
-        Aplicar(a, entrada, v);
+        Aplicar(a, entrada, v, await Infrastructure.Fusos.FusoHorarioEmpresa.ObterAsync(db, db.EmpresaIdAtual, ct));
         await db.SaveChangesAsync(ct);
         return await ObterDtoAsync(a.Id, ct);
     }
@@ -140,7 +140,8 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
             if (erros.Count > 0) throw new ValidacaoAutomacaoException(erros);
 
             if (a.Gatilho == TipoGatilho.Periodicamente && a.HorarioExecucao is not null)
-                a.ProximaExecucao = ProximoHorario(a.HorarioExecucao.Value);
+                a.ProximaExecucao = Infrastructure.Fusos.FusoHorarioEmpresa.ProximaOcorrencia(a.HorarioExecucao.Value,
+                    await Infrastructure.Fusos.FusoHorarioEmpresa.ObterAsync(db, a.EmpresaId, ct));
         }
         else
         {
@@ -183,6 +184,14 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         return new ListaPaginadaDto<ExecucaoAutomacaoDto> { Total = total, Itens = itens };
     }
 
+    public async Task<List<Documentos.GrupoCatalogoDto>> VariaveisEmailAsync(string? entidadeAlvo, CancellationToken ct = default)
+    {
+        var e = ParseEnum<EntidadeAlvo>(entidadeAlvo);
+        if (e is null || !CatalogoAutomacao.EntidadesAlvo.Contains(e.Value))
+            throw new ValidacaoAutomacaoException([$"entidadeAlvo inválida. Use: {string.Join(", ", CatalogoAutomacao.EntidadesAlvo)}."]);
+        return await Documentos.CatalogoCamposDocumento.ListarParaMensagemAsync(db, e.Value, ct);
+    }
+
     // ---------------- Internos ----------------
 
     private async Task CancelarPendentesAsync(long automacaoId, CancellationToken ct)
@@ -210,7 +219,7 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         else if (e.Nome.Trim().Length > 200) erros.Add("O nome excede 200 caracteres.");
         if (e.Descricao is { Length: > 1000 }) erros.Add("A descrição excede 1000 caracteres.");
         if (!string.IsNullOrWhiteSpace(e.CronExpressao)) erros.Add("cronExpressao não é suportado pelo motor; use horarioExecucao.");
-        if (!string.IsNullOrWhiteSpace(e.FormulaCondicao)) erros.Add("formulaCondicao não é suportada pelo motor; use filtros.");
+        if (!string.IsNullOrWhiteSpace(e.FormulaCondicao)) erros.Add("formulaCondicao não é suportada; use um filtro com o operador Fórmula.");
         if (!string.IsNullOrWhiteSpace(e.GatilhoCampoReferencia)) erros.Add("gatilhoCampoReferencia não é suportado (gatilho CampoAlterado não implementado).");
 
         var entidade = ParseEnum<EntidadeAlvo>(e.EntidadeAlvo);
@@ -232,7 +241,7 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         if (gatilho == TipoGatilho.Periodicamente)
         {
             if (!TimeOnly.TryParseExact(e.HorarioExecucao, ["HH:mm", "HH:mm:ss"], null, System.Globalization.DateTimeStyles.None, out var h))
-                erros.Add("Gatilho Periodicamente exige horarioExecucao no formato HH:mm (UTC).");
+                erros.Add("Gatilho Periodicamente exige horarioExecucao no formato HH:mm (horário da conta).");
             else horario = h;
         }
         else if (!string.IsNullOrWhiteSpace(e.HorarioExecucao))
@@ -250,11 +259,23 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
             if (f is null) { erros.Add($"{p}: inválido."); continue; }
             if (f.Grupo is < 0 or > 100) erros.Add($"{p}: grupo deve estar entre 0 e 100.");
             var campo = f.CampoReferencia?.Trim() ?? "";
+            var op = ParseEnum<OperadorFiltro>(f.Operador);
+            if (op == OperadorFiltro.Formula)
+            {
+                // Condição por fórmula: o texto vai em 'valor' (JavaScript, como as fórmulas de campo) e não depende de campo.
+                campo = "Formula";
+                if (entidade is not null && ContextoFormula.TipoDe(entidade.Value) is null)
+                    erros.Add($"{p}: a condição por fórmula não está disponível para {entidade}.");
+                if (string.IsNullOrWhiteSpace(f.Valor)) erros.Add($"{p}: escreva a fórmula.");
+                else if (f.Valor.Length > 1000) erros.Add($"{p}: a fórmula excede 1000 caracteres.");
+                else if (Infrastructure.Formulas.AvaliadorFormula.ValidarSintaxe(f.Valor) is { } sintaxe) erros.Add($"{p}: fórmula inválida. {sintaxe}");
+                filtros.Add((f.Grupo, campo, op.Value, f.Valor?.Trim()));
+                continue;
+            }
             if (!CatalogoAutomacao.RegexCampo().IsMatch(campo))
                 erros.Add($"{p}: campoReferencia inválido (use o nome do campo, sem navegação).");
             else if (entidade is not null && !camposEntidade.Contains(campo))
                 erros.Add($"{p}: o campo '{campo}' não existe em {entidade}.");
-            var op = ParseEnum<OperadorFiltro>(f.Operador);
             if (op is null) { erros.Add($"{p}: operador inválido."); continue; }
             var defOp = CatalogoAutomacao.Operadores.First(o => o.Valor == op.Value);
             if (!defOp.Implementado) erros.Add($"{p}: o operador {op} não é suportado pelo motor.");
@@ -283,11 +304,13 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
                     erros.Add($"{p}: a ação {tipo} não é válida para a entidade {entidade}. Válida para: {string.Join(", ", def.Entidades)}.");
                 if (gatilho == TipoGatilho.Periodicamente && !CatalogoAutomacao.AcoesSemRegistro.Contains(tipo.Value))
                     erros.Add($"{p}: no gatilho Periodicamente (sem registro) só são permitidas: {string.Join(", ", CatalogoAutomacao.AcoesSemRegistro)}.");
+                if (gatilho == TipoGatilho.Periodicamente && tipo.Value == TipoAcao.EnviarEmail && CatalogoAutomacao.EmailDependeDoRegistro(a.Configuracao))
+                    erros.Add($"{p}: no gatilho Periodicamente (sem registro) o e-mail só pode ir para um usuário ou para e-mails fixos.");
             }
             var errosCfg = CatalogoAutomacao.ValidarConfiguracao(tipo.Value, entidade ?? EntidadeAlvo.Cliente, a.Configuracao, p);
             erros.AddRange(errosCfg);
             if (errosCfg.Count == 0)
-                erros.AddRange(await ValidarReferenciasAsync(tipo.Value, a.Configuracao, p, ct));
+                erros.AddRange(await ValidarReferenciasAsync(tipo.Value, entidade ?? EntidadeAlvo.Cliente, a.Configuracao, p, ct));
             acoes.Add((tipo.Value, a.Configuracao is { ValueKind: JsonValueKind.Object } cfg ? cfg.GetRawText() : "{}"));
         }
 
@@ -295,10 +318,61 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         return new Validado(entidade!.Value, gatilho!.Value, horario, filtros, acoes);
     }
 
-    private async Task<List<string>> ValidarReferenciasAsync(TipoAcao tipo, JsonElement? config, string prefixo, CancellationToken ct)
+    private async Task<List<string>> ValidarReferenciasAsync(TipoAcao tipo, EntidadeAlvo entidade, JsonElement? config, string prefixo, CancellationToken ct)
     {
         var erros = new List<string>();
         if (config is not { ValueKind: JsonValueKind.Object } c) return erros;
+
+        async Task Usuario(string chave)
+        {
+            if (!c.TryGetProperty(chave, out var u) || u.ValueKind != JsonValueKind.Number || !u.TryGetInt64(out var id)) return;
+            if (!await db.Usuarios.AnyAsync(x => x.Id == id && x.Tipo == TipoUsuario.Normal, ct))
+                erros.Add($"{prefixo}: o usuário {id} não existe ou está inativo.");
+        }
+
+        switch (tipo)
+        {
+            case TipoAcao.AdicionarColaborador:
+            case TipoAcao.AlterarResponsavel:
+                await Usuario("usuarioId");
+                break;
+            case TipoAcao.EnviarEmail:
+            {
+                // Destinatário "usuario": { destinatario: { tipo: "usuario", usuarioId } }
+                if (!c.TryGetProperty("destinatario", out var d) || d.ValueKind != JsonValueKind.Object
+                    || !d.TryGetProperty("usuarioId", out var u) || u.ValueKind != JsonValueKind.Number || !u.TryGetInt64(out var uid)) break;
+                if (!await db.Usuarios.AnyAsync(x => x.Id == uid && x.Tipo == TipoUsuario.Normal, ct))
+                    erros.Add($"{prefixo}: o usuário {uid} não existe ou está inativo.");
+                break;
+            }
+            case TipoAcao.PerderNegocio:
+            {
+                if (!c.TryGetProperty("motivoPerdaId", out var m) || m.ValueKind != JsonValueKind.Number || !m.TryGetInt64(out var id)) break;
+                if (!await db.MotivosPerda.AnyAsync(x => x.Id == id, ct)) erros.Add($"{prefixo}: o motivo de perda {id} não existe nesta empresa.");
+                break;
+            }
+            case TipoAcao.ConcluirTarefa:
+            {
+                if (!c.TryGetProperty("tipoAtividadeId", out var tp) || tp.ValueKind != JsonValueKind.Number || !tp.TryGetInt64(out var id)) break;
+                if (!await db.TiposAtividade.AnyAsync(s => s.Id == id, ct)) erros.Add($"{prefixo}: o tipo de atividade {id} não existe nesta empresa.");
+                break;
+            }
+            case TipoAcao.EditarDados:
+            {
+                var ids = c.TryGetProperty("alteracoes", out var alt) && alt.ValueKind == JsonValueKind.Array
+                    ? alt.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("campoId", out _))
+                        .Select(x => x.GetProperty("campoId").GetInt64()).Distinct().ToList()
+                    : [];
+                if (ids.Count == 0) break;
+                var validos = await db.Campos.Where(x => ids.Contains(x.Id) && x.Ativo && !x.Nativo && x.EntidadeAlvo == entidade && x.Formula == null)
+                    .Select(x => x.Id).ToListAsync(ct);
+                foreach (var id in ids.Except(validos))
+                    erros.Add($"{prefixo}: o campo personalizado {id} não existe neste cadastro (ou é calculado por fórmula).");
+                break;
+            }
+        }
+        if (tipo == TipoAcao.CriarTarefa) await Usuario("responsavelId");
+
         switch (tipo)
         {
             case TipoAcao.AlterarStatus:
@@ -317,14 +391,28 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
             case TipoAcao.RemoverEtiqueta:
             {
                 var id = CatalogoAutomacao.LerId(c, "etiquetaId");
-                if (!await db.Etiquetas.AnyAsync(s => s.Id == id, ct)) erros.Add($"{prefixo}: etiquetaId {id} não existe nesta empresa.");
+                var etiqueta = await db.Etiquetas.FirstOrDefaultAsync(s => s.Id == id, ct);
+                if (etiqueta is null) erros.Add($"{prefixo}: etiquetaId {id} não existe nesta empresa.");
+                else if (EtiquetasDoRegistro.MotivoDeRecusa(etiqueta, entidade) is { } recusa) erros.Add($"{prefixo}: {recusa}");
+                break;
+            }
+            case TipoAcao.CriarTarefa:
+            {
+                if (!c.TryGetProperty("tipoAtividadeId", out var tp) || tp.ValueKind != JsonValueKind.Number || !tp.TryGetInt64(out var id)) break;
+                if (!await db.TiposAtividade.AnyAsync(s => s.Id == id, ct)) erros.Add($"{prefixo}: o tipo de atividade {id} não existe nesta empresa.");
+                break;
+            }
+            case TipoAcao.CriarRegistroInteracao:
+            {
+                if (!c.TryGetProperty("tipoInteracaoId", out var ti) || ti.ValueKind != JsonValueKind.Number || !ti.TryGetInt64(out var id)) break;
+                if (!await db.TiposInteracao.AnyAsync(s => s.Id == id, ct)) erros.Add($"{prefixo}: o tipo de registro de interação {id} não existe nesta empresa.");
                 break;
             }
         }
         return erros;
     }
 
-    private static void Aplicar(Automacao a, AutomacaoEntradaDto e, Validado v)
+    private static void Aplicar(Automacao a, AutomacaoEntradaDto e, Validado v, TimeZoneInfo fuso)
     {
         a.Nome = e.Nome!.Trim();
         a.Descricao = string.IsNullOrWhiteSpace(e.Descricao) ? null : e.Descricao.Trim();
@@ -337,7 +425,7 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         a.GatilhoCampoReferencia = null;
         a.HorarioExecucao = v.Horario;
         a.ProximaExecucao = v.Gatilho == TipoGatilho.Periodicamente && a.Ativo && v.Horario is not null
-            ? ProximoHorario(v.Horario.Value) : null;
+            ? Infrastructure.Fusos.FusoHorarioEmpresa.ProximaOcorrencia(v.Horario.Value, fuso) : null;
 
         var ordemFiltro = 0;
         foreach (var f in v.Filtros)
@@ -350,13 +438,6 @@ public class AutomacaoServico(AppDbContext db) : IAutomacaoServico
         var ordemAcao = 0;
         foreach (var ac in v.Acoes)
             a.Acoes.Add(new AcaoAutomacao { EmpresaId = a.EmpresaId, Ordem = ordemAcao++, Tipo = ac.Tipo, Configuracao = ac.Json });
-    }
-
-    private static DateTime ProximoHorario(TimeOnly horario)
-    {
-        var agora = DateTime.UtcNow;
-        var hoje = agora.Date.Add(horario.ToTimeSpan());
-        return hoje > agora ? hoje : hoje.AddDays(1);
     }
 
     private static AutomacaoDto ParaDto(Automacao a) => new()

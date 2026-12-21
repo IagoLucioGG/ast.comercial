@@ -443,6 +443,9 @@ const rotuloImportar = computed(() => {
         Falta relacionar: <strong>{{ obrigatoriosFaltando.map((c) => c.rotulo).join(', ') }}</strong>
       </p>
       <p v-else class="imp-ok"><i class="mdi mdi-check-circle-outline"></i> {{ colunasMapeadas }} de {{ analise.cabecalhos.length }} colunas serão importadas.</p>
+      <ul v-if="analise.avisos?.length" class="imp-avisos" aria-label="Campos que ficam de fora da importação">
+        <li v-for="a in analise.avisos" :key="a"><i class="mdi mdi-information-outline" aria-hidden="true"></i> {{ a }}</li>
+      </ul>
 
       <div class="imp-tabela-wrap">
         <table class="imp-tabela">
@@ -706,6 +709,7 @@ const rotuloImportar = computed(() => {
 
 .imp-ok, .imp-erro, .imp-aviso, .imp-info { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.45; }
 .imp-ok { background: rgba(34, 197, 94, .1); color: #22c55e; }
+.imp-avisos { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
 .imp-erro { background: rgba(239, 68, 68, .1); color: var(--danger); }
 .imp-aviso { background: rgba(245, 158, 11, .1); color: #f59e0b; }
 .imp-info { background: rgba(6, 182, 212, .08); color: var(--accent); }

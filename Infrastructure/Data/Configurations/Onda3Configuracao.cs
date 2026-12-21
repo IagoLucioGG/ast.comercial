@@ -10,7 +10,26 @@ public class PermissaoPerfilConfiguracao : IEntityTypeConfiguration<PermissaoPer
     {
         builder.HasKey(p => p.Id);
         builder.Property(p => p.Entidade).IsRequired().HasMaxLength(60);
-        builder.HasIndex(p => new { p.EmpresaId, p.Perfil, p.Entidade }).IsUnique();
+        builder.HasIndex(p => new { p.EmpresaId, p.PerfilAcessoId, p.Entidade }).IsUnique();
+        builder.Property(p => p.EscopoEditar).HasDefaultValue(EscopoVisibilidade.Todos);
+        builder.Property(p => p.EscopoExcluir).HasDefaultValue(EscopoVisibilidade.Todos);
+        builder.Property(p => p.PodeGanharPerder).HasDefaultValue(true);
+        builder.Property(p => p.PodeReabrir).HasDefaultValue(true);
+        builder.Property(p => p.PodeRemanejar).HasDefaultValue(true);
+        builder.Property(p => p.PodeMesclar).HasDefaultValue(false);
+        builder.HasOne(p => p.PerfilAcesso).WithMany().HasForeignKey(p => p.PerfilAcessoId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class PerfilAcessoConfiguracao : IEntityTypeConfiguration<PerfilAcesso>
+{
+    public void Configure(EntityTypeBuilder<PerfilAcesso> builder)
+    {
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Nome).IsRequired().HasMaxLength(80);
+        builder.Property(p => p.Descricao).HasMaxLength(300);
+        builder.Property(p => p.ModulosDesativados).IsRequired().HasMaxLength(200).HasDefaultValue("");
+        builder.HasIndex(p => new { p.EmpresaId, p.Nome });
     }
 }
 
@@ -142,6 +161,11 @@ public class MetaConfiguracao : IEntityTypeConfiguration<Meta>
         builder.HasKey(m => m.Id);
         builder.Property(m => m.Nome).IsRequired().HasMaxLength(200);
         builder.Property(m => m.Alvo).HasPrecision(18, 2);
+        builder.Property(m => m.Entidade).HasMaxLength(40);
+        builder.Property(m => m.Agregacao).HasMaxLength(20);
+        builder.Property(m => m.CampoValor).HasMaxLength(80);
+        builder.Property(m => m.CampoData).HasMaxLength(80);
+        builder.Property(m => m.Cor).HasMaxLength(20);
 
         builder.HasOne(m => m.Moeda).WithMany().HasForeignKey(m => m.MoedaId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(m => m.Usuario).WithMany().HasForeignKey(m => m.UsuarioId).OnDelete(DeleteBehavior.Restrict);

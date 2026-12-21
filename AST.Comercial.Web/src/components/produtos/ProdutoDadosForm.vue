@@ -3,7 +3,10 @@ import { reactive, computed, ref, watch } from 'vue'
 import { odataRequest } from '@/services/api'
 import { campo, mensagemErro, type Registro, type MoedaInfo } from '@/composables/useEntidadeDetalhe'
 import { useToast } from '@/composables/useToast'
-import { CATEGORIAS, numeroOuNulo, type Opcao } from './tiposProduto'
+import { usePermissoes } from '@/composables/usePermissoes'
+import { CATEGORIAS, numeroOuNulo, OUTRA_UNIDADE, selecaoUnidade, UNIDADES, type Opcao } from './tiposProduto'
+import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
+import CampoMoeda from '@/components/detalhe/CampoMoeda.vue'
 
 /** Aba "Dados" do produto: edita os campos reais de Produto.cs. */
 const props = defineProps<{
@@ -16,6 +19,10 @@ const emit = defineEmits<{ salvo: [] }>()
 const toast = useToast()
 
 const salvando = ref(false)
+// Esta tela edita todos os campos do sistema do produto; do formulário vêm os personalizados.
+const FIXOS = ['Nome', 'Codigo', 'Descricao', 'Unidade', 'Categoria', 'Preco', 'PrecoCusto', 'MoedaId', 'FamiliaProdutoId', 'GrupoProdutoId', 'Disponivel']
+const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
+const idProduto = computed(() => Number(campo(props.produto, 'Id')))
 const erros = reactive<Record<string, string>>({})
 const form = reactive({
   Nome: '', Codigo: '', Descricao: '', Unidade: '', Categoria: 'Produto',
@@ -30,6 +37,7 @@ function preencher() {
   form.Codigo = campo(p, 'Codigo') ?? ''
   form.Descricao = campo(p, 'Descricao') ?? ''
   form.Unidade = campo(p, 'Unidade') ?? ''
+  unidadeSel.value = selecaoUnidade(form.Unidade)
   const cat = campo(p, 'Categoria')
   form.Categoria = typeof cat === 'number' ? (CATEGORIAS[cat]?.valor ?? 'Produto') : (cat ?? 'Produto')
   form.Preco = campo(p, 'Preco') ?? 0
@@ -40,6 +48,14 @@ function preencher() {
   form.Disponivel = campo(p, 'Disponivel') !== false
   Object.keys(erros).forEach((k) => delete erros[k])
 }
+// Unidade em lista; "Outra…" libera o texto livre (unidade antiga fora da lista aparece como Outra).
+const unidadeSel = ref('')
+function aoMudarUnidade() { if (unidadeSel.value !== OUTRA_UNIDADE) form.Unidade = unidadeSel.value }
+/** Símbolo da moeda escolhida, para os campos de valor. */
+const simbolo = computed(() => {
+  const m = props.moedas.find((x) => x.id === numeroOuNulo(form.MoedaId))
+  return m?.simbolo || m?.codigo || ''
+})
 watch(() => props.produto, preencher, { immediate: true })
 
 // Grupos da família escolhida (grupos sem família aparecem sempre).
@@ -63,8 +79,13 @@ function validar(): boolean {
   return Object.keys(erros).length === 0
 }
 
+// Sem permissão de editar produtos: campos só para leitura e sem os botões (o servidor também barra).
+const podeEditar = computed(() => usePermissoes().pode('Produto', 'editar'))
+
 async function salvar() {
-  if (!validar()) return
+  if (!podeEditar.value) return
+  const extrasOk = extrasRef.value?.validar() ?? true
+  if (!validar() || !extrasOk) return
   salvando.value = true
   try {
     await odataRequest('PATCH', `Produtos(${campo(props.produto, 'Id')})`, {
@@ -80,6 +101,7 @@ async function salvar() {
       GrupoProdutoId: numeroOuNulo(form.GrupoProdutoId),
       Disponivel: form.Disponivel,
     })
+    await extrasRef.value?.salvar(idProduto.value)
     toast.success('Produto salvo.')
     emit('salvo')
   } catch (e) {
@@ -92,14 +114,23 @@ async function salvar() {
 
 <template>
   <form class="pd-form" novalidate @submit.prevent="salvar">
-    <div class="pd-grade">
+    <p v-if="!podeEditar" class="pd-leitura">Seu perfil só pode consultar os produtos.</p>
+    <fieldset class="pd-grade" :disabled="!podeEditar">
       <label class="pd-campo pd-largo">
         <span>Nome *</span>
         <input v-model="form.Nome" maxlength="200" :aria-invalid="!!erros.Nome" />
         <small v-if="erros.Nome" class="pd-erro" role="alert">{{ erros.Nome }}</small>
       </label>
       <label class="pd-campo"><span>Código</span><input v-model="form.Codigo" maxlength="100" /></label>
-      <label class="pd-campo"><span>Unidade</span><input v-model="form.Unidade" maxlength="30" placeholder="un, h, mês..." /></label>
+      <div class="pd-campo">
+        <label for="pd-unidade">Unidade</label>
+        <select id="pd-unidade" v-model="unidadeSel" @change="aoMudarUnidade">
+          <option value="">Não informada</option>
+          <option v-for="u in UNIDADES" :key="u.valor" :value="u.valor">{{ u.rotulo }}</option>
+          <option :value="OUTRA_UNIDADE">Outra…</option>
+        </select>
+        <input v-if="unidadeSel === OUTRA_UNIDADE" v-model="form.Unidade" maxlength="30" aria-label="Outra unidade" placeholder="Ex.: pacote" />
+      </div>
       <label class="pd-campo">
         <span>Categoria</span>
         <select v-model="form.Categoria"><option v-for="c in CATEGORIAS" :key="c.valor" :value="c.valor">{{ c.rotulo }}</option></select>
@@ -111,16 +142,17 @@ async function salvar() {
           <option v-for="m in moedas" :key="m.id" :value="m.id">{{ m.simbolo }} · {{ m.codigo }}</option>
         </select>
       </label>
-      <label class="pd-campo">
-        <span>Preço base *</span>
-        <input v-model="form.Preco" type="number" min="0" step="0.01" :aria-invalid="!!erros.Preco" />
+      <!-- Máscara de moeda: os dígitos entram pelos centavos (como no Novo produto). -->
+      <div class="pd-campo">
+        <label for="pd-preco">Preço base *</label>
+        <CampoMoeda id="pd-preco" v-model="form.Preco" :simbolo="simbolo" aria-label="Preço base *" />
         <small v-if="erros.Preco" class="pd-erro" role="alert">{{ erros.Preco }}</small>
-      </label>
-      <label class="pd-campo">
-        <span>Preço de custo</span>
-        <input v-model="form.PrecoCusto" type="number" min="0" step="0.01" :aria-invalid="!!erros.PrecoCusto" />
+      </div>
+      <div class="pd-campo">
+        <label for="pd-custo">Preço de custo</label>
+        <CampoMoeda id="pd-custo" v-model="form.PrecoCusto" :simbolo="simbolo" aria-label="Preço de custo" />
         <small v-if="erros.PrecoCusto" class="pd-erro" role="alert">{{ erros.PrecoCusto }}</small>
-      </label>
+      </div>
       <label class="pd-campo">
         <span>Família</span>
         <select v-model="form.FamiliaProdutoId" @change="aoMudarFamilia">
@@ -140,9 +172,11 @@ async function salvar() {
         <span>Descrição</span>
         <textarea v-model="form.Descricao" rows="4" maxlength="2000"></textarea>
       </label>
-    </div>
-    <div class="pd-acoes">
-      <button type="button" class="pd-btn" :disabled="salvando" @click="preencher">Descartar alterações</button>
+      <CamposExtrasFormulario ref="extrasRef" class="pd-total" entidade="Produto" :fixos="FIXOS" :colunas="2"
+        :registro-id="idProduto" :registro="produto" :somente-leitura="!podeEditar" :grupo-produto-id="numeroOuNulo(form.GrupoProdutoId)" />
+    </fieldset>
+    <div v-if="podeEditar" class="pd-acoes">
+      <button type="button" class="pd-btn" :disabled="salvando" @click="preencher(); extrasRef?.recarregar()">Descartar alterações</button>
       <button type="submit" class="pd-btn pd-prim" :disabled="salvando">
         <i class="mdi" :class="salvando ? 'mdi-loading mdi-spin' : 'mdi-content-save-outline'"></i> Salvar
       </button>
@@ -151,6 +185,8 @@ async function salvar() {
 </template>
 
 <style scoped>
+fieldset.pd-grade { border: 0; margin: 0; padding: 0; min-width: 0; }
+.pd-leitura { margin: 0 0 12px; font-size: 12px; color: var(--text-secondary); }
 .pd-form { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
 .pd-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
 .pd-campo { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-muted); }

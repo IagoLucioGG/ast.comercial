@@ -2,7 +2,7 @@
 // Desenha um gráfico (número, barras, linhas, pizza/rosca ou tabela) em SVG próprio.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  cor, formatarCompacto, formatarInteiro, formatarValor, rotuloAgregacao,
+  cor, formatarCompacto, formatarInteiro, formatarValor, rotuloAgregacao, simplificarRotulos, tipoDeDesenho,
   type DadosGrafico, type PontoDados, type SerieDados, type TipoGrafico,
 } from './relatoriosApi'
 
@@ -12,6 +12,8 @@ const props = defineProps<{
   rotuloCampo?: string
   rotuloAgrupamento?: string
   grande?: boolean
+  /** O campo agregado é monetário no catálogo (vale mesmo quando a resposta não traz moeda). */
+  campoMonetario?: boolean
 }>()
 
 const raiz = ref<HTMLElement | null>(null)
@@ -32,8 +34,17 @@ const serie = computed<SerieDados>(() => props.dados.series[indiceSerie.value] ?
 const pontos = computed<PontoDados[]>(() => serie.value.pontos)
 const moeda = computed(() => serie.value.moeda ?? null)
 const ehMes = computed(() => props.dados.tipoAgrupamento === 'mes')
-const fmt = (v: number, s?: SerieDados) => formatarValor(v, props.dados, (s ?? serie.value).moeda)
-const fmtC = (v: number) => formatarCompacto(v, props.dados, moeda.value)
+const monetario = computed(() => props.dados.monetario || (!!props.campoMonetario && props.dados.agregacao !== 'Contagem'))
+const dadosFmt = computed(() => ({ agregacao: props.dados.agregacao, monetario: monetario.value }))
+const fmt = (v: number, s?: SerieDados) => formatarValor(v, dadosFmt.value, (s ?? serie.value).moeda)
+const fmtC = (v: number) => formatarCompacto(v, dadosFmt.value, moeda.value)
+// Rótulos sem o prefixo comum (ex.: funil único); o texto completo vai em tooltip
+const rotulosCurtos = computed(() => simplificarRotulos(pontos.value.map((p) => p.rotulo)))
+const rotuloCurto = (i: number) => rotulosCurtos.value[i] ?? pontos.value[i]?.rotulo ?? ''
+// Linha com menos de 3 pontos é desenhada como barras
+const tipoDesenho = computed(() => tipoDeDesenho(props.tipo, pontos.value.length))
+const barrasVerticais = computed(() => tipoDesenho.value === 'Barras' && (ehMes.value || props.tipo === 'Linhas'))
+const mostrarValorNaBarra = computed(() => pontos.value.length <= 6)
 const legendaSerie = computed(() => {
   const base = rotuloAgregacao(props.dados, props.rotuloCampo)
   return moeda.value ? `${base} · ${moeda.value.codigo}` : base
@@ -88,7 +99,7 @@ const passo = computed(() => areaW.value / Math.max(1, pontos.value.length))
 function yDe(v: number): number { return margem.t + areaH.value - (Math.max(0, v) / maximo.value) * areaH.value }
 function xCentro(i: number): number { return margem.e + passo.value * (i + 0.5) }
 const saltoRotulo = computed(() => Math.max(1, Math.ceil(pontos.value.length / Math.max(2, Math.floor(areaW.value / 56)))))
-const rotuloEixo = (p: PontoDados) => cortar(p.rotulo, 9)
+const rotuloEixo = (i: number) => cortar(rotuloCurto(i), 9)
 const caminhoLinha = computed(() => pontos.value.map((p, i) => `${i === 0 ? 'M' : 'L'}${xCentro(i).toFixed(1)},${yDe(p.valor).toFixed(1)}`).join(' '))
 const caminhoArea = computed(() => {
   if (pontos.value.length < 2) return ''
@@ -151,7 +162,7 @@ const resumoAria = computed(() => `${props.tipo}: ${pontos.value.map((p) => `${p
     </div>
 
     <!-- Barras verticais (por mês) -->
-    <div v-else-if="tipo === 'Barras' && ehMes" class="gr-scroll">
+    <div v-else-if="barrasVerticais" class="gr-scroll">
       <svg :width="largura" :height="alt" :viewBox="`0 0 ${largura} ${alt}`" role="img" :aria-label="resumoAria">
         <g v-for="t in ticks" :key="t">
           <line :x1="margem.e" :x2="largura - margem.d" :y1="yDe(t)" :y2="yDe(t)" class="grade" />
@@ -164,16 +175,17 @@ const resumoAria = computed(() => `${props.tipo}: ${pontos.value.map((p) => `${p
             tabindex="0" role="img" :aria-label="textoPonto(p)"
             @mouseenter="mostrarEm($event, textoPonto(p))" @mouseleave="esconder" @focus="mostrarEm($event, textoPonto(p))" @blur="esconder"
           />
-          <text v-if="i % saltoRotulo === 0" :x="xCentro(i)" :y="alt - 8" text-anchor="middle" class="eixo">{{ rotuloEixo(p) }}</text>
+          <text v-if="mostrarValorNaBarra" :x="xCentro(i)" :y="yDe(p.valor) - 5" text-anchor="middle" class="eixo val">{{ fmtC(p.valor) }}</text>
+          <text v-if="i % saltoRotulo === 0" :x="xCentro(i)" :y="alt - 8" text-anchor="middle" class="eixo">{{ rotuloEixo(i) }}<title>{{ p.rotulo }}</title></text>
         </g>
       </svg>
     </div>
 
     <!-- Barras horizontais -->
-    <div v-else-if="tipo === 'Barras'" class="gr-scroll">
+    <div v-else-if="tipoDesenho === 'Barras'" class="gr-scroll">
       <svg :width="largura" :height="alturaBarrasH" :viewBox="`0 0 ${largura} ${alturaBarrasH}`" role="img" :aria-label="resumoAria">
         <g v-for="(p, i) in pontos" :key="p.chave + i">
-          <text :x="rotuloW - 8" :y="i * linhaH + 19" text-anchor="end" class="eixo rot">{{ cortar(p.rotulo, maxChars) }}</text>
+          <text :x="rotuloW - 8" :y="i * linhaH + 19" text-anchor="end" class="eixo rot">{{ cortar(rotuloCurto(i), maxChars) }}<title>{{ p.rotulo }}</title></text>
           <rect
             :x="rotuloW" :y="i * linhaH + 6" :width="larguraBarra(p.valor)" height="17" rx="4" :fill="cor(i)" class="alvo"
             tabindex="0" role="img" :aria-label="textoPonto(p)"
@@ -185,7 +197,7 @@ const resumoAria = computed(() => `${props.tipo}: ${pontos.value.map((p) => `${p
     </div>
 
     <!-- Linhas -->
-    <div v-else-if="tipo === 'Linhas'" class="gr-scroll">
+    <div v-else-if="tipoDesenho === 'Linhas'" class="gr-scroll">
       <svg :width="largura" :height="alt" :viewBox="`0 0 ${largura} ${alt}`" role="img" :aria-label="resumoAria">
         <g v-for="t in ticks" :key="t">
           <line :x1="margem.e" :x2="largura - margem.d" :y1="yDe(t)" :y2="yDe(t)" class="grade" />
@@ -199,7 +211,7 @@ const resumoAria = computed(() => `${props.tipo}: ${pontos.value.map((p) => `${p
             :cx="xCentro(i)" :cy="yDe(p.valor)" r="10" fill="transparent" class="alvo" tabindex="0" role="img" :aria-label="textoPonto(p)"
             @mouseenter="mostrarEm($event, textoPonto(p))" @mouseleave="esconder" @focus="mostrarEm($event, textoPonto(p))" @blur="esconder"
           />
-          <text v-if="i % saltoRotulo === 0" :x="xCentro(i)" :y="alt - 8" text-anchor="middle" class="eixo">{{ rotuloEixo(p) }}</text>
+          <text v-if="i % saltoRotulo === 0" :x="xCentro(i)" :y="alt - 8" text-anchor="middle" class="eixo">{{ rotuloEixo(i) }}<title>{{ p.rotulo }}</title></text>
         </g>
       </svg>
     </div>
@@ -218,7 +230,7 @@ const resumoAria = computed(() => `${props.tipo}: ${pontos.value.map((p) => `${p
       <ul class="gr-legenda">
         <li v-for="(p, i) in pontos" :key="p.chave + i">
           <span class="sw" :style="{ background: cor(i) }"></span>
-          <span class="nome" :title="p.rotulo">{{ p.rotulo }}</span>
+          <span class="nome" :title="p.rotulo">{{ rotuloCurto(i) }}</span>
           <span class="num">{{ fmt(p.valor) }}</span>
         </li>
       </ul>
@@ -236,7 +248,7 @@ const resumoAria = computed(() => `${props.tipo}: ${pontos.value.map((p) => `${p
         </thead>
         <tbody>
           <tr v-for="(p, i) in pontos" :key="p.chave + i">
-            <td :title="p.rotulo">{{ p.rotulo }}</td>
+            <td :title="p.rotulo">{{ rotuloCurto(i) }}</td>
             <td class="num">{{ fmt(p.valor) }}</td>
             <td v-if="dados.agregacao !== 'Contagem'" class="num">{{ formatarInteiro(p.quantidade) }}</td>
           </tr>

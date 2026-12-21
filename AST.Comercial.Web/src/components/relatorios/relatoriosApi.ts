@@ -125,17 +125,42 @@ const nf2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFr
 const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
 const nfCompacto = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })
 
-/** Dinheiro sempre com o símbolo/código da moeda do registro (nunca "R$" fixo). */
+/** Símbolo usado quando o campo é monetário mas a entidade não informa moeda por registro. */
+const SIMBOLO_PADRAO = 'R$'
+
+/** Dinheiro com o símbolo/código da moeda do registro; sem moeda informada, usa "R$". */
 export function formatarValor(v: number, dados: Pick<DadosGrafico, 'agregacao' | 'monetario'>, moeda?: MoedaSerie | null): string {
-  if (dados.monetario && moeda) return `${moeda.simbolo || moeda.codigo} ${nf2.format(v)}`
+  if (dados.monetario) return `${moeda ? (moeda.simbolo || moeda.codigo) : SIMBOLO_PADRAO} ${nf2.format(v)}`
   if (dados.agregacao === 'Contagem') return nf0.format(v)
   return nf2.format(v)
 }
 
 export function formatarCompacto(v: number, dados: Pick<DadosGrafico, 'agregacao' | 'monetario'>, moeda?: MoedaSerie | null): string {
   const n = nfCompacto.format(v)
-  if (dados.monetario && moeda) return `${moeda.simbolo || moeda.codigo} ${n}`
+  if (dados.monetario) return `${moeda ? (moeda.simbolo || moeda.codigo) : SIMBOLO_PADRAO} ${n}`
   return n
+}
+
+const SEPARADOR_ROTULO = ' › '
+
+/**
+ * Quando todos os rótulos compartilham o mesmo prefixo antes de " › " (ex.: um único funil),
+ * devolve os rótulos sem esse prefixo; caso contrário devolve os rótulos originais.
+ */
+export function simplificarRotulos(rotulos: string[]): string[] {
+  if (rotulos.length === 0) return rotulos
+  const prefixos = rotulos.map((r) => {
+    const i = r.indexOf(SEPARADOR_ROTULO)
+    return i > 0 ? r.slice(0, i) : null
+  })
+  const primeiro = prefixos[0]
+  if (!primeiro || prefixos.some((p) => p !== primeiro)) return rotulos
+  return rotulos.map((r) => r.slice(primeiro.length + SEPARADOR_ROTULO.length))
+}
+
+/** Gráfico de linhas com menos de 3 pontos não forma linha: é desenhado como barras (o tipo salvo não muda). */
+export function tipoDeDesenho(tipo: TipoGrafico, quantidadePontos: number): TipoGrafico {
+  return tipo === 'Linhas' && quantidadePontos < 3 ? 'Barras' : tipo
 }
 
 export function formatarInteiro(v: number): string { return nf0.format(v) }

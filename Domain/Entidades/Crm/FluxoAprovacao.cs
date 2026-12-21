@@ -8,7 +8,12 @@ public class FluxoAprovacao : EntidadeBase
     public string Nome { get; set; } = string.Empty;
     public EntidadeAlvo EntidadeAlvo { get; set; }
     public TipoFluxoAprovacao Tipo { get; set; }
+    /// <summary>Texto mostrado ao usuário; aceita variáveis do registro (ex.: $negocio.Titulo, $cliente.Nome).</summary>
     public string? Mensagem { get; set; }
+    /// <summary>Avisa por e-mail os aprovadores do nível (os marcados em <see cref="AprovadorNivel.Notificar"/>) ao pedir a aprovação e ao passar de nível.</summary>
+    public bool NotificarAprovadores { get; set; }
+    /// <summary>Avisa por e-mail quem pediu quando a solicitação é aprovada ou rejeitada.</summary>
+    public bool NotificarSolicitante { get; set; }
     public int Ordem { get; set; }
 
     public ICollection<FiltroFluxoAprovacao> Filtros { get; set; } = [];
@@ -63,6 +68,8 @@ public class AprovadorNivel : EntidadeBase
     public Usuario? Usuario { get; set; }
 
     public PerfilUsuario? Perfil { get; set; }
+    /// <summary>Recebe o e-mail de aviso (vale só se o fluxo notifica aprovadores).</summary>
+    public bool Notificar { get; set; } = true;
 }
 
 /// <summary>

@@ -112,7 +112,7 @@ public static class ProcessadorMapeamento
         return resultado;
     }
 
-    private static object? ResolverValorInterno(string campo, Dictionary<string, object?> dados)
+    internal static object? ResolverValorInterno(string campo, Dictionary<string, object?> dados)
     {
         if (dados.TryGetValue(campo, out var valor)) return valor;
 

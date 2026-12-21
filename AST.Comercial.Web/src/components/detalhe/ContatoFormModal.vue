@@ -4,6 +4,10 @@ import { odataRequest, montarQuery } from '@/services/api'
 import { campo, lista, mensagemErro, lit, type Registro } from '@/composables/useEntidadeDetalhe'
 import { useToast } from '@/composables/useToast'
 import UiModal from '@/components/ui/UiModal.vue'
+import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
+import BotaoMesclar from '@/components/mesclagem/BotaoMesclar.vue'
+import { aplicarMascaraTelefone, mascaraTelefone } from '@/composables/formatosRegionais'
+import BotaoLgpd from '@/components/lgpd/BotaoLgpd.vue'
 
 /**
  * Criar/editar pessoa de contato. Se `clienteId` vier preenchido o cliente é fixo;
@@ -17,6 +21,14 @@ const props = defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [v: boolean]; salvo: [] }>()
 
 const toast = useToast()
+const exemploTelefone = mascaraTelefone().replace(/9/g, '0')
+/** Máscara do país da conta ao digitar. Número com "+" (de outro país) fica como foi digitado. */
+function digitarTelefone(e: Event) {
+  const el = e.target as HTMLInputElement
+  if (el.value.trim().startsWith('+')) return
+  const apagando = (e as InputEvent).inputType?.startsWith('delete') ?? false
+  form.value.Telefone = aplicarMascaraTelefone(el.value, undefined, apagando)
+}
 const salvando = ref(false)
 const form = ref({ Nome: '', Email: '', Telefone: '', Cargo: '', Documento: '', Observacoes: '', Decisor: false })
 const clienteEscolhido = ref<{ id: number; nome: string } | null>(null)
@@ -26,6 +38,14 @@ const buscando = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 
 const editando = () => !!props.contato
+
+// Campos do formulário de contatos além dos desta tela (personalizados e outros do sistema).
+const FIXOS = ['ClienteId', 'Nome', 'Email', 'Telefone', 'Cargo', 'Documento', 'Observacoes', 'Decisor']
+const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
+const obrigatoriosFixos = ref<string[]>([])
+const abertura = ref(0)
+const idContato = () => (props.contato ? Number(campo(props.contato, 'Id')) : null)
+const ROTULOS: Record<string, string> = { Email: 'E-mail', Telefone: 'Telefone', Cargo: 'Cargo', Documento: 'Documento (CPF)', Observacoes: 'Observações' }
 
 watch(() => props.modelValue, async (aberto) => {
   if (!aberto) return
@@ -38,6 +58,8 @@ watch(() => props.modelValue, async (aberto) => {
   buscaCliente.value = ''
   resultados.value = []
   clienteEscolhido.value = null
+  obrigatoriosFixos.value = []
+  abertura.value++
   const idCliente = props.clienteId ?? campo<number>(c, 'ClienteId')
   if (idCliente) {
     try {
@@ -77,6 +99,10 @@ async function salvar() {
   if (!nome) { toast.error('Informe o nome do contato.'); return }
   const cliente = clienteEscolhido.value?.id ?? props.clienteId
   if (!cliente) { toast.error('Escolha o cliente do contato.'); return }
+  // Campos desta tela que o formulário marca como obrigatórios.
+  const faltaFixo = obrigatoriosFixos.value.find((p) => p in ROTULOS && !String((form.value as Record<string, unknown>)[p] ?? '').trim())
+  if (faltaFixo) { toast.error(`Preencha o campo \"${ROTULOS[faltaFixo]}\".`); return }
+  if (extrasRef.value && !extrasRef.value.validar()) { toast.error(`Preencha o campo \"${extrasRef.value.primeiroFaltando()}\".`); return }
   const vazioNulo = (s: string) => (s.trim() === '' ? null : s.trim())
   const corpo = {
     Nome: nome,
@@ -87,11 +113,15 @@ async function salvar() {
     Observacoes: vazioNulo(form.value.Observacoes),
     Decisor: form.value.Decisor,
     ClienteId: cliente,
+    ...(extrasRef.value?.nativos() ?? {}),
   }
   salvando.value = true
   try {
-    if (editando()) await odataRequest('PATCH', `PessoasContato(${campo(props.contato, 'Id')})`, corpo)
-    else await odataRequest('POST', 'PessoasContato', corpo)
+    let id = idContato()
+    if (id) await odataRequest('PATCH', `PessoasContato(${id})`, corpo)
+    else id = Number((await odataRequest<{ Id: number }>('POST', 'PessoasContato', corpo)).Id)
+    try { await extrasRef.value?.salvar(id) }
+    catch (e) { toast.error(mensagemErro(e, 'Contato salvo, mas os campos personalizados não foram salvos')) }
     toast.success(editando() ? 'Contato atualizado.' : 'Contato criado.')
     emit('salvo')
     fechar()
@@ -105,7 +135,7 @@ async function salvar() {
 
 <template>
   <UiModal :model-value="modelValue" :titulo="editando() ? 'Editar contato' : 'Novo contato'" largura="560px" @update:model-value="emit('update:modelValue', $event)">
-    <form id="form-contato" class="cf" @submit.prevent="salvar">
+    <form id="form-contato" class="cf" novalidate @submit.prevent="salvar">
       <div class="cf-campo cf-largo">
         <label for="cf-cliente">Cliente</label>
         <div v-if="clienteEscolhido" class="cf-cliente">
@@ -122,15 +152,24 @@ async function salvar() {
       </div>
       <div class="cf-campo cf-largo"><label for="cf-nome" class="obrig">Nome</label><input id="cf-nome" v-model="form.Nome" type="text" maxlength="200" required /></div>
       <div class="cf-campo"><label for="cf-email">E-mail</label><input id="cf-email" v-model="form.Email" type="email" /></div>
-      <div class="cf-campo"><label for="cf-tel">Telefone</label><input id="cf-tel" v-model="form.Telefone" type="text" /></div>
+      <div class="cf-campo"><label for="cf-tel">Telefone</label><input id="cf-tel" v-model="form.Telefone" type="text" :placeholder="exemploTelefone" @input="digitarTelefone" /></div>
       <div class="cf-campo"><label for="cf-cargo">Cargo</label><input id="cf-cargo" v-model="form.Cargo" type="text" /></div>
       <div class="cf-campo"><label for="cf-doc">Documento (CPF)</label><input id="cf-doc" v-model="form.Documento" type="text" /></div>
       <label class="cf-check cf-largo"><input v-model="form.Decisor" type="checkbox" /> Decisor</label>
       <div class="cf-campo cf-largo"><label for="cf-obs">Observações</label><textarea id="cf-obs" v-model="form.Observacoes" rows="3"></textarea></div>
+      <CamposExtrasFormulario v-if="modelValue" ref="extrasRef" :key="abertura" class="cf-largo" entidade="PessoaContato" :fixos="FIXOS" :colunas="2"
+        :registro-id="idContato()" :registro="contato ?? null" @obrigatorios-fixos="obrigatoriosFixos = $event" />
     </form>
     <template #rodape>
+      <span v-if="editando()" class="cf-mesclar">
+        <BotaoMesclar
+          tipo="contatos" :registro-id="idContato() ?? 0" :cliente-id="props.clienteId ?? campo<number>(contato, 'ClienteId') ?? null"
+          @mesclado="emit('salvo'); fechar()"
+        />
+        <BotaoLgpd tipo="contato" :registro-id="idContato() ?? 0" :nome="String(campo(contato, 'Nome') ?? '')" class="cf-btn" @anonimizado="emit('salvo'); fechar()" />
+      </span>
       <button class="cf-btn" type="button" :disabled="salvando" @click="fechar">Cancelar</button>
-      <button class="cf-btn cf-primario" type="submit" form="form-contato" :disabled="salvando">{{ salvando ? 'Salvando...' : 'Salvar' }}</button>
+      <button class="cf-btn cf-primario" type="submit" form="form-contato" :disabled="salvando">{{ salvando ? 'Salvando...' : editando() ? 'Salvar' : 'Criar' }}</button>
     </template>
   </UiModal>
 </template>
@@ -139,7 +178,8 @@ async function salvar() {
 .cf { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .cf-largo { grid-column: 1 / -1; }
 .cf-campo { display: flex; flex-direction: column; gap: 5px; position: relative; }
-.cf-campo label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--text-muted); }
+/* Rótulos como nos outros formulários de criação (sem caixa alta). */
+.cf-campo label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
 .cf-campo label.obrig::after { content: ' *'; color: var(--danger); }
 .cf input[type='text'], .cf input[type='email'], .cf textarea { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-primary); color: var(--text-primary); font-size: 14px; font-family: inherit; outline: none; }
 .cf input:focus, .cf textarea:focus { border-color: var(--accent); }
@@ -153,6 +193,7 @@ async function salvar() {
 .cf-btn { padding: 8px 16px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text-secondary); font-size: 13px; cursor: pointer; }
 .cf-btn:hover:not(:disabled) { background: var(--bg-elevated); }
 .cf-btn:disabled { opacity: .5; cursor: not-allowed; }
+.cf-mesclar { margin-right: auto; }
 .cf-primario { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 600; }
 .cf-primario:hover:not(:disabled) { background: var(--accent-hover); }
 @media (max-width: 560px) { .cf { grid-template-columns: 1fr; } }

@@ -5,6 +5,7 @@ import UiSlideOver from '@/components/ui/UiSlideOver.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import { odataQuery, odataRequest, montarQuery } from '@/services/api'
 import { useToast } from '@/composables/useToast'
+import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import { msgErro, iniciais } from './comum/adminApi'
 import './comum/admin-comum.css'
 
@@ -53,6 +54,9 @@ const editandoId = ref<number | null>(null)
 const form = ref({ Nome: '', Descricao: '' })
 const erroNome = ref('')
 const salvando = ref(false)
+// Campos personalizados da equipe (Configurações > Campos e formulários > Equipes): gravados junto com a equipe.
+const extras = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
+const FIXOS_EQUIPE = ['Nome', 'Descricao']
 
 function abrirNova() {
   editandoId.value = null
@@ -70,11 +74,14 @@ async function salvar() {
   const nome = form.value.Nome.trim()
   if (!nome) { erroNome.value = 'O nome é obrigatório.'; return }
   if (salvando.value) return
+  if (extras.value && !extras.value.validar()) { toast.error(`Preencha o campo "${extras.value.primeiroFaltando()}".`); return }
   salvando.value = true
   try {
     const corpo = { Nome: nome, Descricao: form.value.Descricao.trim() }
-    if (editandoId.value === null) await odataRequest('POST', 'Equipes', corpo)
-    else await odataRequest('PATCH', `Equipes(${editandoId.value})`, corpo)
+    let id = editandoId.value
+    if (id === null) id = (await odataRequest<{ Id: number }>('POST', 'Equipes', corpo)).Id
+    else await odataRequest('PATCH', `Equipes(${id})`, corpo)
+    await extras.value?.salvar(id)
     toast.success(editandoId.value === null ? 'Equipe criada.' : 'Equipe atualizada.')
     modalAberto.value = false
     await carregar()
@@ -210,6 +217,7 @@ function remover(m: MembroApi) {
           <label for="eq-desc">Descrição</label>
           <textarea id="eq-desc" v-model="form.Descricao" class="adm-textarea" maxlength="300"></textarea>
         </div>
+        <CamposExtrasFormulario ref="extras" entidade="Equipe" :fixos="FIXOS_EQUIPE" :registro-id="editandoId" />
       </form>
       <template #rodape>
         <button class="adm-btn" type="button" @click="modalAberto = false">Cancelar</button>

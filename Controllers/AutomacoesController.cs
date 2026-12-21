@@ -124,6 +124,14 @@ public class AutomacoesApiController(IAutomacaoServico servico) : ControllerBase
         catch (ValidacaoAutomacaoException ex) { return Erro(422, ex.Message, ex.Erros); }
     }
 
+    /// <summary>Variáveis que o assunto e o corpo do e-mail aceitam para o cadastro (ex.: $cliente.Nome).</summary>
+    [HttpGet("variaveis-email")]
+    public async Task<ActionResult> VariaveisEmail([FromQuery] string? entidadeAlvo, CancellationToken ct)
+    {
+        try { return Ok(await servico.VariaveisEmailAsync(entidadeAlvo, ct)); }
+        catch (ValidacaoAutomacaoException ex) { return Erro(422, ex.Message, ex.Erros); }
+    }
+
     [HttpGet("catalogo")]
     public ActionResult Catalogo()
     {
@@ -132,7 +140,7 @@ public class AutomacoesApiController(IAutomacaoServico servico) : ControllerBase
             valor = e.ToString(),
             nome = CatalogoAutomacao.NomesEntidade[e],
             gatilhos = CatalogoAutomacao.Gatilhos.Where(g => g.Implementado && g.Entidades.Contains(e)).Select(g => g.Valor.ToString()),
-            campos = CatalogoAutomacao.Campos(e).Select(c => new { nome = c.Nome, tipo = c.Tipo, opcoes = c.Opcoes, editavel = c.Editavel })
+            campos = CatalogoAutomacao.Campos(e).Select(c => new { nome = c.Nome, tipo = c.Tipo, opcoes = c.Opcoes, editavel = c.Editavel, soFiltro = c.SoFiltro })
         });
         var gatilhos = CatalogoAutomacao.Gatilhos.Select(g => new
         {

@@ -7,23 +7,34 @@ import AutomacoesAdmin from './AutomacoesAdmin.vue'
 import FilaProcessamento from './automacoes/FilaProcessamento.vue'
 import FunisAdmin from './FunisAdmin.vue'
 import EtiquetasAdmin from './EtiquetasAdmin.vue'
+import AstAdmin from './AstAdmin.vue'
 import IntegracoesAdmin from './IntegracoesAdmin.vue'
+import IntegracoesProntasAdmin from './IntegracoesProntasAdmin.vue'
 import DadosEmpresa from './DadosEmpresa.vue'
 import CamposFormularios from './CamposFormularios.vue'
+import FormulariosExternosAdmin from './FormulariosExternosAdmin.vue'
 import ImportadorPloomes from './ImportadorPloomes.vue'
 import ImportacaoAdmin from './importacao/ImportacaoAdmin.vue'
+import DuplicadosAdmin from './duplicados/DuplicadosAdmin.vue'
 import ModelosDocumentoAdmin from './ModelosDocumentoAdmin.vue'
 import CargosAdmin from './CargosAdmin.vue'
 import DepartamentosAdmin from './DepartamentosAdmin.vue'
 import MoedasAdmin from './MoedasAdmin.vue'
 import PerfisPermissoes from './permissoes/PerfisPermissoes.vue'
 import FluxosAprovacaoAdmin from './aprovacoes/FluxosAprovacaoAdmin.vue'
+import ListasPrecoPainel from '@/components/produtos/ListasPrecoPainel.vue'
+import NumeracaoPropostasAdmin from './NumeracaoPropostasAdmin.vue'
+import SegurancaAdmin from './SegurancaAdmin.vue'
+import ModulosSistemaAdmin from './ModulosSistemaAdmin.vue'
+import AparenciaAdmin from './AparenciaAdmin.vue'
+import EmailsEnviadosAdmin from './EmailsEnviadosAdmin.vue'
+import SuporteAdmin from './SuporteAdmin.vue'
 import {
   OrigensAdmin, RamosAdmin, PortesAdmin, StatusClienteAdmin,
-  MotivosPerdaAdmin, StatusNegocioAdmin, FamiliasProdutoAdmin, GruposProdutoAdmin,
+  MotivosPerdaAdmin, StatusNegocioAdmin, FamiliasProdutoAdmin, GruposProdutoAdmin, TiposAtividadeAdmin, TiposInteracaoAdmin,
 } from './comum/cadastrosAux'
 
-const props = defineProps<{ titulo: string; componente: string }>()
+const props = defineProps<{ titulo: string; componente: string; categoria?: string }>()
 defineEmits<{ fechar: [] }>()
 
 const componentes: Record<string, any> = {
@@ -35,22 +46,35 @@ const componentes: Record<string, any> = {
   FilaProcessamento,
   Funis: FunisAdmin,
   Etiquetas: EtiquetasAdmin,
+  Ast: AstAdmin,
   Integracoes: IntegracoesAdmin,
+  IntegracoesProntas: IntegracoesProntasAdmin,
   DadosEmpresa,
   CamposFormularios,
+  FormulariosExternos: FormulariosExternosAdmin,
   ImportadorPloomes,
   ImportacaoDados: ImportacaoAdmin,
+  Duplicados: DuplicadosAdmin,
   ModelosDocumentos: ModelosDocumentoAdmin,
   Cargos: CargosAdmin,
   Departamentos: DepartamentosAdmin,
   Moedas: MoedasAdmin,
   Perfis: PerfisPermissoes,
   FluxosAprovacao: FluxosAprovacaoAdmin,
+  ListasPreco: ListasPrecoPainel,
+  NumeracaoPropostas: NumeracaoPropostasAdmin,
+  Seguranca: SegurancaAdmin,
+  ModulosSistema: ModulosSistemaAdmin,
+  Aparencia: AparenciaAdmin,
+  EmailsEnviados: EmailsEnviadosAdmin,
+  Suporte: SuporteAdmin,
   Origens: OrigensAdmin,
   Ramos: RamosAdmin,
   Portes: PortesAdmin,
   StatusCliente: StatusClienteAdmin,
   MotivosPerda: MotivosPerdaAdmin,
+  TiposAtividade: TiposAtividadeAdmin,
+  TiposInteracao: TiposInteracaoAdmin,
   StatusNegocio: StatusNegocioAdmin,
   FamiliasProduto: FamiliasProdutoAdmin,
   GruposProduto: GruposProdutoAdmin,
@@ -60,10 +84,16 @@ const componentes: Record<string, any> = {
 <template>
   <div class="admin-painel">
     <div class="painel-header">
-      <button class="btn-voltar" @click="$emit('fechar')">
-        <i class="mdi mdi-arrow-left"></i>
+      <button class="btn-voltar" type="button" aria-label="Voltar para Configurações" title="Voltar para Configurações" @click="$emit('fechar')">
+        <i class="mdi mdi-arrow-left" aria-hidden="true"></i>
       </button>
-      <h2 class="painel-titulo">{{ titulo }}</h2>
+      <div>
+        <nav class="painel-trilha" aria-label="Navegação">
+          <button type="button" @click="$emit('fechar')">Configurações</button>
+          <template v-if="categoria"><i class="mdi mdi-chevron-right" aria-hidden="true"></i><span>{{ categoria }}</span></template>
+        </nav>
+        <h2 class="painel-titulo">{{ titulo }}</h2>
+      </div>
     </div>
     <div class="painel-content">
       <component v-if="componentes[props.componente]" :is="componentes[props.componente]" />
@@ -74,10 +104,10 @@ const componentes: Record<string, any> = {
 
 <style scoped>
 .admin-painel {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  height: 100%;
+  min-height: 0;
   background: var(--bg-primary);
-  z-index: 10;
   display: flex;
   flex-direction: column;
   animation: slideIn 0.2s ease;
@@ -117,7 +147,13 @@ const componentes: Record<string, any> = {
 
 .btn-voltar .mdi { font-size: 18px; }
 
+.painel-trilha { display: flex; align-items: center; gap: 2px; font-size: 12px; color: var(--text-muted); }
+.painel-trilha button { border: 0; background: none; padding: 0; color: var(--text-muted); font: inherit; cursor: pointer; }
+.painel-trilha button:hover { color: var(--accent); text-decoration: underline; }
+.painel-trilha .mdi { font-size: 14px; }
+
 .painel-titulo {
+  margin: 0;
   font-size: 18px;
   font-weight: 600;
   color: var(--text-primary);

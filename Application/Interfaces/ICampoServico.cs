@@ -16,9 +16,9 @@ public interface ICampoServico
     Task<OpcaoCampo?> AtualizarOpcaoAsync(long id, Delta<OpcaoCampo> delta, CancellationToken ct = default);
     Task<bool> RemoverOpcaoAsync(long id, CancellationToken ct = default);
 
-    IQueryable<RegraCampo> ObterRegras();
-    Task<RegraCampo> CriarRegraAsync(Delta<RegraCampo> delta, CancellationToken ct = default);
-    Task<RegraCampo?> AtualizarRegraAsync(long id, Delta<RegraCampo> delta, CancellationToken ct = default);
+    Task<List<RegraCampoDto>> ListarRegrasAsync(long? campoId, EntidadeAlvo? entidade, CancellationToken ct = default);
+    Task<RegraCampoDto> CriarRegraAsync(RegraCampoRequest corpo, CancellationToken ct = default);
+    Task<RegraCampoDto?> AtualizarRegraAsync(long id, RegraCampoRequest corpo, CancellationToken ct = default);
     Task<bool> RemoverRegraAsync(long id, CancellationToken ct = default);
 
     IQueryable<ConfiguracaoCampo> ObterConfiguracoes();
@@ -31,3 +31,12 @@ public interface ICampoServico
     Task<ValorCampo?> AtualizarValorAsync(long id, Delta<ValorCampo> delta, CancellationToken ct = default);
     Task<bool> RemoverValorAsync(long id, CancellationToken ct = default);
 }
+
+/// <summary>Regra de campo como a tela vê e envia (JSON comum: o valor da comparação é de qualquer tipo).</summary>
+public sealed record RegraCampoDto(
+    long Id, long CampoId, long CampoOrigemId, OperadorRegra Operador,
+    System.Text.Json.JsonElement? ValorComparacao, AcaoRegra Acao, string? FormulaCondicao);
+
+public sealed record RegraCampoRequest(
+    long CampoId, long CampoOrigemId, OperadorRegra Operador,
+    System.Text.Json.JsonElement? ValorComparacao, AcaoRegra Acao, string? FormulaCondicao);

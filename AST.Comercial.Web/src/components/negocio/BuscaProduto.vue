@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { montarQuery, odataRequest } from '@/services/api'
 import { campo, lista, lit, mensagemErro, type Registro } from '@/composables/useEntidadeDetalhe'
 import { useToast } from '@/composables/useToast'
+import FiltrosProdutoCampos from '@/components/produtos/FiltrosProdutoCampos.vue'
+import { parametrosDeFiltros } from '@/composables/useFiltrosProduto'
 
-export interface ProdutoBusca { id: number; nome: string; codigo: string | null; preco: number }
+export interface ProdutoBusca { id: number; nome: string; codigo: string | null; preco: number; ehKit: boolean }
 
 defineProps<{ desabilitado?: boolean; placeholder?: string; rotulo?: string }>()
 const emit = defineEmits<{ escolher: [produto: ProdutoBusca] }>()
@@ -15,6 +17,8 @@ const aberto = ref(false)
 const buscando = ref(false)
 const resultados = ref<ProdutoBusca[]>([])
 const ativo = ref(-1)
+// Filtros dos campos marcados "Usar como filtro de produto" (campoId:valor)
+const filtrosCampo = ref<string[]>([])
 const idLista = `bp-${Math.random().toString(36).slice(2, 8)}`
 let timer: ReturnType<typeof setTimeout> | null = null
 let geracao = 0
@@ -28,11 +32,12 @@ async function buscar() {
     const t = termo.value.trim().toLowerCase()
     const filtro = ['Disponivel eq true']
     if (t) filtro.push(`(contains(tolower(Nome),'${lit(t)}') or contains(tolower(Codigo),'${lit(t)}'))`)
-    const q = montarQuery({ $filter: filtro.join(' and '), $select: 'Id,Nome,Codigo,Preco', $orderby: 'Nome asc', $top: 8 })
-    const r = lista<Registro>(await odataRequest<unknown>('GET', `Produtos${q}`))
+    const q = montarQuery({ $filter: filtro.join(' and '), $select: 'Id,Nome,Codigo,Preco,EhKit', $orderby: 'Nome asc', $top: 8 })
+    const extra = filtrosCampo.value.length ? `&${parametrosDeFiltros(filtrosCampo.value)}` : ''
+    const r = lista<Registro>(await odataRequest<unknown>('GET', `Produtos${q}${extra}`))
     if (minha !== geracao) return
     resultados.value = r.map((p) => ({
-      id: Number(campo(p, 'Id')), nome: String(campo(p, 'Nome') ?? ''), codigo: (campo<string | null>(p, 'Codigo') ?? null), preco: Number(campo(p, 'Preco') ?? 0),
+      id: Number(campo(p, 'Id')), nome: String(campo(p, 'Nome') ?? ''), codigo: (campo<string | null>(p, 'Codigo') ?? null), preco: Number(campo(p, 'Preco') ?? 0), ehKit: campo(p, 'EhKit') === true,
     }))
     ativo.value = resultados.value.length ? 0 : -1
   } catch (e) {
@@ -42,6 +47,7 @@ async function buscar() {
   }
 }
 
+watch(filtrosCampo, () => { aberto.value = true; buscar() })
 function aoDigitar() {
   aberto.value = true
   if (timer) clearTimeout(timer)
@@ -109,6 +115,7 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
       </li>
       <li v-if="!buscando && !resultados.length" class="bp-vazio" role="presentation">Nenhum produto encontrado.</li>
     </ul>
+    <FiltrosProdutoCampos v-model="filtrosCampo" class="bp-filtros" />
   </div>
 </template>
 
@@ -125,5 +132,6 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
 .bp-opcao { display: flex; justify-content: space-between; gap: 8px; padding: 7px 8px; border-radius: 6px; font-size: 13px; color: var(--text-primary); cursor: pointer; }
 .bp-opcao.ativa { background: var(--bg-surface); color: var(--accent); }
 .bp-cod { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
+.bp-filtros { margin-top: 8px; }
 .bp-vazio { padding: 10px 8px; font-size: 12px; color: var(--text-muted); text-align: center; }
 </style>

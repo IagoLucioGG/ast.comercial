@@ -12,5 +12,5 @@ public interface IAtividadeServico
     Task<Atividade?> AtualizarAsync(long id, Delta<Atividade> delta, CancellationToken cancellationToken = default);
     Task<bool> ConcluirAsync(long id, CancellationToken cancellationToken = default);
     Task<bool> RemoverAsync(long id, CancellationToken cancellationToken = default);
-    IQueryable<object> ObterTipos();
+    IQueryable<TipoAtividade> ObterTipos();
 }

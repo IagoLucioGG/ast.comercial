@@ -5,19 +5,24 @@ import { odataAction, odataTodos, ApiError } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import AtividadeForm from '@/components/atividades/AtividadeForm.vue'
 import CalendarioAtividades from '@/components/atividades/CalendarioAtividades.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import { ATALHOS_REAGENDAR, novaData, reagendarAtividade, rotuloData, type AtalhoReagendar } from '@/composables/reagendarAtividade'
 import {
-  TIPOS, TIPO_META, normalizar, inicioDoDia, somarDias, formatarDataHora, intervaloCalendario,
+  normalizar, inicioDoDia, somarDias, formatarDataHora, intervaloCalendario,
   EXPAND_ATIVIDADE, iniciais, nomeCurto, carregarUsuariosAtivos, usuarioLogadoId,
-  type Atividade, type ModoCalendario, type TipoAtividade, type UsuarioOpcao,
+  type Atividade, type ModoCalendario, type UsuarioOpcao,
 } from '@/components/atividades/atividades'
+import { intervaloVisao, tituloDia, type ModoVisao } from '@/components/atividades/modoVisao'
+import { useTiposAtividade } from '@/composables/useTiposAtividade'
 
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const { tipos, meta } = useTiposAtividade()
 
 type Visao = 'lista' | 'calendario'
 const visao = ref<Visao>('lista')
-const modoCal = ref<ModoCalendario>('mes')
+const modoCal = ref<ModoVisao>('mes')
 const dataRef = ref(new Date())
 
 const itens = ref<Atividade[]>([])
@@ -27,7 +32,7 @@ let seq = 0
 
 // Filtros
 const busca = ref('')
-const filtroTipo = ref<TipoAtividade | ''>('')
+const filtroTipo = ref<number | ''>('')
 const filtroVinculo = ref<'' | 'cliente' | 'contato' | 'negocio' | 'nenhum'>('')
 const mostrarConcluidas = ref(false)
 
@@ -66,7 +71,7 @@ async function carregar() {
       ])
       linhas = [...pend, ...conc]
     } else {
-      const { inicio, fim } = intervaloCalendario(modoCal.value, dataRef.value)
+      const { inicio, fim } = intervaloVisao(modoCal.value, dataRef.value)
       const f = `DataVencimento ge ${inicio.toISOString()} and DataVencimento lt ${fim.toISOString()}`
       linhas = await odataTodos<Record<string, any>>(`Atividades?$filter=${montarFiltro(f, resp)}&$orderby=DataVencimento,Id&${EXPAND_ATIVIDADE}`)
     }
@@ -103,7 +108,7 @@ const filtrados = computed(() => {
   const q = busca.value.trim().toLowerCase()
   return itens.value.filter((a) => {
     if (q && !(`${a.Titulo} ${a.ClienteNome ?? ''} ${a.ContatoNome ?? ''} ${a.NegocioTitulo ?? ''}`.toLowerCase().includes(q))) return false
-    if (filtroTipo.value && a.Tipo !== filtroTipo.value) return false
+    if (filtroTipo.value !== '' && a.TipoAtividadeId !== filtroTipo.value) return false
     if (filtroVinculo.value === 'cliente' && !a.ClienteId) return false
     if (filtroVinculo.value === 'contato' && !a.PessoaContatoId) return false
     if (filtroVinculo.value === 'negocio' && !a.NegocioId) return false
@@ -124,9 +129,10 @@ const secoes = computed(() => {
     else if (t < amanha0) hoje.push(a)
     else proximas.push(a)
   }
+  // Hoje primeiro: as atrasadas não empurram o dia para o fim da página (e mostram 5 até pedir mais).
   return [
-    { chave: 'atrasadas', titulo: 'Atrasadas', icone: 'mdi-alert-circle-outline', cor: 'var(--danger)', itens: atrasadas },
     { chave: 'hoje', titulo: 'Hoje', icone: 'mdi-calendar-today', cor: 'var(--accent)', itens: hoje },
+    { chave: 'atrasadas', titulo: 'Atrasadas', icone: 'mdi-alert-circle-outline', cor: 'var(--danger)', itens: atrasadas },
     { chave: 'proximas', titulo: 'Próximas', icone: 'mdi-calendar-arrow-right', cor: '#3b82f6', itens: proximas },
     { chave: 'concluidas', titulo: 'Concluídas', icone: 'mdi-check-circle-outline', cor: '#22c55e', itens: concluidas },
   ]
@@ -163,6 +169,57 @@ async function concluir(a: Atividade) {
   }
 }
 
+// --- Atrasadas: as 5 primeiras até pedir todas ---
+const LIMITE_ATRASADAS = 5
+const verTodasAtrasadas = ref(false)
+function visiveis(s: { chave: string; itens: Atividade[] }) {
+  return s.chave === 'atrasadas' && !verTodasAtrasadas.value ? s.itens.slice(0, LIMITE_ATRASADAS) : s.itens
+}
+
+// --- Reagendar (uma ou várias) e concluir várias ---
+const reagendando = ref(false)
+async function reagendar(lista: Atividade[], atalho: AtalhoReagendar) {
+  if (!lista.length || reagendando.value) return
+  reagendando.value = true
+  try {
+    const datas = lista.map((a) => novaData(atalho, a.DataVencimento?.toISOString() ?? null))
+    await Promise.all(lista.map((a, i) => reagendarAtividade(a.Id, datas[i]!)))
+    lista.forEach((a, i) => { a.DataVencimento = datas[i]! })
+    toast.success(lista.length === 1 ? `Atividade reagendada para ${rotuloData(datas[0]!)}.` : `${lista.length} atividades reagendadas.`)
+    limparSelecao()
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.message : 'Não foi possível reagendar.')
+    await carregar()
+  } finally {
+    reagendando.value = false
+  }
+}
+const selecionando = ref(false)
+const selecionadas = ref<Set<number>>(new Set())
+function alternarSelecao(id: number) {
+  const s = new Set(selecionadas.value)
+  if (s.has(id)) s.delete(id); else s.add(id)
+  selecionadas.value = s
+}
+function limparSelecao() { selecionadas.value = new Set(); selecionando.value = false }
+const listaSelecionada = computed(() => itens.value.filter((a) => selecionadas.value.has(a.Id) && !a.Concluida))
+async function concluirSelecionadas() {
+  const lista = listaSelecionada.value
+  if (!lista.length) return
+  reagendando.value = true
+  try {
+    await Promise.all(lista.map((a) => odataAction('Atividades', a.Id, 'Concluir')))
+    lista.forEach((a) => { a.Concluida = true; a.ConcluidaEm = new Date() })
+    toast.success(lista.length === 1 ? 'Atividade concluída.' : `${lista.length} atividades concluídas.`)
+    limparSelecao()
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.message : 'Não foi possível concluir.')
+    await carregar()
+  } finally {
+    reagendando.value = false
+  }
+}
+
 function aoSalvar() { carregar() }
 function aoExcluir(id: number) { itens.value = itens.value.filter((a) => a.Id !== id) }
 
@@ -170,16 +227,28 @@ function aoExcluir(id: number) { itens.value = itens.value.filter((a) => a.Id !=
 function navegar(dir: -1 | 1) {
   const d = new Date(dataRef.value)
   if (modoCal.value === 'mes') { d.setDate(1); d.setMonth(d.getMonth() + dir) }
-  else d.setDate(d.getDate() + dir * 7)
+  else d.setDate(d.getDate() + dir * (modoCal.value === 'dia' ? 1 : 7))
   dataRef.value = d
 }
 function irHoje() { dataRef.value = new Date() }
+
+// Arrastar uma atividade para outro dia do calendário: mantém a hora e recarrega o período.
+async function reagendarNoCalendario(a: Atividade, quando: Date) {
+  try {
+    await reagendarAtividade(a.Id, quando)
+    toast.success('Atividade reagendada.')
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.message : 'Não foi possível reagendar.')
+  }
+  carregar()
+}
 
 const tituloPeriodo = computed(() => {
   if (modoCal.value === 'mes') {
     const t = dataRef.value.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
     return t.charAt(0).toUpperCase() + t.slice(1)
   }
+  if (modoCal.value === 'dia') return tituloDia(dataRef.value)
   const { dias } = intervaloCalendario('semana', dataRef.value)
   const a = dias[0]!, b = dias[6]!
   const fmt = (d: Date) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
@@ -217,8 +286,20 @@ function irVinculo(a: Atividade) {
         </button>
       </div>
       <span class="espaco"></span>
-      <button class="btn-primario" @click="abrirNovo(null)"><i class="mdi mdi-plus"></i> Nova atividade</button>
+      <button v-if="visao === 'lista'" class="btn-borda" :aria-pressed="selecionando" @click="selecionando ? limparSelecao() : (selecionando = true)">
+        <i class="mdi" :class="selecionando ? 'mdi-close' : 'mdi-checkbox-multiple-outline'" aria-hidden="true"></i> {{ selecionando ? 'Cancelar seleção' : 'Selecionar' }}
+      </button>
+      <button class="btn-primario" @click="abrirNovo(null)"><i class="mdi mdi-plus" aria-hidden="true"></i> Nova atividade</button>
     </header>
+
+    <!-- Ações em lote: concluir ou adiar várias de uma vez. -->
+    <div v-if="selecionando" class="lote" role="region" aria-label="Ações nas selecionadas">
+      <span>{{ listaSelecionada.length === 1 ? '1 selecionada' : `${listaSelecionada.length} selecionadas` }}</span>
+      <button class="btn-borda" :disabled="!listaSelecionada.length || reagendando" @click="concluirSelecionadas"><i class="mdi mdi-check" aria-hidden="true"></i> Concluir</button>
+      <button v-for="a in ATALHOS_REAGENDAR" :key="a.chave" class="btn-borda" :disabled="!listaSelecionada.length || reagendando" @click="reagendar(listaSelecionada, a.chave)">
+        <i class="mdi mdi-calendar-arrow-right" aria-hidden="true"></i> Adiar para {{ a.rotulo.toLowerCase() }}
+      </button>
+    </div>
 
     <div class="filtros">
       <div class="busca">
@@ -232,7 +313,7 @@ function irVinculo(a: Atividade) {
       </select>
       <select v-model="filtroTipo" aria-label="Filtrar por tipo">
         <option value="">Todos os tipos</option>
-        <option v-for="t in TIPOS" :key="t" :value="t">{{ TIPO_META[t].rotulo }}</option>
+        <option v-for="t in tipos" :key="t.id" :value="t.id">{{ t.nome }}</option>
       </select>
       <select v-model="filtroVinculo" aria-label="Filtrar por vínculo">
         <option value="">Qualquer vínculo</option>
@@ -253,6 +334,7 @@ function irVinculo(a: Atividade) {
         <div class="alterna pequeno">
           <button :class="{ ativo: modoCal === 'mes' }" @click="modoCal = 'mes'">Mês</button>
           <button :class="{ ativo: modoCal === 'semana' }" @click="modoCal = 'semana'">Semana</button>
+          <button :class="{ ativo: modoCal === 'dia' }" @click="modoCal = 'dia'">Dia</button>
         </div>
       </template>
     </div>
@@ -283,13 +365,15 @@ function irVinculo(a: Atividade) {
           <template v-if="s.chave !== 'concluidas' || mostrarConcluidas">
             <p v-if="!s.itens.length" class="vazio-secao">Nada por aqui.</p>
             <ul v-else class="itens">
-              <li v-for="a in s.itens" :key="a.Id" class="item" :class="{ feita: a.Concluida }">
+              <li v-for="a in visiveis(s)" :key="a.Id" class="item" :class="{ feita: a.Concluida, marcada: selecionadas.has(a.Id) }">
+                <input v-if="selecionando && !a.Concluida" type="checkbox" class="sel" :checked="selecionadas.has(a.Id)"
+                  :aria-label="`Selecionar ${a.Titulo}`" @change="alternarSelecao(a.Id)" />
                 <button class="check" :disabled="a.Concluida || concluindo === a.Id"
                   :aria-label="a.Concluida ? 'Concluída' : `Concluir ${a.Titulo}`" @click="concluir(a)">
                   <i class="mdi" :class="a.Concluida ? 'mdi-check-circle' : 'mdi-circle-outline'"></i>
                 </button>
-                <span class="icone-tipo" :style="{ color: TIPO_META[a.Tipo].cor }" :title="TIPO_META[a.Tipo].rotulo">
-                  <i class="mdi" :class="TIPO_META[a.Tipo].icone"></i>
+                <span class="icone-tipo" :style="{ color: meta(a.TipoAtividadeId).cor }" :title="meta(a.TipoAtividadeId).rotulo">
+                  <i class="mdi" :class="meta(a.TipoAtividadeId).icone"></i>
                 </span>
                 <button class="item-corpo" @click="abrirEdicao(a)">
                   <span class="item-tit">{{ a.Titulo }}</span>
@@ -301,10 +385,18 @@ function irVinculo(a: Atividade) {
                 <span v-if="a.ResponsavelNome" class="resp" :title="'Responsável: ' + nomeCurto(a.ResponsavelNome)"
                   role="img" :aria-label="'Responsável: ' + nomeCurto(a.ResponsavelNome)">{{ iniciais(a.ResponsavelNome) }}</span>
                 <button v-if="vinculoTexto(a)" class="vinculo" :title="'Abrir ' + vinculoTexto(a)" @click="irVinculo(a)">
-                  <i class="mdi" :class="vinculoIcone(a)"></i> {{ vinculoTexto(a) }}
+                  <i class="mdi" :class="vinculoIcone(a)" aria-hidden="true"></i> {{ vinculoTexto(a) }}
                 </button>
+                <UiMenu v-if="!a.Concluida && !selecionando" v-slot="{ escolher }" class="reagendar" rotulo="" icone="mdi-calendar-arrow-right" :rotulo-acessivel="`Reagendar ${a.Titulo}`">
+                  <button v-for="r in ATALHOS_REAGENDAR" :key="r.chave" type="button" role="menuitem" :disabled="reagendando"
+                    @click="escolher(() => reagendar([a], r.chave))">{{ r.rotulo }} <small>({{ rotuloData(novaData(r.chave, a.DataVencimento?.toISOString())) }})</small></button>
+                  <button type="button" role="menuitem" @click="escolher(() => abrirEdicao(a))">Escolher data…</button>
+                </UiMenu>
               </li>
             </ul>
+            <button v-if="s.chave === 'atrasadas' && s.itens.length > LIMITE_ATRASADAS" type="button" class="ver-mais" @click="verTodasAtrasadas = !verTodasAtrasadas">
+              {{ verTodasAtrasadas ? 'Mostrar menos' : `Ver todas as ${s.itens.length} atrasadas` }}
+            </button>
           </template>
         </section>
       </template>
@@ -312,7 +404,7 @@ function irVinculo(a: Atividade) {
 
     <!-- Calendário -->
     <CalendarioAtividades v-else :modo="modoCal" :data-ref="dataRef" :itens="filtrados"
-      @abrir="abrirEdicao" @novo="abrirNovo" />
+      @abrir="abrirEdicao" @novo="abrirNovo" @reagendar="reagendarNoCalendario" />
 
     <AtividadeForm v-model="formAberto" :atividade="editando" :data-inicial="dataInicial"
       @salvo="aoSalvar" @excluido="aoExcluir" />
@@ -369,4 +461,26 @@ function irVinculo(a: Atividade) {
 .resp { width: 26px; height: 26px; border-radius: 50%; background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-secondary); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .vinculo { border: 1px solid var(--border); background: var(--bg-primary); color: var(--text-secondary); border-radius: 14px; padding: 3px 10px; font-size: 12px; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vinculo:hover { color: var(--accent); border-color: var(--accent); }
+.item.marcada { background: var(--accent-soft); }
+.sel { width: 16px; height: 16px; flex-shrink: 0; cursor: pointer; }
+.reagendar :deep(.ui-menu-botao) { padding: 4px 8px; background: none; border-color: transparent; color: var(--text-muted); }
+.reagendar :deep(.ui-menu-botao:hover), .reagendar :deep(.ui-menu-botao[aria-expanded='true']) { border-color: var(--border); color: var(--text-primary); }
+.ver-mais { width: 100%; padding: 9px 14px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--accent); font-size: 13px; cursor: pointer; text-align: left; font-family: inherit; }
+.ver-mais:hover { background: var(--bg-elevated); }
+.lote { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); font-size: 13px; color: var(--text-primary); }
+.lote > span { font-weight: 600; margin-right: 4px; }
+.btn-borda:disabled { opacity: .5; cursor: default; }
+@media (max-width: 640px) {
+  .topo { flex-wrap: wrap; gap: 10px; }
+  .topo .espaco { display: none; }
+  .topo .btn-primario { margin-left: auto; }
+  .busca { width: 100%; }
+  .filtros select { flex: 1 1 140px; }
+  /* Linha da atividade: título em cima (inteiro), responsável, vínculo e reagendar embaixo. */
+  .item { flex-wrap: wrap; row-gap: 6px; }
+  .item-corpo { flex: 1 1 calc(100% - 70px); }
+  .item-tit { white-space: normal; overflow-wrap: anywhere; }
+  .item .resp { margin-left: 34px; }
+  .vinculo { max-width: calc(100% - 120px); }
+}
 </style>

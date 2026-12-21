@@ -1,4 +1,5 @@
 using AST.Comercial.Application.Interfaces;
+using AST.Comercial.Application.Produtos;
 using AST.Comercial.Domain.Entidades;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OData.Deltas;
@@ -10,7 +11,12 @@ namespace AST.Comercial.Controllers;
 public class ProdutosController(IProdutoServico servico) : ODataController
 {
     [EnableQuery]
-    public IQueryable<Produto> Get() => servico.ObterTodos();
+    public IQueryable<Produto> Get()
+    {
+        // Filtros dos campos marcados "Usar como filtro de produto": ?campo=12:5&campo=13:true
+        var filtros = Request.Query["campo"].Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => f!).ToList();
+        return filtros.Count == 0 ? servico.ObterTodos() : servico.ObterTodos(filtros);
+    }
 
     [EnableQuery]
     public async Task<ActionResult<Produto>> Get(long key)
@@ -85,6 +91,17 @@ public class ProdutosController(IProdutoServico servico) : ODataController
     {
         var removido = await servico.RemoverGrupoAsync(key, ct);
         return removido ? NoContent() : NotFound();
+    }
+
+    /// <summary>Estrutura do kit (grupos e partes). PUT substitui tudo; sem ciclos (o servidor recusa).</summary>
+    [HttpGet("odata/Produtos@Kit({key})")]
+    public async Task<ActionResult> ObterKit(long key, CancellationToken ct) => Ok(await servico.ObterKitAsync(key, ct));
+
+    [HttpPut("odata/Produtos@Kit({key})")]
+    public async Task<ActionResult> SalvarKit(long key, [FromBody] KitEntrada? corpo, CancellationToken ct)
+    {
+        if (corpo is null) return BadRequest(new { erro = "Informe a estrutura do kit.", status = 400 });
+        return Ok(await servico.SalvarKitAsync(key, corpo, ct));
     }
 
     [HttpGet("odata/Produtos@Categorias")]

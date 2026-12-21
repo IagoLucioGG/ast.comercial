@@ -19,6 +19,14 @@ public class RegistroAlteracao
     public EntidadeAlvo EntidadeAlvo { get; set; }
     public long RegistroId { get; set; }
     public string? Titulo { get; set; }
+    /// <summary>
+    /// Negócio a que o registro se refere (o próprio negócio, suas atividades, propostas, valores de campo e interações).
+    /// Base do "não lido". Nulo nas linhas anteriores ao recurso e nas que não são de negócio.
+    /// </summary>
+    public long? NegocioId { get; set; }
+    /// <summary>Tipo do registro de interação (ação CriarRegistroInteracao das automações). Nulo nas demais linhas do histórico.</summary>
+    public long? TipoInteracaoId { get; set; }
+    public TipoInteracao? TipoInteracao { get; set; }
     public DateTime DataHora { get; set; } = DateTime.UtcNow;
 
     /// <summary>

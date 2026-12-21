@@ -17,7 +17,13 @@ public class ModeloDocumentoConfiguracao : IEntityTypeConfiguration<ModeloDocume
             .HasForeignKey(m => m.EquipeId)
             .OnDelete(DeleteBehavior.SetNull);
 
+        builder.Property(m => m.Tipo).HasMaxLength(20).HasDefaultValueSql("'Proposta'");
+        builder.HasOne<Formulario>().WithMany().HasForeignKey(m => m.FormularioId).OnDelete(DeleteBehavior.SetNull);
         builder.HasIndex(m => new { m.EmpresaId, m.EntidadeAlvo, m.Nome });
+        builder.Property(m => m.CabecalhoHtml).HasColumnType("text");
+        builder.Property(m => m.RodapeHtml).HasColumnType("text");
+        builder.Property(m => m.QuebraEntreSecoes).HasDefaultValue(true);
+        builder.Property(m => m.NumerarPaginas).HasDefaultValue(true);
     }
 }
 

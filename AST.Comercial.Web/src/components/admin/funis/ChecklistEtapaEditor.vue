@@ -7,8 +7,9 @@ import { useToast } from '@/composables/useToast'
 const props = defineProps<{ etapaId: number; etapaNome: string }>()
 const emit = defineEmits<{ alterado: [] }>()
 
-interface Item { id: number; texto: string; obrigatorio: boolean; ordem: number }
-interface Checklist { id: number; nome: string; ordem: number; itens: Item[]; novoTexto: string; novoObrigatorio: boolean }
+interface Item { id: number; texto: string; obrigatorio: boolean; ordem: number; campoId: number | null }
+interface Checklist { id: number; nome: string; ordem: number; itens: Item[]; novoTexto: string; novoObrigatorio: boolean; novoCampoId: number | null }
+interface CampoNegocio { id: number; nome: string }
 
 const toast = useToast()
 const carregando = ref(false)
@@ -16,6 +17,18 @@ const erro = ref('')
 const checklists = ref<Checklist[]>([])
 const novoNome = ref('')
 const criando = ref(false)
+/** Campos do negócio que um item pode exigir preenchidos (o item conclui sozinho). */
+const camposNegocio = ref<CampoNegocio[]>([])
+
+async function carregarCampos() {
+  try {
+    const q = montarQuery({ $filter: `EntidadeAlvo eq 'Negocio' and Ativo eq true`, $select: 'Id,Nome', $orderby: 'Nome asc', $top: 100 })
+    camposNegocio.value = lista<Registro>(await odataRequest<unknown>('GET', `Campos${q}`))
+      .map((c) => ({ id: Number(campo(c, 'Id')), nome: String(campo(c, 'Nome') ?? '') }))
+  } catch {
+    camposNegocio.value = [] // sem a lista, os itens continuam marcados à mão
+  }
+}
 
 async function carregar() {
   carregando.value = true
@@ -33,8 +46,10 @@ async function carregar() {
       ordem: Number(campo(c, 'Ordem') ?? 0),
       novoTexto: '',
       novoObrigatorio: true,
+      novoCampoId: null,
       itens: lista<Registro>(campo(c, 'Itens')).map((i) => ({
         id: Number(campo(i, 'Id')), texto: String(campo(i, 'Texto') ?? ''), obrigatorio: !!campo(i, 'Obrigatorio'), ordem: Number(campo(i, 'Ordem') ?? 0),
+        campoId: campo<number | null>(i, 'CampoId') ?? null,
       })),
     }))
   } catch (e) {
@@ -81,7 +96,7 @@ function adicionarItem(c: Checklist) {
   const texto = c.novoTexto.trim()
   if (!texto) { toast.error('Informe o texto do item.'); return }
   executar(
-    () => odataRequest('POST', 'ItensChecklistEtapa', { ChecklistEtapaId: c.id, Texto: texto, Obrigatorio: c.novoObrigatorio }),
+    () => odataRequest('POST', 'ItensChecklistEtapa', { ChecklistEtapaId: c.id, Texto: texto, Obrigatorio: c.novoObrigatorio, CampoId: c.novoCampoId }),
     'Não foi possível adicionar o item',
   )
 }
@@ -89,7 +104,7 @@ function adicionarItem(c: Checklist) {
 function salvarItem(i: Item) {
   const texto = i.texto.trim()
   if (!texto) { toast.error('Informe o texto do item.'); carregar(); return }
-  executar(() => odataRequest('PATCH', `ItensChecklistEtapa(${i.id})`, { Texto: texto, Obrigatorio: i.obrigatorio }), 'Não foi possível salvar o item', false)
+  executar(() => odataRequest('PATCH', `ItensChecklistEtapa(${i.id})`, { Texto: texto, Obrigatorio: i.obrigatorio, CampoId: i.campoId }), 'Não foi possível salvar o item', false)
 }
 
 function removerItem(i: Item) {
@@ -116,7 +131,7 @@ function moverItem(c: Checklist, idx: number, delta: -1 | 1) {
 }
 
 watch(() => props.etapaId, carregar)
-onMounted(carregar)
+onMounted(() => { carregar(); carregarCampos() })
 </script>
 
 <template>
@@ -124,7 +139,7 @@ onMounted(carregar)
     <p v-if="carregando" class="ce-msg" role="status"><i class="mdi mdi-loading mdi-spin"></i> Carregando checklists...</p>
     <p v-else-if="erro" class="ce-msg ce-erro" role="alert">{{ erro }} <button type="button" class="ce-link" @click="carregar">Tentar novamente</button></p>
     <template v-else>
-      <p v-if="!checklists.length" class="ce-msg">Nenhum checklist nesta etapa. Itens obrigatórios impedem o negócio de avançar até serem concluídos.</p>
+      <p v-if="!checklists.length" class="ce-msg">Nenhum checklist nesta etapa. Itens obrigatórios impedem o negócio de avançar até serem concluídos. Um item pode ser ligado a um campo do negócio: conclui sozinho quando o campo é preenchido.</p>
 
       <section v-for="c in checklists" :key="c.id" class="ce-bloco">
         <div class="ce-cab">
@@ -135,6 +150,10 @@ onMounted(carregar)
         <ul class="ce-itens">
           <li v-for="(i, idx) in c.itens" :key="i.id">
             <input v-model="i.texto" class="ce-in ce-texto" type="text" maxlength="500" :aria-label="`Texto do item ${idx + 1}`" @change="salvarItem(i)" />
+            <select v-model="i.campoId" class="ce-in ce-campo" :aria-label="`Como o item ${i.texto} é concluído`" title="Marcado à mão ou concluído quando o campo estiver preenchido" @change="salvarItem(i)">
+              <option :value="null">Marcado à mão</option>
+              <option v-for="f in camposNegocio" :key="f.id" :value="f.id">Campo: {{ f.nome }}</option>
+            </select>
             <label class="ce-obr"><input v-model="i.obrigatorio" type="checkbox" @change="salvarItem(i)" /> Obrigatório</label>
             <button type="button" class="ce-ic" :disabled="idx === 0" :aria-label="`Subir item ${i.texto}`" title="Subir" @click="moverItem(c, idx, -1)"><i class="mdi mdi-arrow-up" aria-hidden="true"></i></button>
             <button type="button" class="ce-ic" :disabled="idx === c.itens.length - 1" :aria-label="`Descer item ${i.texto}`" title="Descer" @click="moverItem(c, idx, 1)"><i class="mdi mdi-arrow-down" aria-hidden="true"></i></button>
@@ -144,6 +163,10 @@ onMounted(carregar)
 
         <form class="ce-novo" @submit.prevent="adicionarItem(c)">
           <input v-model="c.novoTexto" class="ce-in ce-texto" type="text" maxlength="500" placeholder="Novo item do checklist" :aria-label="`Novo item de ${c.nome}`" />
+          <select v-model="c.novoCampoId" class="ce-in ce-campo" :aria-label="`Como o novo item de ${c.nome} é concluído`">
+            <option :value="null">Marcado à mão</option>
+            <option v-for="f in camposNegocio" :key="f.id" :value="f.id">Campo: {{ f.nome }}</option>
+          </select>
           <label class="ce-obr"><input v-model="c.novoObrigatorio" type="checkbox" /> Obrigatório</label>
           <button type="submit" class="ce-btn"><i class="mdi mdi-plus" aria-hidden="true"></i> Item</button>
         </form>
@@ -168,6 +191,7 @@ onMounted(carregar)
 .ce-in:focus { outline: none; border-color: var(--accent); }
 .ce-nome { flex: 1; font-weight: 600; }
 .ce-texto { flex: 1; }
+.ce-campo { max-width: 200px; }
 .ce-itens { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .ce-itens li, .ce-novo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ce-obr { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-secondary); white-space: nowrap; cursor: pointer; }

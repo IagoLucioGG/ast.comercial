@@ -38,6 +38,6 @@ async function gerar() {
     :title="liberada ? 'Gerar um pedido com os itens desta proposta' : 'Só uma proposta aprovada ou aceita pelo cliente pode gerar pedido.'"
     @click="gerar"
   >
-    <i class="mdi" :class="gerando ? 'mdi-loading mdi-spin' : 'mdi-cart-plus'"></i> Gerar pedido
+    <i aria-hidden="true" class="mdi" :class="gerando ? 'mdi-loading mdi-spin' : 'mdi-cart-plus'"></i> Gerar pedido
   </button>
 </template>

@@ -52,5 +52,11 @@ public enum TipoAcao
     CriarNegocio = 12,
     ConcluirTarefa = 13,
     GerarDocumento = 14,
-    ExecutarWebhook = 15
+    ExecutarWebhook = 15,
+    /// <summary>Perde o negócio pelas regras do funil (motivo exigido, motivo que vale para o funil). { "motivoPerdaId": 1 }</summary>
+    PerderNegocio = 16,
+    /// <summary>Ganha o negócio pelas regras do funil (pendências, checklist, aprovação).</summary>
+    GanharNegocio = 17,
+    /// <summary>Adiciona um colaborador ao negócio ou cliente. { "usuarioId": 1 }</summary>
+    AdicionarColaborador = 18
 }

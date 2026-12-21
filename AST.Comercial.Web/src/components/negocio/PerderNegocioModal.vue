@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { estiloAcao, textosFunil, type AparenciaFunil } from '@/composables/textosFunil'
 import UiModal from '@/components/ui/UiModal.vue'
-import { useAcoesNegocio } from '@/composables/useAcoesNegocio'
+import { motivosDoFunil, useAcoesNegocio } from '@/composables/useAcoesNegocio'
 
-const props = defineProps<{ modelValue: boolean; negocioId: number | null; titulo?: string }>()
+/** funilId: só aparecem os motivos que valem para o funil do negócio. */
+const props = defineProps<{ modelValue: boolean; negocioId: number | null; titulo?: string; funilId?: number | null; funil?: AparenciaFunil | null }>()
+const textos = computed(() => textosFunil(props.funil))
 const emit = defineEmits<{ 'update:modelValue': [v: boolean]; perdido: [id: number] }>()
 
-const { motivos, carregandoMotivos, processando, carregarMotivos, perder } = useAcoesNegocio()
+const { motivos: todosMotivos, carregandoMotivos, processando, carregarMotivos, perder } = useAcoesNegocio()
+const motivos = computed(() => motivosDoFunil(todosMotivos.value, props.funilId))
 const motivoId = ref<number | null>(null)
 const tentou = ref(false)
 
@@ -30,7 +34,7 @@ async function confirmar() {
 </script>
 
 <template>
-  <UiModal :model-value="modelValue" titulo="Perder negócio" largura="440px" @update:model-value="emit('update:modelValue', $event)">
+  <UiModal :model-value="modelValue" :titulo="textos.tituloPerder" largura="440px" @update:model-value="emit('update:modelValue', $event)">
     <p v-if="titulo" class="pn-nome">{{ titulo }}</p>
     <label class="pn-label" for="pn-motivo">Motivo da perda</label>
     <select id="pn-motivo" v-model="motivoId" class="pn-select" :disabled="carregandoMotivos" :aria-invalid="tentou && motivos.length > 0 && !motivoId">
@@ -38,11 +42,11 @@ async function confirmar() {
       <option v-for="m in motivos" :key="m.id" :value="m.id">{{ m.nome }}</option>
     </select>
     <p v-if="tentou && motivos.length > 0 && !motivoId" class="pn-erro" role="alert">Escolha o motivo da perda.</p>
-    <p v-if="!carregandoMotivos && !motivos.length" class="pn-dica">Nenhum motivo de perda cadastrado. O negócio será marcado como perdido sem motivo.</p>
+    <p v-if="!carregandoMotivos && !motivos.length" class="pn-dica">Nenhum motivo de perda cadastrado. {{ textos.artigo === 'a' ? 'A' : 'O' }} {{ textos.singularMin }} será marcad{{ textos.artigo }} como {{ textos.flexionar('perdido') }} sem motivo.</p>
     <template #rodape>
-      <button class="pn-btn" type="button" @click="emit('update:modelValue', false)">Cancelar</button>
-      <button class="pn-btn pn-perigo" type="button" :disabled="processando" @click="confirmar">
-        {{ processando ? 'Salvando...' : 'Marcar como perdido' }}
+      <button class="pn-btn" type="button" @click="emit('update:modelValue', false)">{{ textos.verboPerderProprio ? 'Voltar' : 'Cancelar' }}</button>
+      <button class="pn-btn pn-perigo" :style="estiloAcao(textos.corPerder, 'cheio')" type="button" :disabled="processando" @click="confirmar">
+        {{ processando ? 'Salvando...' : (textos.verboPerderProprio ? textos.perder : 'Marcar como perdido') }}
       </button>
     </template>
   </UiModal>

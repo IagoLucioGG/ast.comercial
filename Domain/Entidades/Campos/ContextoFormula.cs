@@ -9,12 +9,13 @@ namespace AST.Comercial.Domain.Entidades;
 /// </summary>
 public static class ContextoFormula
 {
-    private const int ProfundidadeMaxima = 2;
+    // Um nível de navegação ($registro.Cliente.Nome): é o que o servidor carrega ao calcular (RecalculadorFormulas).
+    private const int ProfundidadeMaxima = 1;
 
     private static readonly HashSet<string> PropriedadesIgnoradas =
     [
         "Id", "EmpresaId", "CriadoEm", "AtualizadoEm", "Ativo", "OutrasPropriedades",
-        "SenhaHash", "TokenIntegracao"
+        "SenhaHash", "TokenIntegracao", "SenhaAlteradaEm", "MfaSegredoCifrado", "MfaUltimoPasso", "MfaTentativasFalhas", "MfaBloqueadoAte"
     ];
 
     private static readonly HashSet<Type> TiposIgnorados =
@@ -64,16 +65,45 @@ public static class ContextoFormula
 
         // Adiciona navegações como atalhos, mas só as que NÃO são redundantes
         // com $usuario/$empresa e NÃO são o próprio tipo do $registro
-        var navegacoes = ObterNavegacoes(tipo);
-        foreach (var (nome, tipoNav) in navegacoes)
+        foreach (var (nome, tipoNav, _) in NavegacoesComChave(tipo))
         {
             if (tipoNav == tipo) continue;
-            var chave = $"${char.ToLower(nome[0])}{nome[1..]}";
+            var chave = NomeAtalho(nome);
             if (!resultado.ContainsKey(chave))
-                resultado[chave] = GerarEsquema(tipoNav, 0, maxNivel: 1);
+                resultado[chave] = GerarEsquema(tipoNav, 0, maxNivel: 0);
         }
 
         return resultado;
+    }
+
+    /// <summary>Apelido do campo personalizado nas fórmulas ($campos.Apelido): a chave sem o prefixo da entidade.</summary>
+    public static string Apelido(string chave, EntidadeAlvo entidade)
+        => chave.StartsWith(entidade + "_", StringComparison.Ordinal) ? chave[(entidade.ToString().Length + 1)..] : chave;
+
+    /// <summary>Classe da entidade (null quando a entidade não tem fórmulas).</summary>
+    public static Type? TipoDe(EntidadeAlvo entidade) => MapaEntidades.GetValueOrDefault(entidade);
+
+    /// <summary>Nome da variável de atalho de uma navegação: Cliente → $cliente, MotivoPerda → $motivoPerda.</summary>
+    public static string NomeAtalho(string navegacao) => $"${char.ToLower(navegacao[0])}{navegacao[1..]}";
+
+    /// <summary>Propriedades simples expostas às fórmulas (mesma regra do esquema do editor).</summary>
+    public static IEnumerable<PropertyInfo> PropriedadesSimples(Type tipo)
+        => tipo.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => !PropriedadesIgnoradas.Contains(p.Name) && !(p.Name.EndsWith("Id") && p.Name != "Id"))
+            .Where(p => EhTipoSimples(Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType));
+
+    /// <summary>
+    /// Navegações únicas expostas às fórmulas, com a chave estrangeira que as resolve (Cliente → ClienteId).
+    /// Navegações sem chave estrangeira simples ficam de fora.
+    /// </summary>
+    public static IEnumerable<(string Nome, Type Tipo, PropertyInfo ChaveEstrangeira)> NavegacoesComChave(Type tipo)
+    {
+        foreach (var (nome, tipoNav) in ObterNavegacoes(tipo))
+        {
+            var fk = tipo.GetProperty(nome + "Id", BindingFlags.Public | BindingFlags.Instance);
+            var tipoFk = fk is null ? null : Nullable.GetUnderlyingType(fk.PropertyType) ?? fk.PropertyType;
+            if (fk is not null && tipoFk == typeof(long)) yield return (nome, tipoNav, fk);
+        }
     }
 
     private static EsquemaNavegacao GerarEsquema(Type tipo, int nivelAtual, int? maxNivel = null, HashSet<Type>? visitados = null)
@@ -102,7 +132,8 @@ public static class ContextoFormula
                     Tipo = ObterNomeTipo(tipoProp)
                 };
             }
-            else if (nivelAtual < limite && EhNavegacaoUnica(prop) && !TiposIgnorados.Contains(tipoProp))
+            else if (nivelAtual < limite && EhNavegacaoUnica(prop) && !TiposIgnorados.Contains(tipoProp)
+                     && NavegacoesComChave(tipo).Any(n => n.Nome == prop.Name))
             {
                 // Evita recursão circular (ex: Departamento.DepartamentoPai.DepartamentoPai...)
                 if (visitados.Contains(tipoProp)) continue;
@@ -160,5 +191,7 @@ public class EsquemaNavegacao
     public string Tipo { get; set; } = string.Empty;
     public string? Descricao { get; set; }
     public string? Chave { get; set; }
+    /// <summary>Campos personalizados: id do campo (para não oferecer o próprio campo na fórmula dele).</summary>
+    public long? CampoId { get; set; }
     public Dictionary<string, EsquemaNavegacao>? Propriedades { get; set; }
 }

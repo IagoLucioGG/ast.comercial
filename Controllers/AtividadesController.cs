@@ -45,5 +45,5 @@ public class AtividadesController(IAtividadeServico servico) : ODataController
 
     [EnableQuery]
     [HttpGet("odata/Atividades@Tipos")]
-    public IQueryable<object> ObterTipos() => servico.ObterTipos();
+    public IQueryable<TipoAtividade> ObterTipos() => servico.ObterTipos();
 }

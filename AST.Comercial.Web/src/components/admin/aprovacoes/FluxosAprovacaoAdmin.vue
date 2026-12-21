@@ -10,7 +10,8 @@ import '../comum/admin-comum.css'
 
 const toast = useToast()
 const fluxos = ref<Fluxo[]>([])
-const campos = ref<CampoFiltro[]>([])
+const camposPorEntidade = ref<Record<string, CampoFiltro[]>>({})
+const funis = ref<OpcaoSimples[]>([])
 const usuarios = ref<OpcaoSimples[]>([])
 const moedas = ref<OpcaoSimples[]>([])
 const carregando = ref(true)
@@ -23,19 +24,23 @@ const confirmaAberta = ref(false)
 const ocupado = ref(false)
 
 const ROTULO_TIPO: Record<string, string> = { ControleAlcada: 'Controle de alçada', Bloqueio: 'Bloqueio', Alerta: 'Alerta' }
+const ROTULO_ENTIDADE: Record<string, string> = { Proposta: 'Proposta', Negocio: 'Negócio' }
 
 async function carregar() {
   carregando.value = true
   erro.value = ''
   try {
-    const [lista, cs, us, ms] = await Promise.all([
+    const [lista, cs, cn, fs, us, ms] = await Promise.all([
       apiAprov<Fluxo[]>('GET', '/api/fluxos-aprovacao'),
-      apiAprov<CampoFiltro[]>('GET', '/api/fluxos-aprovacao/campos'),
+      apiAprov<CampoFiltro[]>('GET', '/api/fluxos-aprovacao/campos?entidade=Proposta'),
+      apiAprov<CampoFiltro[]>('GET', '/api/fluxos-aprovacao/campos?entidade=Negocio'),
+      odataTodos<{ Id: number; Nome: string }>(`Funis${montarQuery({ $select: 'Id,Nome', $orderby: 'Nome' })}`),
       odataTodos<{ Id: number; Nome: string }>(`Usuarios${montarQuery({ $select: 'Id,Nome', $orderby: 'Nome' })}`),
       odataTodos<{ Id: number; Codigo: string; Simbolo?: string | null }>(`Moedas${montarQuery({ $orderby: 'Id' })}`),
     ])
     fluxos.value = lista
-    campos.value = cs
+    camposPorEntidade.value = { Proposta: cs, Negocio: cn }
+    funis.value = fs.map((f) => ({ id: f.Id, nome: f.Nome }))
     usuarios.value = us.map((u) => ({ id: u.Id, nome: u.Nome }))
     moedas.value = ms.map((m) => ({ id: m.Id, nome: m.Simbolo ? `${m.Codigo} (${m.Simbolo})` : m.Codigo }))
   } catch (e) {
@@ -61,6 +66,20 @@ async function alternarAtivo(f: Fluxo) {
   }
 }
 
+/** Cria "Cópia de ..." inativa; o administrador ajusta e ativa depois. */
+async function duplicar(f: Fluxo) {
+  ocupado.value = true
+  try {
+    await apiAprov('POST', `/api/fluxos-aprovacao/${f.id}/duplicar`)
+    toast.success('Cópia criada, inativa. Ajuste e ative quando estiver pronta.')
+    await carregar()
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Não foi possível duplicar o fluxo.')
+  } finally {
+    ocupado.value = false
+  }
+}
+
 function pedirExclusao(f: Fluxo) { excluindo.value = f; confirmaAberta.value = true }
 async function excluir() {
   if (!excluindo.value) return
@@ -80,7 +99,7 @@ async function excluir() {
 }
 
 function resumoFiltros(f: Fluxo): string {
-  if (!f.filtros.length) return 'Todas as propostas'
+  if (!f.filtros.length) return f.entidade === 'Negocio' ? 'Todos os negócios' : 'Todas as propostas'
   const grupos = new Set(f.filtros.map((x) => x.grupo)).size
   return `${f.filtros.length} condição(ões)${grupos > 1 ? ` em ${grupos} grupos (OU)` : ''}`
 }
@@ -95,8 +114,9 @@ onMounted(carregar)
       <span class="adm-total">{{ fluxos.length }} fluxo(s)</span>
     </div>
     <div class="adm-aviso">
-      <strong>Como funciona:</strong> ao salvar uma proposta (ou ao pedir aprovação), os fluxos ativos são verificados pela ordem.
-      O primeiro que se enquadrar cria a solicitação no nível 1. Proposta aguardando aprovação ou rejeitada não pode ser compartilhada.
+      <strong>Como funciona:</strong> os fluxos ativos de cada cadastro são verificados pela ordem e o primeiro que se enquadrar vale.
+      Proposta: ao salvar (ou ao pedir aprovação) a solicitação é criada; aguardando ou rejeitada não pode ser compartilhada.
+      Negócio: só pode ser ganho depois de aprovado; o vendedor pede a aprovação na tela do negócio, e mudar valor, cliente, responsável, funil, moeda ou produtos reabre a aprovação.
     </div>
 
     <p v-if="carregando" class="adm-vazio" role="status">Carregando...</p>
@@ -104,17 +124,18 @@ onMounted(carregar)
       <p>{{ erro }}</p>
       <button type="button" class="adm-btn" @click="carregar">Tentar novamente</button>
     </div>
-    <p v-else-if="!fluxos.length" class="adm-vazio">Nenhum fluxo de aprovação. Crie o primeiro para exigir aprovação de propostas (por exemplo, desconto acima de 10%).</p>
+    <p v-else-if="!fluxos.length" class="adm-vazio">Nenhum fluxo de aprovação. Crie o primeiro para exigir aprovação de propostas (por exemplo, desconto acima de 10%) ou de negócios (por exemplo, valor acima de R$ 50 mil).</p>
 
     <div v-else class="adm-tabela-wrap">
       <table class="adm-tabela">
         <thead>
-          <tr><th>Ordem</th><th>Nome</th><th>Tipo</th><th>Condições</th><th>Níveis</th><th>Situação</th><th></th></tr>
+          <tr><th>Ordem</th><th>Nome</th><th>Cadastro</th><th>Tipo</th><th>Condições</th><th>Níveis</th><th>Situação</th><th></th></tr>
         </thead>
         <tbody>
           <tr v-for="f in fluxos" :key="f.id ?? 0">
             <td>{{ f.ordem }}</td>
             <td class="adm-principal">{{ f.nome }}<div v-if="f.mensagem" class="adm-sub">{{ f.mensagem }}</div></td>
+            <td>{{ ROTULO_ENTIDADE[f.entidade] ?? f.entidade }}</td>
             <td>{{ ROTULO_TIPO[f.tipo] ?? f.tipo }}</td>
             <td>{{ resumoFiltros(f) }}</td>
             <td>
@@ -126,6 +147,7 @@ onMounted(carregar)
             <td><UiBadge :tom="f.ativo ? 'sucesso' : 'neutro'">{{ f.ativo ? 'Ativo' : 'Inativo' }}</UiBadge></td>
             <td class="adm-acoes">
               <button type="button" class="adm-icone" :aria-label="`Editar ${f.nome}`" @click="editar(f)"><i class="mdi mdi-pencil-outline"></i></button>
+              <button type="button" class="adm-icone" :disabled="ocupado" :aria-label="`Duplicar ${f.nome}`" title="Duplicar" @click="duplicar(f)"><i class="mdi mdi-content-copy"></i></button>
               <button type="button" class="adm-icone" :disabled="ocupado" :aria-label="f.ativo ? `Desativar ${f.nome}` : `Ativar ${f.nome}`" @click="alternarAtivo(f)">
                 <i class="mdi" :class="f.ativo ? 'mdi-pause-circle-outline' : 'mdi-play-circle-outline'"></i>
               </button>
@@ -137,7 +159,7 @@ onMounted(carregar)
     </div>
 
     <EditorFluxoAprovacao
-      v-model="editorAberto" :fluxo="emEdicao" :campos="campos" :usuarios="usuarios" :moedas="moedas" @salvo="carregar"
+      v-model="editorAberto" :fluxo="emEdicao" :campos-por-entidade="camposPorEntidade" :funis="funis" :usuarios="usuarios" :moedas="moedas" @salvo="carregar"
     />
 
     <UiModal v-model="confirmaAberta" titulo="Excluir fluxo" largura="440px">

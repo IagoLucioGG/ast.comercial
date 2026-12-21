@@ -689,6 +689,15 @@ function Criar-Demo {
     Escrever "`n== Atividades ==" 'Cyan'
     $cacheAtiv = @(Obter-Lista 'odata/Atividades')
     $titulosUsados = @{}
+    # Tipos de atividade são cadastro da empresa: a chave do modelo vira o id pelo nome (sem tipo, o servidor usa o padrão).
+    $tiposAtiv = @{}
+    foreach ($ta in @(Obter-Lista 'odata/Atividades@Tipos')) { $tiposAtiv[[string](Prop $ta 'Nome')] = [long](Prop $ta 'Id') }
+    $nomesTipo = @{ Tarefa = 'Tarefa'; Ligacao = 'Ligação'; Email = 'E-mail'; Reuniao = 'Reunião'; Nota = 'Nota' }
+    function Id-TipoAtividade([string]$chave) {
+        $nome = $nomesTipo[$chave]
+        if ($nome -and $tiposAtiv.ContainsKey($nome)) { return $tiposAtiv[$nome] }
+        return $null
+    }
     function Criar-Atividade($corpo, [bool]$concluir) {
         $t = $corpo.Titulo
         $ex = $cacheAtiv | Where-Object { [string](Prop $_ 'titulo') -eq $t } | Select-Object -First 1
@@ -746,7 +755,7 @@ function Criar-Demo {
         $titulo = "$Prefixo $($mo.A) - $($cli.Curto)"
         if ($titulosUsados.ContainsKey($titulo)) { $titulosUsados[$titulo]++; $titulo = "$titulo ($($titulosUsados[$titulo]))" } else { $titulosUsados[$titulo] = 1 }
         $corpo = [ordered]@{
-            Titulo = $titulo; Tipo = $mo.T
+            Titulo = $titulo; TipoAtividadeId = (Id-TipoAtividade $mo.T)
             Descricao = ("Atividade fictícia de demonstração ({0}). Prazo planejado: {1}." -f $pl.G, $pl.D.ToString('dd/MM/yyyy HH:mm', $script:PtBr))
             ClienteId = $cli.Id; DataVencimento = (DataApi $pl.D)
         }
@@ -759,7 +768,7 @@ function Criar-Demo {
     $k = 0
     foreach ($neg in @($negocios | Where-Object { $_.Situacao -eq 'Perdido' })) {
         $corpo = [ordered]@{
-            Titulo = "$Prefixo Motivo da perda - $($clientes[$neg.ClienteIdx].Curto)"; Tipo = 'Nota'
+            Titulo = "$Prefixo Motivo da perda - $($clientes[$neg.ClienteIdx].Curto)"; TipoAtividadeId = (Id-TipoAtividade 'Nota')
             Descricao = "Negócio perdido: $($motivosTexto[$k % 3])."; ClienteId = $neg.ClienteId; NegocioId = $neg.Id
         }
         Criar-Atividade $corpo $true

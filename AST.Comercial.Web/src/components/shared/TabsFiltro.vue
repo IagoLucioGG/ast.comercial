@@ -1,10 +1,18 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import { odataGet, odataPost, odataPatch, odataDelete } from '@/services/api'
+import { montarFiltroOData, parsearFiltroParaCondicoes, type Condicao } from './filtroOData'
+import { useAuthStore } from '@/stores/auth'
+import { usePermissoes } from '@/composables/usePermissoes'
+import { mensagemErro } from '@/composables/useEntidadeDetalhe'
+import { useToast } from '@/composables/useToast'
 
-interface Visualizacao { Id: number; Nome: string; Filtro: string | null; Ordenacao: string | null; ItensPorPagina: number; Padrao: boolean; Ordem: number; UsuariosVisiveis: string | null; Colunas: string | null }
+interface Visualizacao {
+  Id: number; Nome: string; Filtro: string | null; Ordenacao: string | null; ItensPorPagina: number; Padrao: boolean; Ordem: number
+  UsuariosVisiveis: string | null; EquipesVisiveis: string | null; SomenteDonoEdita: boolean; CriadoPorId: number | null; Colunas: string | null
+}
+interface EquipeOpcao { Id: number; Nome: string }
 interface NodoSchema { nome: string; tipo: string; filhos?: NodoSchema[] }
-interface Condicao { id: number; caminho: string; label: string; operador: string; valor: string; tipoValor: string }
 interface UsuarioOpcao { Id: number; Nome: string }
 
 interface CampoEstatico { nome: string; tipo: string }
@@ -34,6 +42,21 @@ const usuariosDisponiveis = ref<UsuarioOpcao[]>([])
 const usuariosSelecionados = ref<number[]>([])
 const visibilidadeTodos = ref(true)
 const buscaUsuario = ref('')
+const equipesDisponiveis = ref<EquipeOpcao[]>([])
+const equipesSelecionadas = ref<number[]>([])
+const somenteDonoEdita = ref(false)
+
+// Dono e administrador alteram tudo; os demais só alteram aba não travada e nunca o compartilhamento.
+const auth = useAuthStore()
+const permissoes = usePermissoes()
+const toast = useToast()
+const ehDono = (a: Visualizacao) => a.CriadoPorId != null && a.CriadoPorId === auth.usuario?.usuarioId
+const podeEditar = (a: Visualizacao) => permissoes.administrador.value || ehDono(a) || !a.SomenteDonoEdita
+const podeCompartilhar = (a: Visualizacao | null) => !a || permissoes.administrador.value || ehDono(a)
+const abaEditando = computed(() => abas.value.find(a => a.Id === abaEditandoId.value) ?? null)
+const compartilhavel = computed(() => !modoEdicao.value || podeCompartilhar(abaEditando.value))
+const travadaParaMim = (a: Visualizacao) => !podeEditar(a)
+const idsDe = (lista: string | null) => (lista ? lista.split(',').map(Number).filter(n => n > 0) : [])
 
 const menuAbaAberta = ref<number | null>(null)
 
@@ -156,39 +179,6 @@ function removerCondicao(condicaoId: number) {
   delete fkSelecionados.value[condicaoId]
 }
 
-function montarFiltroOData(filtros: Condicao[]): string | null {
-  const partes = filtros.filter(f => f.caminho && f.valor).map(f => {
-    if (f.operador === 'contains') return `contains(${f.caminho},'${f.valor}')`
-    if (f.operador === 'in') {
-      const vals = f.valor.split(',').filter(v => v)
-      if (vals.length === 0) return ''
-      if (vals.length === 1) return `${f.caminho} eq '${vals[0]}'`
-      return '(' + vals.map(v => `${f.caminho} eq '${v}'`).join(' or ') + ')'
-    }
-    return `${f.caminho} ${f.operador} '${f.valor}'`
-  }).filter(p => p)
-  return partes.length > 0 ? partes.join(' and ') : null
-}
-
-function parsearFiltroParaCondicoes(filtro: string): Condicao[] {
-  if (!filtro) return []
-  const condicoes: Condicao[] = []
-  const partes = filtro.split(' and ')
-  for (const parte of partes) {
-    const id = Date.now() + Math.random()
-    const containsMatch = parte.match(/contains\(([^,]+),'([^']+)'\)/)
-    if (containsMatch) {
-      condicoes.push({ id, caminho: containsMatch[1]!, label: containsMatch[1]!, operador: 'contains', valor: containsMatch[2]!, tipoValor: 'string' })
-      continue
-    }
-    const simpleMatch = parte.trim().match(/^([^\s]+)\s+(eq|ne|gt|lt|ge|le)\s+'([^']*)'$/)
-    if (simpleMatch) {
-      condicoes.push({ id, caminho: simpleMatch[1]!, label: simpleMatch[1]!, operador: simpleMatch[2]!, valor: simpleMatch[3]!, tipoValor: 'string' })
-    }
-  }
-  return condicoes
-}
-
 async function carregarUsuarios() {
   try {
     const res = await odataGet<UsuarioOpcao>('Usuarios', { select: 'Id,Nome', top: 100, orderby: 'Nome asc' })
@@ -202,6 +192,19 @@ function toggleUsuario(id: number) {
   else usuariosSelecionados.value.push(id)
 }
 
+async function carregarEquipes() {
+  try {
+    const res = await odataGet<EquipeOpcao>('Equipes', { select: 'Id,Nome', top: 100, orderby: 'Nome asc' })
+    equipesDisponiveis.value = res.value
+  } catch { equipesDisponiveis.value = [] }
+}
+
+function toggleEquipe(id: number) {
+  const idx = equipesSelecionadas.value.indexOf(id)
+  if (idx >= 0) equipesSelecionadas.value.splice(idx, 1)
+  else equipesSelecionadas.value.push(id)
+}
+
 async function carregarAbas() {
   try {
     const res = await odataGet<Visualizacao>('Visualizacoes', { filter: `EntidadeAlvo eq '${props.entidade}'`, orderby: 'Ordem asc' })
@@ -213,6 +216,8 @@ async function carregarAbas() {
 
 function selecionarAba(aba: Visualizacao) { abaAtiva.value = aba.Id; emit('filtro-alterado', aba.Filtro, aba.Ordenacao, aba.ItensPorPagina, aba.Colunas, aba.Id) }
 function verTodos() { abaAtiva.value = null; emit('filtro-alterado', null, null, 20, null, null) }
+// A lista usa para "Limpar filtros" no estado vazio (volta para Todos e tira o destaque da aba).
+defineExpose({ verTodos })
 
 function abrirModalNova() {
   modoEdicao.value = false
@@ -221,46 +226,69 @@ function abrirModalNova() {
   novaAbaFiltros.value = []
   visibilidadeTodos.value = true
   usuariosSelecionados.value = []
+  equipesSelecionadas.value = []
+  somenteDonoEdita.value = false
   navegacao.value = []; caminhoNavegacao.value = []; buscaCampo.value = ''
   mostrarModal.value = true
   carregarUsuarios()
+  carregarEquipes()
 }
 
 function abrirModalEditar(aba: Visualizacao) {
+  if (!podeEditar(aba)) return
   modoEdicao.value = true
   abaEditandoId.value = aba.Id
   novaAbaNome.value = aba.Nome
   novaAbaFiltros.value = aba.Filtro ? parsearFiltroParaCondicoes(aba.Filtro) : []
-  visibilidadeTodos.value = !aba.UsuariosVisiveis
-  usuariosSelecionados.value = aba.UsuariosVisiveis ? aba.UsuariosVisiveis.split(',').map(Number).filter(n => !isNaN(n)) : []
+  usuariosSelecionados.value = idsDe(aba.UsuariosVisiveis)
+  equipesSelecionadas.value = idsDe(aba.EquipesVisiveis)
+  visibilidadeTodos.value = usuariosSelecionados.value.length + equipesSelecionadas.value.length === 0
+  somenteDonoEdita.value = aba.SomenteDonoEdita
   navegacao.value = []; caminhoNavegacao.value = []; buscaCampo.value = ''
   menuAbaAberta.value = null
   mostrarModal.value = true
   carregarUsuarios()
+  carregarEquipes()
 }
 
 async function salvarAba() {
   if (!novaAbaNome.value.trim()) return
-  const payload: any = {
+  const payload: Record<string, unknown> = {
     Nome: novaAbaNome.value,
     EntidadeAlvo: props.entidade,
     Filtro: montarFiltroOData(novaAbaFiltros.value),
-    ItensPorPagina: 20,
-    UsuariosVisiveis: visibilidadeTodos.value ? null : usuariosSelecionados.value.join(',') || null,
   }
-  if (modoEdicao.value && abaEditandoId.value) {
-    await odataPatch('Visualizacoes', abaEditandoId.value, payload)
-  } else {
-    payload.Ordem = abas.value.length + 1
-    await odataPost<Visualizacao>('Visualizacoes', payload)
+  // Compartilhamento e trava: só quem pode mudá-los envia (o servidor recusa dos demais).
+  if (compartilhavel.value) {
+    payload.UsuariosVisiveis = visibilidadeTodos.value ? null : usuariosSelecionados.value.join(',') || null
+    payload.EquipesVisiveis = visibilidadeTodos.value ? null : equipesSelecionadas.value.join(',') || null
+    payload.SomenteDonoEdita = somenteDonoEdita.value
+  }
+  try {
+    if (modoEdicao.value && abaEditandoId.value) {
+      await odataPatch('Visualizacoes', abaEditandoId.value, payload)
+    } else {
+      payload.Ordem = abas.value.length + 1
+      payload.ItensPorPagina = 20
+      await odataPost<Visualizacao>('Visualizacoes', payload)
+    }
+  } catch (e) {
+    toast.error(mensagemErro(e, 'Não foi possível salvar a aba'))
+    return
   }
   novaAbaNome.value = ''; novaAbaFiltros.value = []; mostrarModal.value = false
+  toast.success('Aba salva.')
   await carregarAbas()
 }
 
 async function excluirAba(id: number) {
   if (!confirm('Deseja realmente excluir esta aba?')) return
-  await odataDelete('Visualizacoes', id)
+  try {
+    await odataDelete('Visualizacoes', id)
+  } catch (e) {
+    toast.error(mensagemErro(e, 'Não foi possível excluir a aba'))
+    return
+  }
   if (abaAtiva.value === id) verTodos()
   menuAbaAberta.value = null
   mostrarModal.value = false
@@ -290,17 +318,21 @@ onMounted(() => { carregarAbas(); carregarSchema() })
     <div class="tabs-bar">
       <div class="tabs-bar-header">
         <button class="tab" :class="{ active: abaAtiva === null }" @click="verTodos">Todos</button>
-        <button class="tab tab-add" @click="abrirModalNova" title="Nova aba"><i class="mdi mdi-plus"></i></button>
+        <button v-if="permissoes.podeGeral('configurarGrades')" class="tab tab-add" @click="abrirModalNova" title="Nova aba" aria-label="Nova aba"><i class="mdi mdi-plus" aria-hidden="true"></i></button>
       </div>
       <div v-for="aba in abas" :key="aba.Id" class="tab-wrapper">
         <button class="tab" :class="{ active: abaAtiva === aba.Id }" @click="selecionarAba(aba)">
           {{ aba.Nome }}
-          <span class="tab-menu-trigger" @click.stop="toggleMenuAba(aba.Id, $event)"><i class="mdi mdi-dots-vertical"></i></span>
+          <i v-if="travadaParaMim(aba)" class="mdi mdi-lock-outline tab-trava" title="Aba compartilhada: só quem criou altera" aria-label="Só quem criou altera"></i>
+          <span v-if="permissoes.podeGeral('configurarGrades')" class="tab-menu-trigger" role="button" :aria-label="`Ações da aba ${aba.Nome}`" @click.stop="toggleMenuAba(aba.Id, $event)"><i class="mdi mdi-dots-vertical"></i></span>
         </button>
         <div v-if="menuAbaAberta === aba.Id" class="tab-dropdown">
           <p class="tab-dropdown-title">Ações da aba</p>
-          <button @click.stop="abrirModalEditar(aba)"><i class="mdi mdi-pencil-outline"></i> Editar aba</button>
-          <button class="del" @click.stop="excluirAba(aba.Id)"><i class="mdi mdi-delete-outline"></i> Excluir aba</button>
+          <template v-if="podeEditar(aba)">
+            <button @click.stop="abrirModalEditar(aba)"><i class="mdi mdi-pencil-outline"></i> Editar aba</button>
+            <button class="del" @click.stop="excluirAba(aba.Id)"><i class="mdi mdi-delete-outline"></i> Excluir aba</button>
+          </template>
+          <p v-else class="tab-dropdown-aviso"><i class="mdi mdi-lock-outline"></i> Compartilhada com você. Só quem criou altera.</p>
         </div>
       </div>
       <div class="tabs-actions">
@@ -355,13 +387,28 @@ onMounted(() => { carregarAbas(); carregarSchema() })
             <input v-model="novaAbaNome" placeholder="Ex: Administradores ativos" class="input-nome" />
 
             <!-- Seção de Visibilidade -->
-            <div class="visibilidade-section">
+            <div v-if="compartilhavel" class="visibilidade-section">
               <div class="condicoes-header"><i class="mdi mdi-eye-outline"></i><span>Quem pode ver esta aba</span></div>
               <div class="visibilidade-toggle">
                 <button class="vis-opt" :class="{ active: visibilidadeTodos }" @click="visibilidadeTodos = true">Todos</button>
-                <button class="vis-opt" :class="{ active: !visibilidadeTodos }" @click="visibilidadeTodos = false">Usuários específicos</button>
+                <button class="vis-opt" :class="{ active: !visibilidadeTodos }" @click="visibilidadeTodos = false">Usuários e equipes específicos</button>
               </div>
+              <div v-if="!visibilidadeTodos && equipesDisponiveis.length" class="usuarios-selector">
+                <p class="sel-titulo">Equipes</p>
+                <div class="usuarios-lista">
+                  <label v-for="e in equipesDisponiveis" :key="e.Id" class="usuario-check" :class="{ selected: equipesSelecionadas.includes(e.Id) }">
+                    <input type="checkbox" :checked="equipesSelecionadas.includes(e.Id)" :aria-label="`Equipe ${e.Nome}`" @change="toggleEquipe(e.Id)" />
+                    <span class="usuario-avatar"><i class="mdi mdi-account-group-outline"></i></span>
+                    <span>{{ e.Nome }}</span>
+                  </label>
+                </div>
+              </div>
+              <label class="trava-check">
+                <input v-model="somenteDonoEdita" type="checkbox" />
+                <span>Só eu posso alterar ou excluir esta aba</span>
+              </label>
               <div v-if="!visibilidadeTodos" class="usuarios-selector">
+                <p class="sel-titulo">Usuários</p>
                 <input v-model="buscaUsuario" placeholder="Buscar usuário..." class="input-busca-usuario" />
                 <div class="usuarios-lista">
                   <label v-for="u in usuariosFiltrados" :key="u.Id" class="usuario-check" :class="{ selected: usuariosSelecionados.includes(u.Id) }">
@@ -375,6 +422,7 @@ onMounted(() => { carregarAbas(); carregarSchema() })
               </div>
             </div>
 
+            <p v-if="!compartilhavel" class="sel-titulo"><i class="mdi mdi-account-lock-outline"></i> Com quem a aba é compartilhada fica a cargo de quem a criou.</p>
             <div class="condicoes-header" style="margin-top:16px"><i class="mdi mdi-filter"></i><span>Condições</span><span v-if="novaAbaFiltros.length" class="badge-count">{{ novaAbaFiltros.length }}</span></div>
             <div v-if="novaAbaFiltros.length === 0" class="condicoes-vazio"><i class="mdi mdi-cursor-default-click-outline"></i><p>Clique num campo ao lado</p></div>
             <div class="condicoes-lista">
@@ -471,6 +519,11 @@ onMounted(() => { carregarAbas(); carregarSchema() })
 .input-nome { width: 100%; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; color: var(--text-primary); font-size: 14px; outline: none; margin-bottom: 16px; }
 .input-nome:focus { border-color: var(--accent); }
 .visibilidade-section { margin-bottom: 4px; }
+.sel-titulo { font-size: 11px; font-weight: 600; color: var(--text-muted); margin: 8px 0 4px; }
+.trava-check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--text-secondary); cursor: pointer; }
+.trava-check input { accent-color: var(--accent); }
+.tab-trava { font-size: 12px; opacity: .7; }
+.tab-dropdown-aviso { display: flex; gap: 6px; font-size: 12px; color: var(--text-muted); padding: 6px 12px; margin: 0; max-width: 220px; }
 .visibilidade-toggle { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-top: 8px; }
 .vis-opt { flex: 1; padding: 8px 12px; border: none; background: transparent; color: var(--text-muted); font-size: 13px; cursor: pointer; transition: all 0.15s; }
 .vis-opt:first-child { border-right: 1px solid var(--border); }

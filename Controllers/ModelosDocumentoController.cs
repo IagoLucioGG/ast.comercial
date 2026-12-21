@@ -37,6 +37,16 @@ public class ModelosDocumentoController(IModeloDocumentoServico servico) : OData
         return removido ? NoContent() : NotFound();
     }
 
+    /// <summary>Cópia do modelo (seções, cabeçalho, rodapé, página e uso), sem ser padrão.</summary>
+    [HttpPost("odata/ModelosDocumento({key})/Duplicar")]
+    public async Task<ActionResult> Duplicar(long key, CancellationToken ct)
+    {
+        var copia = await servico.DuplicarAsync(key, ct);
+        // PascalCase como as respostas OData (fora do roteamento OData o padrão seria camelCase).
+        return copia is null ? NotFound()
+            : new JsonResult(new { copia.Id, copia.Nome }, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = null }) { StatusCode = StatusCodes.Status201Created };
+    }
+
     /// <summary>
     /// Renderiza o modelo com dados reais da proposta, retornando HTML pronto.
     /// </summary>

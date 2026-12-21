@@ -1,3 +1,4 @@
+import { localeConta } from './formatosRegionais'
 /** Utilitários de formatação e leitura de respostas OData usados pelo funil/kanban. */
 
 export interface MoedaInfo {
@@ -35,7 +36,7 @@ export function literalOData(texto: string): string {
 export function formatarData(iso: string | null | undefined): string {
   if (!iso) return ''
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR')
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(localeConta())
 }
 
 /**
@@ -43,7 +44,7 @@ export function formatarData(iso: string | null | undefined): string {
  * Nunca assume "R$": quando a moeda é desconhecida, mostra o código/identificador que tiver.
  */
 export function formatarValor(valor: number | null | undefined, moeda: MoedaInfo): string {
-  const num = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(valor ?? 0)
+  const num = new Intl.NumberFormat(localeConta(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(valor ?? 0)
   return `${moeda.simbolo || moeda.codigo} ${num}`
 }
 

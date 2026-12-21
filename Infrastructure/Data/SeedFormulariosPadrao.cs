@@ -30,10 +30,49 @@ public static class SeedFormulariosPadrao
             .IgnoreQueryFilters()
             .AnyAsync(s => s.Formulario.EmpresaId == empresaId && s.Nome == "Localização");
 
-        if (temLocalizacao) return;
-
         // Migrar: criar seção Localização e mover campos de endereço
-        await CriarSecoesParaFormulariosExistentesAsync(db, empresaId);
+        if (!temLocalizacao) await CriarSecoesParaFormulariosExistentesAsync(db, empresaId);
+
+        // Formulários que vieram depois (negócio, proposta): só se a empresa nunca teve nenhum da entidade, nem excluído.
+        foreach (var (entidade, criar) in new (EntidadeAlvo, Func<IEnumerable<Formulario>>)[]
+                 {
+                     (EntidadeAlvo.Negocio, () => FormulariosDeNegocio(empresaId, 100)),
+                     (EntidadeAlvo.Proposta, () => FormulariosDeProposta(empresaId, 110)),
+                 })
+        {
+            if (await db.Formularios.IgnoreQueryFilters().AnyAsync(f => f.EmpresaId == empresaId && f.EntidadeAlvo == entidade)) continue;
+            db.Formularios.AddRange(criar());
+            await db.SaveChangesAsync();
+        }
+    }
+
+    /// <summary>"Propostas" (padrão): título fica fixo na criação; validade e observações vêm do formulário.</summary>
+    internal static IEnumerable<Formulario> FormulariosDeProposta(long empresaId, int ordem)
+    {
+        yield return CriarFormulario(empresaId, EntidadeAlvo.Proposta, "Propostas", ordem, true,
+            [],
+            camposSoltos: [("Título", "Titulo", true), ("Validade", "DataExpiracao", false), ("Observações", "Observacoes", false)]);
+    }
+
+    /// <summary>
+    /// "Negócios" (padrão: aba Dados do negócio) e "Negócios (mini)" (para o formulário rápido de um funil).
+    /// Título, cliente, contato, valor, moeda e etapa são fixos no "Novo negócio"; o mini acrescenta o resto.
+    /// </summary>
+    internal static IEnumerable<Formulario> FormulariosDeNegocio(long empresaId, int ordem)
+    {
+        yield return CriarFormulario(empresaId, EntidadeAlvo.Negocio, "Negócios", ordem, true,
+            [],
+            camposSoltos: [
+                ("Título", "Titulo", true), ("Valor", "Valor", false), ("Moeda", "MoedaId", false),
+                ("Contato principal", "PessoaContatoId", false), ("Previsão de fechamento", "PrevisaoFechamento", false),
+                ("Fechado em", "FechadoEm", false),
+            ]);
+        yield return CriarFormulario(empresaId, EntidadeAlvo.Negocio, "Negócios (mini)", ordem + 1, false,
+            [],
+            camposSoltos: [
+                ("Título", "Titulo", true), ("Cliente", "ClienteId", true), ("Valor", "Valor", false),
+                ("Previsão de fechamento", "PrevisaoFechamento", false),
+            ]);
     }
 
     private static async Task CriarSecoesParaFormulariosExistentesAsync(AppDbContext db, long empresaId)
@@ -99,7 +138,7 @@ public static class SeedFormulariosPadrao
         }
     }
 
-    private static List<Formulario> ObterFormulariosPadrao(long empresaId)
+    internal static List<Formulario> ObterFormulariosPadrao(long empresaId)
     {
         var lista = new List<Formulario>();
         var ordem = 0;
@@ -110,8 +149,8 @@ public static class SeedFormulariosPadrao
                 CriarSecao("Localização", 1, 2, [
                     ("Endereço", "Endereco", false), ("Bairro", "Bairro", false),
                     ("Cidade", "Cidade", false), ("Estado", "Estado", false),
-                    ("CEP", "Cep", false), ("País", "Pais", false),
-                    ("Latitude", "Latitude", false), ("Longitude", "Longitude", false),
+                    ("CEP", "Cep", false), ("Complemento", "Complemento", false),
+                    ("País", "Pais", false),
                 ], colapsavel: true),
                 CriarSecao("Informações Adicionais", 2, 2, [
                     ("Observações", "Observacoes", false), ("Código CNAE", "CodigoCnae", false),
@@ -119,16 +158,15 @@ public static class SeedFormulariosPadrao
                 ], colapsavel: true),
             ],
             camposSoltos: [
-                ("Nome", "Nome", true), ("CNPJ", "Cnpj", false),
+                ("Nome", "Nome", true), ("CNPJ", "Documento", false),
                 ("Razão social", "RazaoSocial", false), ("E-mail", "Email", false),
                 ("Telefone", "Telefone", false), ("Site", "Site", false),
-                ("Facebook", "Facebook", false), ("Data de nascimento", "DataNascimento", false),
             ]));
 
         lista.Add(CriarFormulario(empresaId, EntidadeAlvo.Cliente, "Empresas (mini)", ordem++, false,
             [],
             camposSoltos: [
-                ("Nome", "Nome", true), ("CNPJ", "Cnpj", false),
+                ("Nome", "Nome", true), ("CNPJ", "Documento", false),
                 ("E-mail", "Email", false), ("Telefone", "Telefone", false),
             ]));
 
@@ -141,7 +179,6 @@ public static class SeedFormulariosPadrao
             camposSoltos: [
                 ("Nome", "Nome", true), ("E-mail", "Email", false),
                 ("Telefone", "Telefone", false), ("Cargo", "Cargo", false),
-                ("Departamento", "Departamento", false),
             ]));
 
         lista.Add(CriarFormulario(empresaId, EntidadeAlvo.PessoaContato, "Pessoas (mini)", ordem++, false,
@@ -175,7 +212,7 @@ public static class SeedFormulariosPadrao
             camposSoltos: [
                 ("Nome", "Nome", true), ("Código", "Codigo", false),
                 ("Descrição", "Descricao", false), ("Preço", "Preco", false),
-                ("Custo", "Custo", false), ("Unidade", "Unidade", false),
+                ("Custo", "PrecoCusto", false), ("Unidade", "Unidade", false),
             ]));
 
         lista.Add(CriarFormulario(empresaId, EntidadeAlvo.Produto, "Produtos (mini)", ordem++, false,
@@ -214,7 +251,7 @@ public static class SeedFormulariosPadrao
             camposSoltos: [
                 ("Nome", "Nome", true), ("CNPJ", "Cnpj", false),
                 ("E-mail", "Email", false), ("Telefone", "Telefone", false),
-                ("Endereço", "Endereco", false), ("Site", "Site", false),
+                ("Endereço", "Endereco", false),
             ]));
 
         // === USUÁRIO ===
@@ -229,13 +266,18 @@ public static class SeedFormulariosPadrao
             [],
             camposSoltos: [("Nome", "Nome", true), ("Descrição", "Descricao", false)]));
 
+        // === NEGÓCIO ===
+        lista.AddRange(FormulariosDeNegocio(empresaId, ordem));
+        ordem += 2;
+        lista.AddRange(FormulariosDeProposta(empresaId, ordem++));
+
         // === REGISTRO DE INTERAÇÃO (Atividade) ===
         lista.Add(CriarFormulario(empresaId, EntidadeAlvo.Atividade, "Registro de interação", ordem++, true,
             [],
             camposSoltos: [
                 ("Título", "Titulo", true), ("Descrição", "Descricao", false),
-                ("Tipo", "Tipo", false), ("Status", "Status", false),
-                ("Data de início", "DataInicio", false), ("Data de fim", "DataFim", false),
+                ("Tipo", "TipoAtividadeId", false),
+                ("Data de vencimento", "DataVencimento", false), ("Concluída em", "ConcluidaEm", false),
             ]));
 
         return lista;

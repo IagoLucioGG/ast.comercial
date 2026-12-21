@@ -24,16 +24,16 @@ const verAnteriores = ref(false)
 <template>
   <section class="aprov" aria-label="Aprovação da proposta">
     <header class="cab">
-      <h2><i class="mdi mdi-shield-check-outline"></i> Aprovação</h2>
+      <h2><i aria-hidden="true" class="mdi mdi-shield-check-outline"></i> Aprovação</h2>
       <UiBadge v-if="atual" :tom="situacaoVisual(atual.situacao).tom">{{ situacaoVisual(atual.situacao).rotulo }}</UiBadge>
       <span class="espaco"></span>
       <button type="button" class="btn" :disabled="ocupado || emAndamento" :title="emAndamento ? 'Já existe uma solicitação em andamento' : ''" @click="$emit('solicitar')">
-        <i class="mdi mdi-send-check-outline"></i> Solicitar aprovação
+        <i aria-hidden="true" class="mdi mdi-send-check-outline"></i> Solicitar aprovação
       </button>
     </header>
 
     <div v-if="bloqueio" class="aviso" role="alert">
-      <i class="mdi mdi-lock-outline"></i>
+      <i aria-hidden="true" class="mdi mdi-lock-outline"></i>
       <div><strong>Compartilhamento bloqueado.</strong> {{ bloqueio }}</div>
     </div>
 
@@ -51,21 +51,21 @@ const verAnteriores = ref(false)
         <span><small>Nível</small> {{ atual.nivelAtual }} de {{ atual.totalNiveis }}</span>
         <span><small>Solicitado por</small> {{ atual.solicitadoPorNome || 'Sistema' }} · {{ dataHora(atual.solicitadoEm) }}</span>
       </div>
-      <p v-if="atual.observacao" class="obs"><i class="mdi mdi-message-text-outline"></i> {{ atual.observacao }}</p>
+      <p v-if="atual.observacao" class="obs"><i aria-hidden="true" class="mdi mdi-message-text-outline"></i> {{ atual.observacao }}</p>
 
       <TrilhaAprovacao :passos="atual.passos" />
 
       <div v-if="emAndamento" class="decidir">
         <template v-if="atual.podeDecidir">
-          <button type="button" class="btn perigo" :disabled="ocupado" @click="$emit('rejeitar')"><i class="mdi mdi-close"></i> Rejeitar</button>
-          <button type="button" class="btn sucesso" :disabled="ocupado" @click="$emit('aprovar')"><i class="mdi mdi-check"></i> Aprovar nível {{ atual.nivelAtual }}</button>
+          <button type="button" class="btn perigo" :disabled="ocupado" @click="$emit('rejeitar')"><i aria-hidden="true" class="mdi mdi-close"></i> Rejeitar</button>
+          <button type="button" class="btn sucesso" :disabled="ocupado" @click="$emit('aprovar')"><i aria-hidden="true" class="mdi mdi-check"></i> Aprovar nível {{ atual.nivelAtual }}</button>
         </template>
         <p v-else class="mudo">Aguardando os aprovadores do nível {{ atual.nivelAtual }}. Você não é aprovador deste nível.</p>
       </div>
 
       <div v-if="anteriores.length" class="anteriores">
         <button type="button" class="link" :aria-expanded="verAnteriores" @click="verAnteriores = !verAnteriores">
-          <i class="mdi" :class="verAnteriores ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i> Solicitações anteriores ({{ anteriores.length }})
+          <i aria-hidden="true" class="mdi" :class="verAnteriores ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i> Solicitações anteriores ({{ anteriores.length }})
         </button>
         <ul v-if="verAnteriores">
           <li v-for="s in anteriores" :key="s.id">

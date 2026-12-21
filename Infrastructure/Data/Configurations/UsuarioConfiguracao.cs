@@ -25,6 +25,8 @@ public class UsuarioConfiguracao : IEntityTypeConfiguration<Usuario>
         builder.HasIndex(u => u.Email).IsUnique();
         builder.HasIndex(u => u.TokenIntegracao).IsUnique();
         builder.HasIndex(u => u.EmpresaId);
+        builder.Property(u => u.MfaSegredoCifrado).HasMaxLength(1000);
+        builder.Property(u => u.UsuarioAutomacao).HasDefaultValue(false);
     }
 }
 

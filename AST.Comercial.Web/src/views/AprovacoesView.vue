@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import UiTabs, { type AbaConfig } from '@/components/ui/UiTabs.vue'
 import AprovacaoCard from '@/components/aprovacoes/AprovacaoCard.vue'
 import DecisaoModal from '@/components/aprovacoes/DecisaoModal.vue'
@@ -52,9 +52,11 @@ function abrir(s: Solicitacao, m: 'aprovar' | 'rejeitar') {
 }
 
 const contextoModal = computed(() => {
-  const p = alvo.value?.proposta
-  if (!p) return ''
-  return `${numeroProposta(p)} · ${p.titulo ?? 'Sem título'} (nível ${alvo.value?.nivelAtual}/${alvo.value?.totalNiveis})`
+  const s = alvo.value
+  const r = s?.registro ?? s?.proposta
+  if (!s || !r) return ''
+  const numero = s.entidade === 'Negocio' ? `Negócio ${s.registroId}` : s.proposta ? numeroProposta(s.proposta) : `Proposta ${s.registroId}`
+  return `${numero} · ${r.titulo ?? 'Sem título'} (nível ${s.nivelAtual}/${s.totalNiveis})`
 })
 
 async function confirmar(comentario: string) {
@@ -63,7 +65,7 @@ async function confirmar(comentario: string) {
   try {
     const r = await apiAprov<Solicitacao>('POST', `/api/aprovacoes/${alvo.value.id}/${modo.value}`, { comentario })
     toast.success(
-      modo.value === 'rejeitar' ? 'Proposta rejeitada.'
+      modo.value === 'rejeitar' ? (alvo.value.entidade === 'Negocio' ? 'Negócio rejeitado.' : 'Proposta rejeitada.')
         : r.situacao === 'Aprovada' ? 'Aprovação concluída.' : `Nível aprovado. Segue para o nível ${r.nivelAtual}.`,
     )
     modalAberto.value = false
@@ -86,7 +88,34 @@ const vazio = computed(() => ({
   historico: 'Ainda não há aprovações concluídas.',
 }[aba.value]))
 
-onMounted(() => carregar('pendentes'))
+// Atualização automática: ao voltar para a aba do navegador e a cada 60 s enquanto ela está visível.
+// Não atualiza com o modal de decisão aberto nem durante o envio.
+const INTERVALO_MS = 60_000
+let timer: ReturnType<typeof setInterval> | null = null
+function atualizarSeOcioso() {
+  if (document.visibilityState !== 'visible' || carregando.value || modalAberto.value || enviando.value) return
+  void carregar(aba.value)
+}
+function aoMudarVisibilidade() {
+  if (document.visibilityState === 'visible') {
+    atualizarSeOcioso()
+    if (!timer) timer = setInterval(atualizarSeOcioso, INTERVALO_MS)
+  } else if (timer) {
+    clearInterval(timer)
+    timer = null
+  }
+}
+
+onMounted(() => {
+  void carregar('pendentes')
+  document.addEventListener('visibilitychange', aoMudarVisibilidade)
+  if (document.visibilityState === 'visible') timer = setInterval(atualizarSeOcioso, INTERVALO_MS)
+})
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', aoMudarVisibilidade)
+  if (timer) clearInterval(timer)
+  timer = null
+})
 watch(aba, (a) => { if (listas.value[a] === null) carregar(a) })
 </script>
 

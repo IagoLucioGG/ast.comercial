@@ -183,3 +183,36 @@ GET /odata/Propostas?$expand=Itens,Parcelas&$top=10
    ```
 
 A API estará disponível em `https://localhost:5001/odata/`.
+
+## Testes
+
+```bash
+dotnet test tests/AST.Comercial.Tests
+```
+
+- **Unitários** (sem banco): regras de fechamento, fórmulas, mapa de permissões, seeds etc.
+- **Integração** (`tests/AST.Comercial.Tests/Integracao`): sobem a API inteira (middlewares, OData, EF) com `WebApplicationFactory` contra um PostgreSQL real. Cobrem login, isolamento entre empresas, escopos de ver/editar/excluir, colaboradores, ganhar/perder/reabrir, fórmulas, regras condicionais, metas e etiquetas.
+  - Precisam de um PostgreSQL acessível. Por padrão usam o servidor do `appsettings.Development.json` com o banco `ast_comercial_testes`, que é **apagado e recriado a cada execução**. Para outro servidor (CI, por exemplo), defina `AST_TESTES_CONEXAO` com uma connection string cujo banco termine em `_testes`.
+  - Os dados de teste ficam em `Integracao/Cenario.cs` (usuários, perfis, equipe, campos e uma segunda empresa).
+  - Pare a API local antes de rodar (`dotnet run` trava os binários do build).
+
+### Front (pasta `AST.Comercial.Web`)
+
+```bash
+npm run test:unit       # Vitest: lógica e componentes (sem servidor)
+npm run test:cobertura  # o mesmo, com relatório de cobertura em coverage/
+npm run test:e2e        # Playwright: telas de ponta a ponta
+npm run type-check      # checagem de tipos (vue-tsc)
+```
+
+- **Unitários** ficam em `src/**/__tests__/*.spec.ts`.
+- **Ponta a ponta** ficam em `e2e/`. O próprio Playwright:
+  - recria o banco `ast_comercial_e2e`;
+  - compila e sobe uma API de teste na porta 5090 (binários em `bin/e2e`);
+  - gera o build de produção do front (`dist/e2e`) e o serve com `vite preview` na porta 5174, apontando para essa API.
+
+  Cobrem login, negócios (criar, ganhar, campo calculado, escopo), clientes (criar, duplicidade, editar), atividades (criar, concluir, editar, excluir, calendário, escopo, tipos de atividade configuráveis), propostas (itens e totais, aprovação, link público com aceite e recusa), automações (criar com filtro e ação, validação, ativar/desativar), produtos (criar, editar, preço por lista, listas de preço), funis (quem vê, ganhar só na última etapa, mover para outro funil, motivos de perda por funil) e relatórios (painéis, gráficos conferidos com os dados, compartilhamento), além das configurações e permissões.
+
+  A API e o front de desenvolvimento (5080/5173) não são tocados, mas o PostgreSQL precisa estar no ar. Para usar outro servidor de banco, defina `AST_E2E_CONEXAO`.
+- O navegador padrão é o Edge instalado no Windows. Para trocar, use `AST_E2E_NAVEGADOR=chrome`.
+- Em caso de falha, o relatório com print e trace fica em `e2e/.relatorio` (`npx playwright show-report e2e/.relatorio`).

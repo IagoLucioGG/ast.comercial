@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using AST.Comercial.Application.Interfaces;
 using AST.Comercial.Domain.Autorizacao;
 using AST.Comercial.Domain.Entidades;
@@ -40,6 +40,7 @@ public class TenantMiddleware(RequestDelegate next)
                 db.UsuarioIdAtual = usuario.Id;
                 db.UsuarioNomeAtual = usuario.Nome;
                 db.PerfilAtual = PerfilUsuario.Administrador;
+                db.IntegracaoAtual = true;
 
                 var identidade = new ClaimsIdentity(
                 [
@@ -53,6 +54,34 @@ public class TenantMiddleware(RequestDelegate next)
 
                 await next(context);
                 return;
+            }
+
+            // Chave de API da empresa (Integrações prontas: Zapier, Make, n8n). Age como o usuário de integração dela, com o
+            // perfil de acesso dele: o principal montado aqui segue para o ramo do JWT, que carrega o perfil e o escopo do banco.
+            if (chave.StartsWith(Application.Servicos.ChavesApiServico.Prefixo, StringComparison.Ordinal) && chave.Length <= 200)
+            {
+                var hash = Application.Servicos.ChavesApiServico.Hash(chave);
+                var registro = await db.ChavesApi.IgnoreQueryFilters().AsNoTracking()
+                    .FirstOrDefaultAsync(k => k.Hash == hash && k.Ativo && k.RevogadaEm == null);
+                var dono = registro is null ? null : await db.Usuarios.IgnoreQueryFilters().AsNoTracking()
+                    .Where(u => u.Id == registro.UsuarioId && u.EmpresaId == registro.EmpresaId && u.Ativo && u.Tipo == TipoUsuario.Integracao)
+                    .Select(u => new { u.Id, u.EmpresaId, u.Nome }).FirstOrDefaultAsync();
+                if (registro is not null && dono is not null)
+                {
+                    if (registro.UltimoUsoEm is null || DateTime.UtcNow - registro.UltimoUsoEm > TimeSpan.FromMinutes(5))
+                    {
+                        var agora = DateTime.UtcNow;
+                        await db.ChavesApi.IgnoreQueryFilters().Where(k => k.Id == registro.Id).ExecuteUpdateAsync(s => s.SetProperty(k => k.UltimoUsoEm, agora));
+                    }
+                    db.ChaveApiIdAtual = registro.Id;
+                    context.User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [
+                        new Claim("sub", dono.Id.ToString()),
+                        new Claim("empresa_id", dono.EmpresaId.ToString()),
+                        new Claim("nome", dono.Nome),
+                        new Claim("tipo", nameof(TipoUsuario.Integracao))
+                    ], "ApiKey"));
+                }
             }
         }
 
@@ -82,6 +111,12 @@ public class TenantMiddleware(RequestDelegate next)
                     }
 
                     db.PerfilAtual = contexto.Perfil;
+                    db.PerfilAcessoIdAtual = contexto.PerfilAcessoId;
+                    db.FunisOcultosAtual = contexto.FunisOcultos ?? [];
+                    db.EquipesAtual = contexto.Equipes ?? [];
+                    db.IntegracaoAtual = contexto.Tipo == TipoUsuario.Integracao;
+                    db.PermissoesGeraisAtual = contexto.Gerais ?? PermissoesGerais.Todas;
+                    db.ModulosDesativadosAtual = contexto.ModulosDesativados ?? [];
                     await PreencherEscopoAsync(db, permissoes, contexto);
                 }
             }
@@ -90,14 +125,37 @@ public class TenantMiddleware(RequestDelegate next)
         await next(context);
     }
 
-    /// <summary>Define, no contexto da requisição, o escopo de Negócios e Atividades do perfil (Administrador = Todos).</summary>
+    /// <summary>Entidades com dono (ResponsavelId) cujos escopos de ver, editar e excluir o servidor aplica.</summary>
+    public static readonly string[] EntidadesComEscopo =
+    [
+        CatalogoEntidades.Negocio, CatalogoEntidades.Atividade, CatalogoEntidades.Cliente,
+        CatalogoEntidades.PessoaContato, CatalogoEntidades.Proposta,
+    ];
+
+    /// <summary>Define, no contexto da requisição, os escopos do perfil (Administrador = Todos).</summary>
     private static async Task PreencherEscopoAsync(AppDbContext db, IPermissaoServico permissoes, ContextoUsuario contexto)
     {
-        if (contexto.Perfil == PerfilUsuario.Administrador) return;
+        if (contexto.Perfil == PerfilUsuario.Administrador || contexto.PerfilAcessoId is not { } perfilId) return;
 
-        var matriz = await permissoes.ObterMatrizAsync(contexto.EmpresaId, contexto.Perfil);
+        var matriz = await permissoes.ObterMatrizAsync(contexto.EmpresaId, perfilId);
         db.UsuariosDaEquipeAtual = contexto.CompanheirosDeEquipe;
-        db.EscopoNegocio = matriz.TryGetValue(CatalogoEntidades.Negocio, out var n) ? n.Escopo : EscopoVisibilidade.Todos;
-        db.EscopoAtividade = matriz.TryGetValue(CatalogoEntidades.Atividade, out var a) ? a.Escopo : EscopoVisibilidade.Todos;
+        EscopoVisibilidade Ver(string chave) => matriz.TryGetValue(chave, out var p) ? p.Escopo : EscopoVisibilidade.Todos;
+        db.EscopoNegocio = Ver(CatalogoEntidades.Negocio);
+        db.EscopoAtividade = Ver(CatalogoEntidades.Atividade);
+        db.EscopoCliente = Ver(CatalogoEntidades.Cliente);
+        db.EscopoContato = Ver(CatalogoEntidades.PessoaContato);
+        db.EscopoProposta = Ver(CatalogoEntidades.Proposta);
+        db.EscoposEscrita = EntidadesComEscopo
+            .Where(matriz.ContainsKey)
+            .ToDictionary(c => c, c => (matriz[c].EscopoEditar, matriz[c].EscopoExcluir));
+
+        // "Ver atividades de todos" desligada: o escopo de atividades (ver, editar e excluir) nunca passa de Equipe.
+        if (contexto.Gerais is { VerAtividadesDeTodos: false })
+        {
+            db.EscopoAtividade = PermissoesGerais.LimitarEscopoAtividade(db.EscopoAtividade);
+            if (db.EscoposEscrita.TryGetValue(CatalogoEntidades.Atividade, out var esc))
+                db.EscoposEscrita[CatalogoEntidades.Atividade] =
+                    (PermissoesGerais.LimitarEscopoAtividade(esc.Editar), PermissoesGerais.LimitarEscopoAtividade(esc.Excluir));
+        }
     }
 }

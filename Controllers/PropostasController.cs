@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AST.Comercial.Application.Dtos;
 using AST.Comercial.Application.Interfaces;
+using AST.Comercial.Application.Servicos;
 using AST.Comercial.Domain.Entidades;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OData.Deltas;
@@ -104,6 +105,115 @@ public class PropostasController(IPropostaServico servico) : ODataController
         }
     }
 
+    /// <summary>Cópia com número novo, no mesmo negócio ou em outro. Corpo opcional: { "negocioId": 12 }.</summary>
+    [HttpPost("odata/Propostas({key})/Duplicar")]
+    public async Task<ActionResult> Duplicar(long key, [FromBody] DuplicarPropostaRequest? corpo, CancellationToken ct)
+    {
+        try
+        {
+            var copia = await servico.DuplicarAsync(key, corpo?.NegocioId, ct);
+            return StatusCode(StatusCodes.Status201Created, new { copia.Id, copia.Numero, copia.Prefixo, Codigo = CodigoProposta.De(copia) });
+        }
+        catch (KeyNotFoundException) { return NotFound(); }
+    }
+
+    /// <summary>Revisão seguinte (mesmo número) a partir da revisão atual; a anterior fica só para consulta.</summary>
+    [HttpPost("odata/Propostas({key})/Revisar")]
+    public async Task<ActionResult> Revisar(long key, CancellationToken ct)
+    {
+        try
+        {
+            var nova = await servico.RevisarAsync(key, ct);
+            return StatusCode(StatusCodes.Status201Created, new { nova.Id, nova.Numero, nova.Revisao, Codigo = CodigoProposta.De(nova) });
+        }
+        catch (KeyNotFoundException) { return NotFound(); }
+    }
+
+    /// <summary>Pré-visualização do documento (não grava). Corpo opcional: { "modeloId": 3 } ou { "salvo": true }.</summary>
+    [HttpPost("odata/Propostas({key})/RenderizarDocumento")]
+    public async Task<ActionResult> RenderizarDocumento(long key, [FromBody] DocumentoPropostaRequest? corpo, CancellationToken ct)
+    {
+        var r = await servico.RenderizarDocumentoAsync(key, corpo?.ModeloId, corpo?.Salvo ?? false, ct);
+        return r is null ? NotFound() : new JsonResult(r, OpcoesApi);
+    }
+
+    /// <summary>Gera o documento com o modelo e grava na proposta (o que o cliente vê no link).</summary>
+    [HttpPost("odata/Propostas({key})/GerarDocumento")]
+    public async Task<ActionResult> GerarDocumento(long key, [FromBody] DocumentoPropostaRequest? corpo, CancellationToken ct)
+    {
+        var r = await servico.GerarDocumentoAsync(key, corpo?.ModeloId, ct);
+        return r is null ? NotFound() : new JsonResult(r, OpcoesApi);
+    }
+
+    /// <summary>Envia a proposta por e-mail (compartilha, gera o documento e registra o envio com link próprio).</summary>
+    [HttpPost("odata/Propostas({key})/EnviarEmail")]
+    public async Task<ActionResult> EnviarEmail(long key, [FromBody] EnviarEmailPropostaRequest corpo, CancellationToken ct)
+    {
+        try
+        {
+            var r = await servico.EnviarEmailAsync(key, corpo, ct);
+            if (r is null) return NotFound();
+            // Falha do servidor de e-mail: o envio fica registrado como "Falhou", com o motivo.
+            return r.Situacao == "Falhou"
+                ? StatusCode(StatusCodes.Status502BadGateway, new { erro = $"O servidor de e-mail recusou o envio: {r.Erro}", status = 502, envio = r })
+                : new JsonResult(r, OpcoesApi);
+        }
+        catch (AST.Comercial.Infrastructure.Email.EmailIndisponivelException e) { return StatusCode(StatusCodes.Status503ServiceUnavailable, new { erro = e.Message, status = 503 }); }
+    }
+
+    /// <summary>Reenvia um e-mail que falhou (aba Envios → Reenviar).</summary>
+    [HttpPost("odata/Propostas({key})/Reenviar")]
+    public async Task<ActionResult> Reenviar(long key, [FromBody] ReenviarPropostaRequest corpo, CancellationToken ct)
+    {
+        try
+        {
+            var r = await servico.ReenviarAsync(key, corpo.EnvioId, corpo.Origem, ct);
+            if (r is null) return NotFound();
+            return r.Situacao == "Falhou"
+                ? StatusCode(StatusCodes.Status502BadGateway, new { erro = $"O servidor de e-mail recusou o envio: {r.Erro}", status = 502, envio = r })
+                : new JsonResult(r, OpcoesApi);
+        }
+        catch (AST.Comercial.Infrastructure.Email.EmailIndisponivelException e) { return StatusCode(StatusCodes.Status503ServiceUnavailable, new { erro = e.Message, status = 503 }); }
+    }
+
+    /// <summary>Registra envio por WhatsApp ou link copiado e devolve o link com código próprio (e o wa.me).</summary>
+    [HttpPost("odata/Propostas({key})/RegistrarEnvio")]
+    public async Task<ActionResult> RegistrarEnvio(long key, [FromBody] RegistrarEnvioPropostaRequest corpo, CancellationToken ct)
+    {
+        var r = await servico.RegistrarEnvioAsync(key, corpo, ct);
+        return r is null ? NotFound() : new JsonResult(r, OpcoesApi);
+    }
+
+    /// <summary>Envios da proposta e aberturas do link.</summary>
+    [HttpGet("odata/Propostas({key})/Envios")]
+    public async Task<ActionResult> Envios(long key, CancellationToken ct)
+    {
+        var r = await servico.ListarEnviosAsync(key, ct);
+        return r is null ? NotFound() : new JsonResult(r, OpcoesApi);
+    }
+
+    /// <summary>PDF do documento salvo (ou gerado com o modelo, se ainda não houver).</summary>
+    [HttpGet("odata/Propostas({key})/Pdf")]
+    /// <remarks>Com <c>?modeloId=</c>, PDF de teste com esse modelo (sem gravar), para o editor de modelos.</remarks>
+    public async Task<ActionResult> Pdf(long key, [FromQuery] long? modeloId, CancellationToken ct)
+    {
+        try
+        {
+            var arquivo = modeloId is { } m ? await servico.PdfComModeloAsync(key, m, ct) : await servico.PdfAsync(key, ct);
+            return arquivo is null ? NotFound() : File(arquivo.Conteudo, "application/pdf", arquivo.NomeArquivo);
+        }
+        catch (AST.Comercial.Infrastructure.Pdf.PdfIndisponivelException e) { return StatusCode(StatusCodes.Status503ServiceUnavailable, new { erro = e.Message, status = 503 }); }
+        catch (TimeoutException e) { return StatusCode(StatusCodes.Status504GatewayTimeout, new { erro = e.Message, status = 504 }); }
+    }
+
+    /// <summary>Todas as revisões do mesmo número, da mais nova para a mais antiga.</summary>
+    [HttpGet("odata/Propostas({key})/Revisoes")]
+    public async Task<ActionResult> Revisoes(long key, CancellationToken ct)
+    {
+        var lista = await servico.ListarRevisoesAsync(key, ct);
+        return lista is null ? NotFound() : new JsonResult(lista, OpcoesApi);
+    }
+
     private static readonly JsonSerializerOptions OpcoesApi = new(JsonSerializerDefaults.Web);
 
     [EnableQuery]
@@ -125,6 +235,25 @@ public class PropostasController(IPropostaServico servico) : ODataController
         var resultado = await servico.AtualizarProdutoAsync(key, delta, ct);
         return resultado is null ? NotFound() : Entidade(resultado);
     }
+
+    /// <summary>Kit na proposta: POST cria o item com as partes escolhidas; PUT troca as partes; GET lista as partes dos itens.</summary>
+    [HttpPost("odata/Propostas@ProdutosKit")]
+    public async Task<ActionResult> CriarProdutoKit([FromBody] NovoItemKitProposta? corpo, CancellationToken ct)
+    {
+        if (corpo is null) return BadRequest(new { erro = "Informe o kit e as partes escolhidas.", status = 400 });
+        return Entidade(await servico.CriarKitAsync(corpo, ct), 201);
+    }
+
+    [HttpPut("odata/Propostas@ProdutosKit({key})")]
+    public async Task<ActionResult> DefinirPartesKit(long key, [FromBody] PartesKitRequest? corpo, CancellationToken ct)
+    {
+        var resultado = await servico.DefinirPartesKitAsync(key, corpo?.Partes ?? [], ct);
+        return resultado is null ? NotFound() : Entidade(resultado);
+    }
+
+    [HttpGet("odata/Propostas@ProdutosPartes")]
+    public async Task<ActionResult> PartesDosProdutos([FromQuery] long propostaId, CancellationToken ct)
+        => Ok(await servico.ObterPartesKitAsync(propostaId, ct));
 
     [HttpDelete("odata/Propostas@Produtos({key})")]
     public async Task<ActionResult> RemoverProduto(long key, CancellationToken ct)

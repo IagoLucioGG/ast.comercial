@@ -70,6 +70,7 @@ public class ChecklistServico(AppDbContext db) : IChecklistServico
         if (item.ChecklistEtapaId <= 0 || !await db.ChecklistsEtapa.AnyAsync(c => c.Id == item.ChecklistEtapaId, ct))
             throw new RegraNegocioException("O checklist informado não existe.");
         ValidarItem(item);
+        await ValidarCampoDoItemAsync(item, ct);
 
         if (!alterados.Contains(nameof(ItemChecklistEtapa.Ordem)))
         {
@@ -92,6 +93,7 @@ public class ChecklistServico(AppDbContext db) : IChecklistServico
         item.ChecklistEtapaId = checklistId;
         item.EmpresaId = empresaId;
         ValidarItem(item);
+        await ValidarCampoDoItemAsync(item, ct);
         await db.SaveChangesAsync(ct);
         return item;
     }
@@ -120,7 +122,7 @@ public class ChecklistServico(AppDbContext db) : IChecklistServico
             {
                 c.Id, c.Nome, c.Ordem,
                 Itens = c.Itens.Where(i => i.Ativo).OrderBy(i => i.Ordem).ThenBy(i => i.Id)
-                    .Select(i => new { i.Id, i.Texto, i.Obrigatorio, i.Ordem }).ToList()
+                    .Select(i => new { i.Id, i.Texto, i.Obrigatorio, i.Ordem, i.CampoId }).ToList()
             })
             .ToListAsync(ct);
 
@@ -130,9 +132,18 @@ public class ChecklistServico(AppDbContext db) : IChecklistServico
             .ToListAsync(ct);
         var porItem = respostas.ToDictionary(r => r.ItemChecklistEtapaId);
 
+        var campoIds = checklists.SelectMany(c => c.Itens).Where(i => i.CampoId != null).Select(i => i.CampoId!.Value).Distinct().ToList();
+        var (porNegocio, ativos) = await CamposPreenchidosAsync([negocioId], campoIds, ct);
+        var preenchidos = porNegocio.GetValueOrDefault(negocioId) ?? [];
+        var nomesCampos = campoIds.Count == 0 ? [] : await db.Campos.AsNoTracking()
+            .Where(c => campoIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Nome, ct);
+
         var dtos = checklists.Select(c => new ChecklistNegocioDto(c.Id, c.Nome, c.Ordem,
             c.Itens.Select(i =>
             {
+                if (i.CampoId is { } campoId && ativos.Contains(campoId))
+                    return new ItemChecklistNegocioDto(i.Id, i.Texto, i.Obrigatorio, i.Ordem, preenchidos.Contains(campoId),
+                        null, null, null, campoId, nomesCampos.GetValueOrDefault(campoId));
                 porItem.TryGetValue(i.Id, out var r);
                 return new ItemChecklistNegocioDto(i.Id, i.Texto, i.Obrigatorio, i.Ordem, r is not null,
                     r?.ConcluidoPorUsuarioId, r?.Nome, r?.ConcluidoEm);
@@ -151,10 +162,15 @@ public class ChecklistServico(AppDbContext db) : IChecklistServico
 
         var item = await db.ItensChecklistEtapa.AsNoTracking()
             .Where(i => i.Id == itemId && i.Ativo && i.ChecklistEtapa.Ativo)
-            .Select(i => new { i.Id, i.ChecklistEtapa.EtapaFunilId }).FirstOrDefaultAsync(ct)
+            .Select(i => new { i.Id, i.ChecklistEtapa.EtapaFunilId, i.CampoId }).FirstOrDefaultAsync(ct)
             ?? throw new RegraNegocioException("O item do checklist não existe.");
         if (item.EtapaFunilId != etapaId)
             throw new RegraNegocioException("O item não pertence ao checklist da etapa atual do negócio.");
+        if (item.CampoId is { } campoId && await db.Campos.AnyAsync(c => c.Id == campoId && c.Ativo, ct))
+        {
+            var nome = await db.Campos.AsNoTracking().Where(c => c.Id == campoId).Select(c => c.Nome).FirstOrDefaultAsync(ct);
+            throw new RegraNegocioException($"Este item é concluído ao preencher o campo \"{nome ?? "ligado ao item"}\" do negócio.");
+        }
 
         var resposta = await db.RespostasChecklistNegocio.FirstOrDefaultAsync(r => r.NegocioId == negocioId && r.ItemChecklistEtapaId == itemId, ct);
         if (resposta is null)
@@ -172,53 +188,130 @@ public class ChecklistServico(AppDbContext db) : IChecklistServico
 
     public async Task<List<ProgressoChecklistDto>> ObterProgressoPorFunilAsync(long funilId, CancellationToken ct = default)
     {
-        // Itens ativos por etapa do funil (uma consulta)
-        var itensPorEtapa = await db.ItensChecklistEtapa.AsNoTracking()
+        // Itens ativos das etapas do funil
+        var itens = await db.ItensChecklistEtapa.AsNoTracking()
             .Where(i => i.Ativo && i.ChecklistEtapa.Ativo && i.ChecklistEtapa.EtapaFunil.FunilId == funilId)
-            .GroupBy(i => i.ChecklistEtapa.EtapaFunilId)
-            .Select(g => new { EtapaId = g.Key, Total = g.Count(), Obrigatorios = g.Count(x => x.Obrigatorio) })
+            .Select(i => new { i.Id, i.ChecklistEtapa.EtapaFunilId, i.Obrigatorio, i.CampoId })
             .ToListAsync(ct);
-        if (itensPorEtapa.Count == 0) return [];
-        var etapas = itensPorEtapa.ToDictionary(x => x.EtapaId);
-        var etapaIds = etapas.Keys.ToList();
+        if (itens.Count == 0) return [];
+        var porEtapa = itens.GroupBy(i => i.EtapaFunilId).ToDictionary(g => g.Key, g => g.ToList());
+        var etapaIds = porEtapa.Keys.ToList();
 
-        // Negócios abertos nas etapas que têm checklist (uma consulta)
+        // Negócios abertos nas etapas que têm checklist
         var negocios = await db.Negocios.AsNoTracking()
             .Where(n => n.FunilId == funilId && n.FechadoEm == null && etapaIds.Contains(n.EtapaId))
             .Select(n => new { n.Id, n.EtapaId })
             .ToListAsync(ct);
         if (negocios.Count == 0) return [];
+        var negocioIds = negocios.Select(n => n.Id).ToList();
 
-        // Itens concluídos por negócio, só da etapa atual dele (uma consulta)
-        var concluidos = await db.RespostasChecklistNegocio.AsNoTracking()
-            .Where(r => r.Concluido && r.Negocio.FunilId == funilId && r.Negocio.FechadoEm == null
-                && r.ItemChecklistEtapa.Ativo && r.ItemChecklistEtapa.ChecklistEtapa.Ativo
-                && r.ItemChecklistEtapa.ChecklistEtapa.EtapaFunilId == r.Negocio.EtapaId)
-            .GroupBy(r => r.NegocioId)
-            .Select(g => new { NegocioId = g.Key, Concluidos = g.Count(), ObrigConcluidos = g.Count(x => x.ItemChecklistEtapa.Obrigatorio) })
-            .ToListAsync(ct);
-        var porNegocio = concluidos.ToDictionary(c => c.NegocioId);
+        // Itens marcados à mão e campos preenchidos, por negócio
+        var marcados = (await db.RespostasChecklistNegocio.AsNoTracking()
+                .Where(r => r.Concluido && negocioIds.Contains(r.NegocioId))
+                .Select(r => new { r.NegocioId, r.ItemChecklistEtapaId })
+                .ToListAsync(ct))
+            .GroupBy(r => r.NegocioId).ToDictionary(g => g.Key, g => g.Select(r => r.ItemChecklistEtapaId).ToHashSet());
+        var campoIds = itens.Where(i => i.CampoId != null).Select(i => i.CampoId!.Value).Distinct().ToList();
+        var (preenchidos, ativos) = await CamposPreenchidosAsync(negocioIds, campoIds, ct);
 
         return negocios.Select(n =>
         {
-            var e = etapas[n.EtapaId];
-            porNegocio.TryGetValue(n.Id, out var c);
-            return new ProgressoChecklistDto(n.Id, e.Total, c?.Concluidos ?? 0, e.Obrigatorios - (c?.ObrigConcluidos ?? 0));
+            var doNegocio = porEtapa[n.EtapaId];
+            var feitos = marcados.GetValueOrDefault(n.Id) ?? [];
+            var campos = preenchidos.GetValueOrDefault(n.Id) ?? [];
+            bool Feito(long id, long? campoId) => campoId is { } c && ativos.Contains(c) ? campos.Contains(c) : feitos.Contains(id);
+            return new ProgressoChecklistDto(n.Id, doNegocio.Count, doNegocio.Count(i => Feito(i.Id, i.CampoId)),
+                doNegocio.Count(i => i.Obrigatorio && !Feito(i.Id, i.CampoId)));
         }).ToList();
     }
 
     public async Task ValidarObrigatoriosAsync(long negocioId, long etapaId, CancellationToken ct = default)
     {
-        var pendentes = await db.ItensChecklistEtapa.AsNoTracking()
+        var obrigatorios = await db.ItensChecklistEtapa.AsNoTracking()
             .Where(i => i.Ativo && i.Obrigatorio && i.ChecklistEtapa.Ativo && i.ChecklistEtapa.EtapaFunilId == etapaId)
-            .Where(i => !db.RespostasChecklistNegocio.Any(r => r.NegocioId == negocioId && r.ItemChecklistEtapaId == i.Id && r.Concluido))
             .OrderBy(i => i.ChecklistEtapa.Ordem).ThenBy(i => i.Ordem).ThenBy(i => i.Id)
-            .Select(i => i.Texto)
+            .Select(i => new
+            {
+                i.Texto, i.CampoId,
+                Marcado = db.RespostasChecklistNegocio.Any(r => r.NegocioId == negocioId && r.ItemChecklistEtapaId == i.Id && r.Concluido),
+            })
             .ToListAsync(ct);
+        if (obrigatorios.Count == 0) return;
+
+        var campoIds = obrigatorios.Where(i => i.CampoId != null).Select(i => i.CampoId!.Value).Distinct().ToList();
+        var (porNegocio, ativos) = await CamposPreenchidosAsync([negocioId], campoIds, ct);
+        var preenchidos = porNegocio.GetValueOrDefault(negocioId) ?? [];
+        var pendentes = obrigatorios
+            .Where(i => i.CampoId is { } c && ativos.Contains(c) ? !preenchidos.Contains(c) : !i.Marcado)
+            .Select(i => i.Texto).ToList();
         if (pendentes.Count == 0) return;
 
         var nomeEtapa = await db.EtapasFunil.AsNoTracking().Where(e => e.Id == etapaId).Select(e => e.Nome).FirstOrDefaultAsync(ct) ?? $"#{etapaId}";
         throw new RegraNegocioException($"Conclua os itens obrigatórios da etapa {nomeEtapa}: {string.Join("; ", pendentes)}.");
+    }
+
+    /// <summary>
+    /// Quais dos campos pedidos estão preenchidos em cada negócio. Campo do sistema: propriedade do negócio com valor;
+    /// personalizado: valor ativo e não vazio. Devolve também os campos ainda ativos: item ligado a campo excluído
+    /// volta a ser marcado à mão (senão travaria a etapa para sempre).
+    /// </summary>
+    private async Task<(Dictionary<long, HashSet<long>> Preenchidos, HashSet<long> Ativos)> CamposPreenchidosAsync(
+        IReadOnlyCollection<long> negocioIds, IReadOnlyCollection<long> campoIds, CancellationToken ct)
+    {
+        var resultado = new Dictionary<long, HashSet<long>>();
+        if (negocioIds.Count == 0 || campoIds.Count == 0) return (resultado, []);
+        var empresaId = db.EmpresaIdAtual;
+        var campos = await db.Campos.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.EmpresaId == empresaId && c.Ativo && c.EntidadeAlvo == EntidadeAlvo.Negocio && campoIds.Contains(c.Id))
+            .ToListAsync(ct);
+        var ativos = campos.Select(c => c.Id).ToHashSet();
+        void Marcar(long negocioId, long campoId)
+        {
+            if (!resultado.TryGetValue(negocioId, out var s)) resultado[negocioId] = s = [];
+            s.Add(campoId);
+        }
+
+        var personalizados = campos.Where(c => !c.Nativo).ToDictionary(c => c.Id);
+        if (personalizados.Count > 0)
+        {
+            var ids = personalizados.Keys.ToList();
+            var valores = await db.ValoresCampo.IgnoreQueryFilters().AsNoTracking()
+                .Where(v => v.EmpresaId == empresaId && v.Ativo && v.EntidadeAlvo == EntidadeAlvo.Negocio
+                            && negocioIds.Contains(v.RegistroId) && ids.Contains(v.CampoId))
+                .ToListAsync(ct);
+            foreach (var v in valores)
+                if (!Vazio(Infrastructure.Formulas.MontadorContextoFormula.ValorParaFormula(personalizados[v.CampoId], v)))
+                    Marcar(v.RegistroId, v.CampoId);
+        }
+
+        var nativos = campos.Where(c => c.Nativo)
+            .Select(c => (c.Id, Prop: typeof(Negocio).GetProperty(ContextoFormula.Apelido(c.Chave, EntidadeAlvo.Negocio))))
+            .Where(x => x.Prop is not null).ToList();
+        if (nativos.Count > 0)
+        {
+            var negocios = await db.Negocios.IgnoreQueryFilters().AsNoTracking()
+                .Where(n => n.EmpresaId == empresaId && negocioIds.Contains(n.Id)).ToListAsync(ct);
+            foreach (var n in negocios)
+                foreach (var (id, prop) in nativos)
+                    if (!Vazio(prop!.GetValue(n))) Marcar(n.Id, id);
+        }
+        return (resultado, ativos);
+
+        static bool Vazio(object? v) => v switch
+        {
+            null => true,
+            string s => s.Trim().Length == 0,
+            System.Collections.ICollection c => c.Count == 0,
+            _ => false,
+        };
+    }
+
+    /// <summary>Campo ligado ao item: do negócio e ativo. Zero vira "sem campo".</summary>
+    private async Task ValidarCampoDoItemAsync(ItemChecklistEtapa item, CancellationToken ct)
+    {
+        if (item.CampoId is null or 0) { item.CampoId = null; return; }
+        if (!await db.Campos.AnyAsync(c => c.Id == item.CampoId && c.Ativo && c.EntidadeAlvo == EntidadeAlvo.Negocio, ct))
+            throw new RegraNegocioException("O campo ligado ao item precisa ser um campo ativo do negócio.");
     }
 
     private static void ValidarChecklist(ChecklistEtapa c)

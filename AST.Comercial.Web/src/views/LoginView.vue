@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useToast } from '@/composables/useToast'
 import emblemaAst from '@/assets/emblema-sem-fundo.png'
 import nomeAst from '@/assets/nome-sem-fundo.png'
 
@@ -13,6 +14,45 @@ const senha = ref('')
 const mostrarSenha = ref(false)
 const carregando = ref(false)
 const erro = ref('')
+// Segunda etapa (verificação em duas etapas): o servidor devolve um desafio depois da senha certa.
+const desafio = ref('')
+const codigo = ref('')
+
+/** Mensagem do servidor ({ erro }) quando houver; senão o texto padrão. */
+async function mensagemDe(response: Response, padrao: string): Promise<string> {
+  try {
+    const corpo = await response.json()
+    return typeof corpo?.erro === 'string' && corpo.erro ? corpo.erro : padrao
+  } catch {
+    return padrao
+  }
+}
+
+interface RespostaLogin {
+  usuarioId: number; empresaId: number; nome: string; perfil: string; token: string; refreshToken?: string
+  restricao?: string | null; senhaExpiraEmDias?: number | null
+}
+
+function concluir(data: RespostaLogin) {
+  auth.login({
+    usuarioId: data.usuarioId,
+    empresaId: data.empresaId,
+    nome: data.nome,
+    perfil: data.perfil,
+    token: data.token,
+    refreshToken: data.refreshToken,
+    restricao: data.restricao,
+  })
+  if (data.restricao) {
+    router.push({ name: 'acesso-restrito' })
+    return
+  }
+  if (data.senhaExpiraEmDias != null) {
+    const dias = data.senhaExpiraEmDias
+    useToast().warning(`Sua senha vence em ${dias} ${dias === 1 ? 'dia' : 'dias'}. Troque em Minha conta.`)
+  }
+  router.push({ name: 'home' })
+}
 
 async function entrar() {
   erro.value = ''
@@ -30,25 +70,63 @@ async function entrar() {
     })
 
     if (!response.ok) {
-      erro.value = 'Credenciais inválidas'
+      erro.value = response.status === 429 ? await mensagemDe(response, 'Muitas tentativas. Tente mais tarde.') : 'Credenciais inválidas'
       return
     }
 
     const data = await response.json()
-    auth.login({
-      usuarioId: data.usuarioId,
-      empresaId: data.empresaId,
-      nome: data.nome,
-      perfil: data.perfil,
-      token: data.token,
-      refreshToken: data.refreshToken,
-    })
-    router.push({ name: 'home' })
+    if (data.mfaNecessario) {
+      desafio.value = data.desafio
+      codigo.value = ''
+      return
+    }
+    concluir(data)
   } catch {
     erro.value = 'Erro ao conectar com o servidor'
   } finally {
     carregando.value = false
   }
+}
+
+async function verificar() {
+  erro.value = ''
+  if (!codigo.value.trim()) {
+    erro.value = 'Informe o código de verificação'
+    return
+  }
+
+  carregando.value = true
+  try {
+    const response = await fetch('/api/Autenticacao/login/mfa', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ desafio: desafio.value, codigo: codigo.value.trim() })
+    })
+
+    if (!response.ok) {
+      const corpo = await response.clone().json().catch(() => null)
+      if (response.status === 401 && corpo?.codigo === 'desafio_expirado') {
+        voltar()
+        erro.value = corpo.erro ?? 'A etapa de login expirou. Entre novamente.'
+      } else {
+        erro.value = await mensagemDe(response, 'Código inválido')
+      }
+      return
+    }
+
+    concluir(await response.json())
+  } catch {
+    erro.value = 'Erro ao conectar com o servidor'
+  } finally {
+    carregando.value = false
+  }
+}
+
+function voltar() {
+  desafio.value = ''
+  codigo.value = ''
+  senha.value = ''
+  erro.value = ''
 }
 </script>
 
@@ -87,9 +165,33 @@ async function entrar() {
           </div>
 
           <h2>Bem-vindo(a)</h2>
-          <p class="subtitulo">Faça login para acessar sua conta</p>
+          <p class="subtitulo">{{ desafio ? 'Confirme sua identidade' : 'Faça login para acessar sua conta' }}</p>
 
-          <form @submit.prevent="entrar">
+          <form v-if="desafio" @submit.prevent="verificar">
+            <div class="campo">
+              <label for="codigo-mfa">Código de verificação</label>
+              <input
+                id="codigo-mfa"
+                v-model="codigo"
+                type="text"
+                inputmode="numeric"
+                placeholder="000000"
+                autocomplete="one-time-code"
+                maxlength="20"
+                autofocus
+              />
+              <p class="ajuda-mfa">Digite o código do aplicativo autenticador ou um código de recuperação.</p>
+            </div>
+
+            <p v-if="erro" class="erro" role="alert">{{ erro }}</p>
+
+            <button type="submit" class="btn-entrar" :disabled="carregando">
+              {{ carregando ? 'Verificando...' : 'Verificar' }}
+            </button>
+            <button type="button" class="btn-voltar-mfa" @click="voltar">Voltar</button>
+          </form>
+
+          <form v-else @submit.prevent="entrar">
             <div class="campo">
               <label for="login">Email</label>
               <input
@@ -469,6 +571,26 @@ h2 {
 .btn-entrar:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.ajuda-mfa {
+  color: #555;
+  font-size: 12px;
+  margin-top: 8px;
+}
+
+.btn-voltar-mfa {
+  width: 100%;
+  background: none;
+  border: none;
+  color: #888;
+  font-size: 14px;
+  cursor: pointer;
+  margin-top: 12px;
+}
+
+.btn-voltar-mfa:hover {
+  color: #06b6d4;
 }
 
 .rodape {

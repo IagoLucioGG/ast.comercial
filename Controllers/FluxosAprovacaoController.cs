@@ -110,7 +110,7 @@ public class FluxosAprovacaoApiController(IFluxoAprovacaoServico servico) : Cont
 
     /// <summary>Campos e operadores que podem ser usados nos filtros.</summary>
     [HttpGet("campos")]
-    public ActionResult Campos() => Ok(servico.CamposFiltro());
+    public ActionResult Campos([FromQuery] string? entidade) => Ok(servico.CamposFiltro(entidade));
 
     [HttpGet("{id:long}")]
     public async Task<ActionResult> Obter(long id, CancellationToken ct)
@@ -138,6 +138,14 @@ public class FluxosAprovacaoApiController(IFluxoAprovacaoServico servico) : Cont
     [HttpDelete("{id:long}")]
     public async Task<ActionResult> Excluir(long id, CancellationToken ct)
         => await servico.ExcluirFluxoAsync(id, ct) ? NoContent() : Erro(404, "Fluxo não encontrado.");
+
+    /// <summary>Cria uma cópia inativa ("Cópia de ...") da regra.</summary>
+    [HttpPost("{id:long}/duplicar")]
+    public async Task<ActionResult> Duplicar(long id, CancellationToken ct)
+    {
+        var copia = await servico.DuplicarFluxoAsync(id, ct);
+        return copia is null ? Erro(404, "Fluxo não encontrado.") : StatusCode(201, copia);
+    }
 }
 
 /// <summary>Caixa de aprovações: pendentes do usuário, solicitadas por ele e histórico. JSON em camelCase.</summary>

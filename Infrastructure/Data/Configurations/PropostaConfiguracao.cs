@@ -1,4 +1,4 @@
-﻿using AST.Comercial.Domain.Entidades;
+using AST.Comercial.Domain.Entidades;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -48,8 +48,39 @@ public class PropostaConfiguracao : IEntityTypeConfiguration<Proposta>
         builder.HasIndex(p => p.ClienteId);
         builder.HasIndex(p => p.IsTemplate);
         builder.HasIndex(p => p.StatusAprovacao);
-        builder.HasIndex(p => new { p.EmpresaId, p.Numero });
+        builder.Property(p => p.Tipo).HasMaxLength(20).HasDefaultValueSql("'Proposta'");
+        builder.Property(p => p.Prefixo).HasMaxLength(10);
+
+        builder.HasOne(p => p.PessoaContato)
+            .WithMany()
+            .HasForeignKey(p => p.PessoaContatoId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne(p => p.ModeloDocumento)
+            .WithMany()
+            .HasForeignKey(p => p.ModeloDocumentoId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasIndex(p => p.PessoaContatoId);
+        // Código único por empresa e tipo (as revisões repetem o número com revisão diferente); modelos não têm número.
+        builder.Property(p => p.AssinaturaAceite).HasColumnType("text");
+        builder.Property(p => p.AceiteDocumentoHash).HasMaxLength(64);
+        builder.Property(p => p.AceiteNavegador).HasMaxLength(300);
+        builder.HasIndex(p => new { p.EmpresaId, p.Tipo, p.Numero, p.Revisao })
+            .IsUnique()
+            .HasFilter("\"IsTemplate\" = false AND \"Numero\" IS NOT NULL");
         builder.HasIndex(p => p.Chave).IsUnique();
+    }
+}
+
+public class NumeracaoPropostaConfiguracao : IEntityTypeConfiguration<NumeracaoProposta>
+{
+    public void Configure(EntityTypeBuilder<NumeracaoProposta> builder)
+    {
+        builder.HasKey(n => n.Id);
+        builder.Property(n => n.Tipo).HasMaxLength(20);
+        builder.Property(n => n.Prefixo).HasMaxLength(10).IsRequired();
+        builder.HasIndex(n => new { n.EmpresaId, n.Tipo }).IsUnique();
     }
 }
 

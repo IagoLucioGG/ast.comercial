@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import { useToast } from '@/composables/useToast'
@@ -24,6 +25,23 @@ const excluindo = ref<AutomacaoDto | null>(null)
 const ocupados = ref<Set<number>>(new Set())
 let debounce: ReturnType<typeof setTimeout> | null = null
 
+// Atalho do editor de funis (?etapaId=ID&etapa=Nome): só as automações de negócio filtradas por essa etapa.
+const route = useRoute()
+const router = useRouter()
+const etapaFiltroId = computed(() => {
+  const n = Number(route.query.etapaId)
+  return Number.isInteger(n) && n > 0 ? n : null
+})
+const etapaFiltroNome = computed(() => String(route.query.etapa ?? ''))
+const itensVisiveis = computed(() => etapaFiltroId.value === null ? itens.value
+  : itens.value.filter((a) => a.filtros.some((f) => f.campoReferencia === 'EtapaId' && f.valor === String(etapaFiltroId.value))))
+const modeloNova = computed(() => etapaFiltroId.value === null ? null : {
+  nome: `Etapa ${etapaFiltroNome.value || etapaFiltroId.value}`,
+  gatilho: 'EtapaMudou',
+  condicoes: [{ campo: 'EtapaId', operador: 'Igual', valor: String(etapaFiltroId.value) }],
+})
+function verTodas() { router.replace({ query: {} }) }
+
 const entidadeAtual = computed(() => catalogo.value?.entidades.find((e) => e.valor === entidade.value))
 const nomeGatilho = (v: string) => catalogo.value?.gatilhos.find((g) => g.valor === v)?.nome ?? v
 
@@ -31,7 +49,7 @@ async function carregarCatalogo() {
   carregandoCat.value = true
   try {
     catalogo.value = await automacaoApi.catalogo()
-    entidade.value = catalogo.value.entidades[0]?.valor ?? ''
+    entidade.value = etapaFiltroId.value !== null ? 'Negocio' : (catalogo.value.entidades[0]?.valor ?? '')
   } catch (e) {
     erro.value = true
     toast.error(mensagensDoErro(e)[0] ?? 'Falha ao carregar o catálogo de automações.')
@@ -107,14 +125,19 @@ async function confirmarExclusao() {
         <button class="btn pri" :disabled="!catalogo || !entidade" @click="nova"><i class="mdi mdi-plus"></i> Nova automação</button>
       </div>
 
+      <p v-if="etapaFiltroId !== null" class="filtro-etapa" role="status">
+        <i class="mdi mdi-filter-outline" aria-hidden="true"></i>
+        Automações da etapa <strong>{{ etapaFiltroNome || `#${etapaFiltroId}` }}</strong>. "Nova automação" já vem como "Etapa mudou" para esta etapa.
+        <button class="link" @click="verTodas">Ver todas</button>
+      </p>
       <p v-if="carregando" class="estado" role="status"><i class="mdi mdi-loading mdi-spin"></i> Carregando...</p>
       <p v-else-if="erro" class="estado erro" role="alert">Não foi possível carregar. <button class="link" @click="carregar">Tentar de novo</button></p>
-      <p v-else-if="!itens.length" class="estado">{{ busca ? 'Nenhuma automação encontrada.' : 'Nenhuma automação para esta entidade ainda.' }}</p>
+      <p v-else-if="!itensVisiveis.length" class="estado">{{ etapaFiltroId !== null ? 'Nenhuma automação para esta etapa ainda.' : busca ? 'Nenhuma automação encontrada.' : 'Nenhuma automação para esta entidade ainda.' }}</p>
       <div v-else class="tw">
         <table>
           <thead><tr><th>Nome</th><th>Gatilho</th><th>Ativa</th><th>Última execução</th><th>Criada em</th><th>Criada por</th><th><span class="sr">Ações</span></th></tr></thead>
           <tbody>
-            <tr v-for="a in itens" :key="a.id">
+            <tr v-for="a in itensVisiveis" :key="a.id">
               <td class="forte">
                 <button class="nome" @click="editar(a)">{{ a.nome }}</button>
                 <div v-if="a.descricao" class="desc">{{ a.descricao }}</div>
@@ -135,11 +158,11 @@ async function confirmarExclusao() {
             </tr>
           </tbody>
         </table>
-        <p class="rodape">{{ total }} {{ total === 1 ? 'automação' : 'automações' }}</p>
+        <p class="rodape">{{ etapaFiltroId !== null ? itensVisiveis.length : total }} {{ (etapaFiltroId !== null ? itensVisiveis.length : total) === 1 ? 'automação' : 'automações' }}</p>
       </div>
     </section>
 
-    <EditorAutomacao v-if="catalogo" v-model="editorAberto" :automacao-id="editandoId" :entidade="entidade" :catalogo="catalogo" @salvo="carregar" />
+    <EditorAutomacao v-if="catalogo" v-model="editorAberto" :automacao-id="editandoId" :entidade="entidade" :catalogo="catalogo" :modelo="modeloNova" @salvo="carregar" />
     <HistoricoExecucoes v-model="historicoAberto" :automacao-id="historico?.id ?? null" :nome="historico?.nome ?? ''" />
 
     <UiModal :model-value="!!excluindo" titulo="Excluir automação" largura="440px" @update:model-value="excluindo = null">
@@ -198,6 +221,7 @@ tr:hover td { background: var(--bg-elevated); }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn:disabled { opacity: .5; cursor: default; }
 .link { background: none; border: 0; color: var(--accent); cursor: pointer; }
+.filtro-etapa { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-radius: 8px; background: var(--bg-elevated); font-size: 13px; color: var(--text-secondary); }
 .conf { font-size: 14px; color: var(--text-secondary); line-height: 1.5; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 760px) { .auto { flex-direction: column; } .ents { width: auto; } }

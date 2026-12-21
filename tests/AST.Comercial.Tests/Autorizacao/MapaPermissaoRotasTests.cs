@@ -25,13 +25,71 @@ public class MapaPermissaoRotasTests
         Assert.Equal(esperada, regra.Acao);
     }
 
-    [Fact]
-    public void Post_de_acao_no_registro_conta_como_edicao()
+    [Theory]
+    [InlineData("/odata/Negocios(1)/Ganhar", AcaoPermissao.GanharPerder)]
+    [InlineData("/odata/Negocios(1)/Perder", AcaoPermissao.GanharPerder)]
+    [InlineData("/odata/Negocios(1)/Reabrir", AcaoPermissao.Reabrir)]
+    public void Ganhar_perder_e_reabrir_tem_permissao_propria(string caminho, AcaoPermissao esperada)
     {
-        var regra = Resolver("POST", "/odata/Negocios(1)/Ganhar");
+        var regra = Resolver("POST", caminho);
+
+        Assert.Equal(esperada, regra.Acao);
+        Assert.Equal(CatalogoEntidades.Negocio, regra.Entidade);
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/hooks")]
+    [InlineData("POST", "/api/hooks")]
+    [InlineData("DELETE", "/api/hooks/5")]
+    [InlineData("GET", "/api/hooks/amostra/Negocio/Criado")]
+    [InlineData("POST", "/api/minha-agenda")]
+    [InlineData("DELETE", "/api/minha-agenda")]
+    [InlineData("GET", "/api/publico/agenda/token.ics")]
+    [InlineData("POST", "/api/publico/rd-station/token")]
+    public void Hooks_agenda_e_entradas_publicas_nao_passam_pela_matriz(string metodo, string caminho)
+        => Assert.Equal(TipoRegra.Livre, Resolver(metodo, caminho).Tipo);
+
+    [Theory]
+    [InlineData("GET", "/api/integracoes-prontas/chaves-api")]
+    [InlineData("POST", "/api/integracoes-prontas/rd-station")]
+    [InlineData("DELETE", "/api/integracoes-prontas/hooks/3")]
+    public void Administracao_das_integracoes_prontas_so_para_administrador(string metodo, string caminho)
+        => Assert.Equal(TipoRegra.NaoMapeada, Resolver(metodo, caminho).Tipo);
+
+    [Fact]
+    public void Ics_da_atividade_exige_ver_atividade()
+    {
+        var regra = Resolver("GET", "/api/atividades/7/ics");
+        Assert.Equal((TipoRegra.Entidade, AcaoPermissao.Ver, CatalogoEntidades.Atividade), (regra.Tipo, regra.Acao, regra.Entidade));
+    }
+
+    [Fact]
+    public void Outro_post_de_acao_no_registro_conta_como_edicao()
+    {
+        var regra = Resolver("POST", "/odata/Negocios(1)/Duplicar");
 
         Assert.Equal(AcaoPermissao.Editar, regra.Acao);
         Assert.Equal(CatalogoEntidades.Negocio, regra.Entidade);
+    }
+
+    [Fact]
+    public void Resumo_de_clientes_exige_ver_cliente()
+    {
+        var regra = Resolver("GET", "/odata/Clientes@Resumo");
+
+        Assert.Equal(TipoRegra.Entidade, regra.Tipo);
+        Assert.Equal(CatalogoEntidades.Cliente, regra.Entidade);
+        Assert.Equal(AcaoPermissao.Ver, regra.Acao);
+    }
+
+    [Fact]
+    public void Consulta_de_cnpj_exige_ver_cliente()
+    {
+        var regra = Resolver("GET", "/api/cnpj/11222333000181");
+
+        Assert.Equal(TipoRegra.Entidade, regra.Tipo);
+        Assert.Equal(CatalogoEntidades.Cliente, regra.Entidade);
+        Assert.Equal(AcaoPermissao.Ver, regra.Acao);
     }
 
     [Fact]
@@ -151,9 +209,40 @@ public class MapaPermissaoRotasTests
     }
 
     [Fact]
+    public void Redefinir_mfa_e_so_do_administrador_e_o_proprio_mfa_e_livre()
+    {
+        Assert.Equal(TipoRegra.SomenteAdministrador, Resolver("POST", "/odata/Usuarios(7)/RedefinirMfa", usuarioId: 7).Tipo);
+        Assert.Equal(TipoRegra.Livre, Resolver("POST", "/api/mfa/ativar").Tipo);
+        Assert.Equal(TipoRegra.Livre, Resolver("GET", "/api/mfa/status").Tipo);
+    }
+
+    [Fact]
     public void Consulta_de_relatorio_via_post_e_leitura_mas_importacao_grava()
     {
         Assert.Equal(AcaoPermissao.Ver, Resolver("POST", "/api/relatorios/consulta").Acao);
         Assert.Equal(AcaoPermissao.Criar, Resolver("POST", "/api/importacoes/executar").Acao);
+    }
+
+    [Fact]
+    public void Estado_dos_campos_e_livre_mas_testar_formula_e_do_administrador()
+    {
+        Assert.Equal(TipoRegra.Livre, Resolver("GET", "/api/formulas/estado/Negocio/5").Tipo);
+        Assert.Equal(TipoRegra.Livre, Resolver("POST", "/api/formulas/estado/Negocio/5").Tipo);
+        Assert.Equal(TipoRegra.SomenteAdministrador, Resolver("POST", "/api/formulas/testar").Tipo);
+        Assert.Equal(TipoRegra.SomenteAdministrador, Resolver("GET", "/api/formulas/registros").Tipo);
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/negocios/5/colaboradores", AcaoPermissao.Ver, CatalogoEntidades.Negocio)]
+    [InlineData("PUT", "/api/negocios/5/colaboradores", AcaoPermissao.Editar, CatalogoEntidades.Negocio)]
+    [InlineData("GET", "/api/clientes/5/colaboradores", AcaoPermissao.Ver, CatalogoEntidades.Cliente)]
+    [InlineData("PUT", "/api/clientes/5/colaboradores", AcaoPermissao.Editar, CatalogoEntidades.Cliente)]
+    public void Colaboradores_exigem_ver_ou_editar_o_registro(string metodo, string caminho, AcaoPermissao acao, string entidade)
+    {
+        var regra = Resolver(metodo, caminho);
+
+        Assert.Equal(TipoRegra.Entidade, regra.Tipo);
+        Assert.Equal(acao, regra.Acao);
+        Assert.Equal(entidade, regra.Entidade);
     }
 }

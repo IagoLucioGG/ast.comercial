@@ -38,6 +38,12 @@ public class FilaAutomacao
     /// Se foi disparada por outra automação (controle de cascata)
     /// </summary>
     public long? AutomacaoOrigemId { get; set; }
+
+    /// <summary>
+    /// Quantas automações vieram antes na cadeia (0 = evento de usuário ou sistema). O publicador não enfileira
+    /// além do limite: uma automação que dispara outra, que dispara outra... para no terceiro nível.
+    /// </summary>
+    public int Profundidade { get; set; }
 }
 
 public enum StatusFila

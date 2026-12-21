@@ -35,5 +35,11 @@ coverage
 # Vitest
 __screenshots__/
 
+# Playwright (sessões salvas, resultados e relatório)
+/e2e/.auth/
+/e2e/.resultados/
+/e2e/.relatorio/
+
 # Vite
 *.timestamp-*-*.mjs
+/e2e/.emails/

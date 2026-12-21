@@ -20,4 +20,6 @@ public interface IModeloDocumentoServico
     /// Renderiza o documento substituindo placeholders pelos valores reais.
     /// </summary>
     Task<string> RenderizarAsync(long modeloId, long registroId, CancellationToken ct = default);
+    /// <summary>Cópia do modelo com as seções (sem as marcas de padrão); null se não existe.</summary>
+    Task<ModeloDocumento?> DuplicarAsync(long id, CancellationToken ct = default);
 }

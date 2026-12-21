@@ -16,6 +16,8 @@ public class AprovadorNivelDto
     public string? UsuarioNome { get; set; }
     /// <summary>Administrador, Gerente, Vendedor ou Visualizador (qualquer usuário com o perfil aprova).</summary>
     public string? Perfil { get; set; }
+    /// <summary>Recebe o e-mail de aviso (vale só se a regra notifica aprovadores). Padrão: sim.</summary>
+    public bool Notificar { get; set; } = true;
 }
 
 public class NivelFluxoAprovacaoDto
@@ -31,7 +33,14 @@ public class FluxoAprovacaoDto
     public string Nome { get; set; } = string.Empty;
     /// <summary>Alerta | Bloqueio | ControleAlcada. Alerta nunca gera solicitação.</summary>
     public string Tipo { get; set; } = "ControleAlcada";
+    /// <summary>Cadastro em que a regra vale: Proposta ou Negocio. Não muda depois de criado.</summary>
+    public string Entidade { get; set; } = "Proposta";
+    /// <summary>Aviso ao usuário (até 500). Aceita variáveis do registro: $negocio.Titulo, $cliente.Nome, $proposta.Valor...</summary>
     public string? Mensagem { get; set; }
+    /// <summary>Envia e-mail aos aprovadores do nível (os marcados) ao pedir a aprovação e ao passar para o próximo nível.</summary>
+    public bool NotificarAprovadores { get; set; }
+    /// <summary>Avisa por e-mail quem pediu quando a solicitação é aprovada ou rejeitada.</summary>
+    public bool NotificarSolicitante { get; set; }
     public int Ordem { get; set; }
     /// <summary>Nulo na entrada: cria como ativo / mantém o valor atual.</summary>
     public bool? Ativo { get; set; }
@@ -47,6 +56,8 @@ public class PropostaResumoAprovacaoDto
 {
     public long Id { get; set; }
     public int? Numero { get; set; }
+    /// <summary>Código exibido (PRO-252-1).</summary>
+    public string? Codigo { get; set; }
     public string? Titulo { get; set; }
     public long? ClienteId { get; set; }
     public string? ClienteNome { get; set; }
@@ -56,6 +67,22 @@ public class PropostaResumoAprovacaoDto
     public string? MoedaCodigo { get; set; }
     /// <summary>Desconto total efetivo (itens + desconto da proposta) em % do valor bruto.</summary>
     public decimal DescontoPercentual { get; set; }
+    public string? StatusAprovacao { get; set; }
+}
+
+/// <summary>Resumo do registro em aprovação, igual para proposta e negócio (a caixa de aprovações usa este).</summary>
+public class RegistroResumoAprovacaoDto
+{
+    public long Id { get; set; }
+    public int? Numero { get; set; }
+    public string? Codigo { get; set; }
+    public string? Titulo { get; set; }
+    public long? ClienteId { get; set; }
+    public string? ClienteNome { get; set; }
+    public decimal? Valor { get; set; }
+    public long? MoedaId { get; set; }
+    public string? MoedaSimbolo { get; set; }
+    public string? MoedaCodigo { get; set; }
     public string? StatusAprovacao { get; set; }
 }
 
@@ -98,8 +125,12 @@ public class SolicitacaoAprovacaoDto
     /// <summary>O usuário logado pode aprovar/rejeitar agora (aprovador do nível atual ou Administrador).</summary>
     public bool PodeDecidir { get; set; }
     public PropostaResumoAprovacaoDto? Proposta { get; set; }
+    public RegistroResumoAprovacaoDto? Registro { get; set; }
     public List<PassoAprovacaoDto> Passos { get; set; } = [];
 }
+
+/// <summary>O que falta na aprovação do registro; PodeSolicitar = a tela oferece "Solicitar aprovação".</summary>
+public record PendenciaAprovacaoDto(string Mensagem, bool PodeSolicitar);
 
 public record DecisaoAprovacaoRequest(string? Comentario, string? Observacao);
 public record SolicitarAprovacaoRequest(string? Observacao);

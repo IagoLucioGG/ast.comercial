@@ -9,6 +9,8 @@
   background: var(--bg-secondary); border: 1px solid var(--border); color: var(--text-primary);
   border-radius: 8px; font-size: 13px; font-family: inherit; outline: none; padding: 8px 10px;
 }
+/* Depois da regra comum: abre espaço para o ícone da lupa. */
+.adm-busca input { padding-left: 32px; }
 .adm-input:focus, .adm-select:focus, .adm-textarea:focus, .adm-busca input:focus { border-color: var(--accent); }
 .adm-input, .adm-select, .adm-textarea { width: 100%; }
 .adm-textarea { resize: vertical; min-height: 70px; }

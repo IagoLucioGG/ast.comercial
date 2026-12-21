@@ -23,6 +23,7 @@ public class AtividadeServico(AppDbContext db, IFilaAutomacaoPublicador publicad
         atividade.EmpresaId = db.EmpresaIdAtual;
         atividade.ResponsavelId ??= db.UsuarioIdAtual;
         await ValidarResponsavelAsync(atividade.ResponsavelId, ct);
+        atividade.TipoAtividadeId = await ResolverTipoAsync(atividade.TipoAtividadeId, ct);
 
         db.Atividades.Add(atividade);
         await db.SaveChangesAsync(ct);
@@ -46,13 +47,15 @@ public class AtividadeServico(AppDbContext db, IFilaAutomacaoPublicador publicad
 
         var empresaId = atividade.EmpresaId;
         var responsavelAnterior = atividade.ResponsavelId;
+        var tipoAnterior = atividade.TipoAtividadeId;
         delta.Patch(atividade);
         atividade.EmpresaId = empresaId; // o tenant nunca muda via PATCH
-        if (atividade.ResponsavelId != responsavelAnterior)
+        try
         {
-            try { await ValidarResponsavelAsync(atividade.ResponsavelId, ct); }
-            catch { await db.Entry(atividade).ReloadAsync(ct); throw; }
+            if (atividade.ResponsavelId != responsavelAnterior) await ValidarResponsavelAsync(atividade.ResponsavelId, ct);
+            if (atividade.TipoAtividadeId != tipoAnterior) atividade.TipoAtividadeId = await ResolverTipoAsync(atividade.TipoAtividadeId, ct);
         }
+        catch { await db.Entry(atividade).ReloadAsync(ct); throw; }
         await db.SaveChangesAsync(ct);
 
         await publicador.PublicarEventoAsync(new EventoAutomacao
@@ -74,6 +77,22 @@ public class AtividadeServico(AppDbContext db, IFilaAutomacaoPublicador publicad
         if (!await db.Usuarios.AnyAsync(u => u.Id == responsavelId, ct))
             throw new RegraNegocioException("O responsável informado não existe.");
     }
+
+    /// <summary>Tipo informado precisa ser da empresa; sem tipo, usa o padrão (ou o primeiro pela ordem).</summary>
+    private async Task<long?> ResolverTipoAsync(long? tipoId, CancellationToken ct)
+    {
+        if (tipoId is not null)
+        {
+            if (!await db.TiposAtividade.AnyAsync(t => t.Id == tipoId, ct))
+                throw new RegraNegocioException("O tipo de atividade informado não existe.");
+            return tipoId;
+        }
+        return await TipoPadraoAsync(db, ct);
+    }
+
+    public static Task<long?> TipoPadraoAsync(AppDbContext db, CancellationToken ct)
+        => db.TiposAtividade.OrderByDescending(t => t.Padrao).ThenBy(t => t.Ordem).ThenBy(t => t.Id)
+            .Select(t => (long?)t.Id).FirstOrDefaultAsync(ct);
 
     public async Task<bool> ConcluirAsync(long id, CancellationToken ct = default)
     {
@@ -116,11 +135,6 @@ public class AtividadeServico(AppDbContext db, IFilaAutomacaoPublicador publicad
         return true;
     }
 
-    public IQueryable<object> ObterTipos()
-    {
-        var tipos = Enum.GetNames<TipoAtividade>()
-            .Select((nome, i) => new { Id = i, Nome = nome })
-            .AsQueryable();
-        return tipos;
-    }
+    public IQueryable<TipoAtividade> ObterTipos()
+        => db.TiposAtividade.AsNoTracking().OrderBy(t => t.Ordem).ThenBy(t => t.Nome);
 }

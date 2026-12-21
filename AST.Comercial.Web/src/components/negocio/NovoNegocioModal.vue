@@ -2,15 +2,34 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import { odataRequest, montarQuery } from '@/services/api'
+import CamposExtrasFormulario from '@/components/shared/CamposExtrasFormulario.vue'
 import { useFunisStore } from '@/stores/funis'
 import { extrairLista, lerCampo, literalOData } from '@/composables/useFunilFormato'
 import { useToast } from '@/composables/useToast'
+import { textosFunil } from '@/composables/textosFunil'
+import { useAuthStore } from '@/stores/auth'
+import { carregarUsuariosAtivos, type UsuarioOpcao } from '@/components/atividades/atividades'
 
-const props = defineProps<{ modelValue: boolean; funilId: number | null; etapaId?: number | null }>()
+const props = defineProps<{
+  modelValue: boolean; funilId: number | null; etapaId?: number | null
+  /** Cliente já escolhido (ex.: "Novo negócio" no detalhe do cliente). */
+  clienteInicial?: { id: number; nome: string } | null
+}>()
 const emit = defineEmits<{ 'update:modelValue': [v: boolean]; criado: [etapaId: number] }>()
 
 const store = useFunisStore()
 const toast = useToast()
+const auth = useAuthStore()
+
+const usuarios = ref<UsuarioOpcao[]>([])
+const responsavelId = ref<number | null>(null)
+const previsao = ref('')
+let usuariosCarregados = false
+async function carregarUsuarios() {
+  if (usuariosCarregados) return
+  try { usuarios.value = await carregarUsuariosAtivos(); usuariosCarregados = true }
+  catch { /* sem a lista, o campo não aparece e o servidor usa o usuário logado */ }
+}
 
 const titulo = ref('')
 const valor = ref<string>('')
@@ -22,33 +41,49 @@ const resultados = ref<{ id: number; nome: string }[]>([])
 const buscando = ref(false)
 const salvando = ref(false)
 const tentou = ref(false)
-const statusAbertoId = ref<number | null>(null)
+const contatos = ref<{ id: number; nome: string }[]>([])
+const contatoId = ref<number | null>(null)
 let timer: ReturnType<typeof setTimeout> | undefined
 let seq = 0
 
 const etapas = computed(() => store.funilPorId(props.funilId)?.etapas ?? [])
+const textos = computed(() => textosFunil(store.funilPorId(props.funilId)))
+
+// ---- formulário rápido do funil: campos a mais além dos fixos (título, cliente, contato, valor, moeda, etapa)
+const FIXOS = ['Titulo', 'ClienteId', 'PessoaContatoId', 'Valor', 'MoedaId', 'EtapaId', 'FunilId', 'StatusId', 'ResponsavelId', 'PrevisaoFechamento']
+const extrasRef = ref<InstanceType<typeof CamposExtrasFormulario> | null>(null)
+const formularioRapidoId = computed(() => store.funilPorId(props.funilId)?.formularioRapidoId ?? null)
+const obrigatoriosFixos = ref<string[]>([])
+const obrigValor = computed(() => obrigatoriosFixos.value.includes('Valor'))
+const obrigPrevisao = computed(() => obrigatoriosFixos.value.includes('PrevisaoFechamento'))
+const obrigContato = computed(() => obrigatoriosFixos.value.includes('PessoaContatoId'))
+/** Muda a cada abertura: recria os campos extras vazios. */
+const abertura = ref(0)
 
 watch(() => props.modelValue, async (aberto) => {
   if (!aberto) return
   titulo.value = ''
   valor.value = ''
   cliente.value = null
+  contatos.value = []
+  contatoId.value = null
   buscaCliente.value = ''
   resultados.value = []
   tentou.value = false
+  previsao.value = ''
+  responsavelId.value = auth.usuario?.usuarioId ?? null
+  carregarUsuarios()
   etapaSel.value = props.etapaId ?? etapas.value[0]?.id ?? null
+  obrigatoriosFixos.value = []
+  abertura.value++
   moedaId.value = (store.moedas.find((m) => m.padrao) ?? store.moedas.find((m) => m.codigo === 'BRL') ?? store.moedas[0])?.id ?? null
-  if (statusAbertoId.value === null) {
-    try {
-      const r = await odataRequest<unknown>('GET', 'Negocios@Status')
-      const statusAberto = extrairLista(r).find((s) => Number(lerCampo(s, 'TipoBase')) === 0)
-      statusAbertoId.value = statusAberto ? Number(lerCampo(statusAberto, 'Id')) : null
-    } catch { /* o negócio é criado mesmo sem status explícito */ }
-  }
+  if (props.clienteInicial) escolher(props.clienteInicial)
 })
 
 function aoDigitarCliente() {
   cliente.value = null
+  contatos.value = []
+  contatoId.value = null
   clearTimeout(timer)
   const termo = buscaCliente.value.trim()
   if (termo.length < 2) { resultados.value = []; return }
@@ -79,17 +114,35 @@ function escolher(c: { id: number; nome: string }) {
   cliente.value = c
   buscaCliente.value = c.nome
   resultados.value = []
+  carregarContatos(c.id)
+}
+
+/** Pessoas de contato do cliente escolhido, para definir o contato principal já na criação. */
+async function carregarContatos(clienteId: number) {
+  contatoId.value = null
+  try {
+    const q = montarQuery({ $select: 'Id,Nome', $filter: `ClienteId eq ${clienteId}`, $orderby: 'Nome asc', $top: 100 })
+    const r = await odataRequest<unknown>('GET', `PessoasContato${q}`)
+    if (cliente.value?.id !== clienteId) return
+    contatos.value = extrairLista(r).map((p) => ({ id: Number(lerCampo(p, 'Id')), nome: String(lerCampo(p, 'Nome') ?? '') }))
+  } catch { contatos.value = [] }
 }
 
 const erros = computed(() => ({
   titulo: !titulo.value.trim(),
   cliente: !cliente.value,
   etapa: !etapaSel.value,
+  valor: obrigValor.value && valor.value.trim() === '',
+  // Sem contatos no cliente não há o que escolher: a exigência fica para quando houver.
+  contato: obrigContato.value && contatos.value.length > 0 && !contatoId.value,
+  // A previsão é campo fixo deste formulário: a exigência do formulário rápido vale aqui.
+  previsao: obrigPrevisao.value && !previsao.value,
 }))
 
 async function salvar() {
   tentou.value = true
-  if (erros.value.titulo || erros.value.cliente || erros.value.etapa || !props.funilId) return
+  const extrasOk = extrasRef.value?.validar() ?? true
+  if (erros.value.titulo || erros.value.cliente || erros.value.etapa || erros.value.valor || erros.value.contato || erros.value.previsao || !extrasOk || !props.funilId) return
   const numero = valor.value.trim() === '' ? null : Number(valor.value.replace(/\./g, '').replace(',', '.'))
   if (numero !== null && Number.isNaN(numero)) { toast.error('Valor inválido.'); return }
   salvando.value = true
@@ -101,14 +154,20 @@ async function salvar() {
       EtapaId: etapaSel.value,
     }
     if (numero !== null) corpo.Valor = numero
+    if (contatoId.value) corpo.PessoaContatoId = contatoId.value
+    if (responsavelId.value) corpo.ResponsavelId = responsavelId.value
+    if (previsao.value) corpo.PrevisaoFechamento = `${previsao.value}T00:00:00Z`
     if (moedaId.value) corpo.MoedaId = moedaId.value
-    if (statusAbertoId.value) corpo.StatusId = statusAbertoId.value
-    await odataRequest('POST', 'Negocios', corpo)
-    toast.success('Negócio criado.')
+    // Sem StatusId: o servidor usa o status padrão do funil.
+    Object.assign(corpo, extrasRef.value?.nativos() ?? {})
+    const criado = await odataRequest<{ Id: number }>('POST', 'Negocios', corpo)
+    try { await extrasRef.value?.salvar(criado.Id) }
+    catch (e) { toast.error(`${textos.value.singular} ${textos.value.flexionar('criado')}, mas os campos personalizados não foram salvos: ${e instanceof Error ? e.message : 'erro'}`) }
+    toast.success(`${textos.value.singular} ${textos.value.flexionar('criado')}.`)
     emit('criado', etapaSel.value!)
     emit('update:modelValue', false)
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Não foi possível criar o negócio.')
+    toast.error(e instanceof Error ? e.message : `Não foi possível criar ${textos.value.artigo} ${textos.value.singularMin}.`)
   } finally {
     salvando.value = false
   }
@@ -118,7 +177,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>
-  <UiModal :model-value="modelValue" titulo="Novo negócio" largura="480px" @update:model-value="emit('update:modelValue', $event)">
+  <UiModal :model-value="modelValue" :titulo="textos.novo" largura="480px" @update:model-value="emit('update:modelValue', $event)">
     <form class="nn-form" @submit.prevent="salvar">
       <label class="nn-campo">
         <span>Título *</span>
@@ -140,9 +199,17 @@ onBeforeUnmount(() => clearTimeout(timer))
         <small v-if="tentou && erros.cliente" class="nn-erro" role="alert">Selecione um cliente da lista.</small>
       </div>
 
+      <label v-if="contatos.length" class="nn-campo">
+        <span>Contato principal{{ obrigContato ? ' *' : '' }}</span>
+        <select v-model="contatoId">
+          <option :value="null">Definir depois</option>
+          <option v-for="p in contatos" :key="p.id" :value="p.id">{{ p.nome }}</option>
+        </select>
+      </label>
+
       <div class="nn-linha">
         <label class="nn-campo">
-          <span>Valor</span>
+          <span>Valor{{ obrigValor ? ' *' : '' }}</span>
           <input v-model="valor" type="text" inputmode="decimal" placeholder="0,00" />
         </label>
         <label class="nn-campo">
@@ -154,6 +221,27 @@ onBeforeUnmount(() => clearTimeout(timer))
         </label>
       </div>
 
+      <div v-if="tentou && (erros.valor || erros.contato)" class="nn-erro" role="alert">
+        {{ erros.valor ? 'Informe o valor.' : 'Escolha o contato principal.' }}
+      </div>
+
+      <div class="nn-linha">
+        <label v-if="usuarios.length" class="nn-campo">
+          <span>Responsável</span>
+          <select v-model="responsavelId">
+            <option v-for="u in usuarios" :key="u.Id" :value="u.Id">{{ u.Nome }}</option>
+          </select>
+        </label>
+        <label class="nn-campo">
+          <span>Previsão de fechamento{{ obrigPrevisao ? ' *' : '' }}</span>
+          <input v-model="previsao" type="date" :aria-invalid="tentou && erros.previsao" />
+          <small v-if="tentou && erros.previsao" class="nn-erro" role="alert">Preencha Previsão de fechamento.</small>
+        </label>
+      </div>
+
+      <CamposExtrasFormulario v-if="formularioRapidoId" ref="extrasRef" :key="abertura" entidade="Negocio" :formulario-id="formularioRapidoId"
+        :usar-padrao="false" :fixos="FIXOS" @obrigatorios-fixos="obrigatoriosFixos = $event" />
+
       <label class="nn-campo">
         <span>Etapa *</span>
         <select v-model="etapaSel" :aria-invalid="tentou && erros.etapa">
@@ -164,7 +252,7 @@ onBeforeUnmount(() => clearTimeout(timer))
     </form>
     <template #rodape>
       <button class="nn-btn" type="button" @click="emit('update:modelValue', false)">Cancelar</button>
-      <button class="nn-btn nn-primario" type="button" :disabled="salvando" @click="salvar">{{ salvando ? 'Salvando...' : 'Criar negócio' }}</button>
+      <button class="nn-btn nn-primario" type="button" :disabled="salvando" @click="salvar">{{ salvando ? 'Salvando...' : 'Criar' }}</button>
     </template>
   </UiModal>
 </template>

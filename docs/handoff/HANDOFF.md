@@ -195,6 +195,9 @@ Detalhe por item: coluna "Situação" de `docs/paridade-configuracao-ploomes.md`
 
 ## 8. Pendências e riscos conhecidos
 
+**Lista completa e priorizada:** `docs/pendencias/2026-12-21-avaliacao-de-pendencias.md` (avaliação de
+21/12/2026). Nova avaliação = arquivo novo na mesma pasta. O resumo abaixo é só orientação.
+
 **Falta da paridade:** tudo que depende de **Pedidos/Venda** (módulo pausado); tipo **acumulador** (2.14); gatilho
 "**Campo alterado**" (5.1, 5.5); ação **WhatsApp e cadência** (5.5); **interface em outros idiomas** (6.3, hoje só
 formatos regionais); **ambiente de testes (sandbox)** (11.6); integrações Google Agenda/Outlook por OAuth (só `.ics`).

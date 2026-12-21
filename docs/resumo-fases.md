@@ -2,6 +2,7 @@
 
 > **Para continuar o trabalho em outra sessão ou com outra IA, comece por `docs/handoff/HANDOFF.md`**
 > (ambiente, comandos, fluxo com sub-agentes, estado, pendências e a próxima tarefa).
+> **Pendências consolidadas e priorizadas:** `docs/pendencias/` (última avaliação: `2026-12-21-avaliacao-de-pendencias.md`).
 
 Acompanha a execução do plano de paridade com a Ploomes (`docs/paridade-configuracao-ploomes.md`).
 Atualizado a cada bloco entregue. Commits só locais, na branch `feature/regras-fechamento-negocio`.

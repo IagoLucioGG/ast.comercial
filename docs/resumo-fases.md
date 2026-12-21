@@ -1,5 +1,8 @@
 # Resumo por fases
 
+> **Para continuar o trabalho em outra sessão ou com outra IA, comece por `docs/handoff/HANDOFF.md`**
+> (ambiente, comandos, fluxo com sub-agentes, estado, pendências e a próxima tarefa).
+
 Acompanha a execução do plano de paridade com a Ploomes (`docs/paridade-configuracao-ploomes.md`).
 Atualizado a cada bloco entregue. Commits só locais, na branch `feature/regras-fechamento-negocio`.
 

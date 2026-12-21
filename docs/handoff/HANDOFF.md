@@ -23,10 +23,10 @@ O trabalho é guiado por um plano de paridade com a Ploomes (`docs/paridade-conf
 
 | Item | Valor |
 |---|---|
-| Branch de trabalho | `feature/regras-fechamento-negocio` (126 commits) |
+| Branch de trabalho | `roni/melhorias-redesign-funcionalidades-integracoes` (mesmo histórico da antiga `feature/regras-fechamento-negocio`) |
 | Último commit | veja `git log -1` (aceite do cliente, 21/12/2026) |
 | Remoto | `origin` = `https://github.com/IagoLucioGG/ast.comercial.git` |
-| **Push** | **NUNCA foi feito.** A branch não tem upstream. Tudo está só na máquina local. |
+| **Push** | Feito em 21/12/2026, autorizado pelo dono. A branch acompanha `origin/roni/melhorias-redesign-funcionalidades-integracoes`; `git push` envia para lá. Só faça push quando o dono pedir. |
 | Testes backend | 1.090 de 1.090 (xUnit, PostgreSQL real) |
 | Testes front | 217 de 217 (vitest) |
 | E2E | 104 (Playwright, Edge), dos quais 15 de aceite em `e2e/aceite-*.e2e.ts` |
@@ -36,7 +36,7 @@ O trabalho é guiado por um plano de paridade com a Ploomes (`docs/paridade-conf
 Outras branches locais: `main`, `feature/prontidao-erp`, e as `wt/*` (worktrees temporários, seção 6).
 
 ### Regras que o dono impôs (respeite)
-1. **Nunca fazer push** sem ele pedir. Commits são sempre locais. (O arquivo de permissões dele também bloqueia
+1. **Push só quando ele pedir.** O primeiro foi em 21/12/2026, na branch `roni/...`. (O arquivo de permissões dele também bloqueia
    `git push *`, `git reset --hard *`, `git clean *`, `Remove-Item -Recurse *` e `rm -rf *`.)
 2. **Sem login pela Microsoft (SSO).** Decisão explícita. Para agenda, usa-se `.ics`.
 3. Não quebrar nada: todo lote termina com backend, vitest e e2e verdes.

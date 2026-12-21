@@ -24,12 +24,13 @@ O trabalho é guiado por um plano de paridade com a Ploomes (`docs/paridade-conf
 | Item | Valor |
 |---|---|
 | Branch de trabalho | `feature/regras-fechamento-negocio` (126 commits) |
-| Último commit | `b6af71a` (docs), código em `64f0bf0` |
+| Último commit | veja `git log -1` (aceite do cliente, 21/12/2026) |
 | Remoto | `origin` = `https://github.com/IagoLucioGG/ast.comercial.git` |
 | **Push** | **NUNCA foi feito.** A branch não tem upstream. Tudo está só na máquina local. |
-| Testes backend | 993 de 993 (xUnit, PostgreSQL real) |
-| Testes front | 182 de 182 (vitest) |
-| E2E | 89 de 89 (Playwright, Edge) |
+| Testes backend | 1.090 de 1.090 (xUnit, PostgreSQL real) |
+| Testes front | 217 de 217 (vitest) |
+| E2E | 104 (Playwright, Edge), dos quais 15 de aceite em `e2e/aceite-*.e2e.ts` |
+| Aceite do cliente | `docs/aceite/` (174 cenários; comece por `00-indice.md`) |
 | Fases da paridade | Fase 1 concluída (menos o que depende de Pedidos), Fase 2 concluída, Fase 3 quase toda |
 
 Outras branches locais: `main`, `feature/prontidao-erp`, e as `wt/*` (worktrees temporários, seção 6).
@@ -221,14 +222,22 @@ exportar depende do cabeçalho `X-Exportacao`; REST hooks só para quem vê a en
 filtro de itens de campo lê até 1.000 candidatos.
 Lista completa em `docs/resumo-fases.md`, seção "Pendências conhecidas".
 
-## 9. PRÓXIMA TAREFA (pedida pelo dono, ainda NÃO feita)
+## 9. Aceite do cliente (FEITO em 21/12/2026) e próximos passos
 
-> "Documenta tudo que foi feito, inclusive bem detalhado os pontos de aceite de cliente, e reveja se os testes
-> automatizados estão cobrindo tudo. Lance sub-agentes para isso."
+> Pedido do dono: "Documenta tudo que foi feito, inclusive bem detalhado os pontos de aceite de cliente, e reveja
+> se os testes automatizados estão cobrindo tudo."
 
-Os 5 sub-agentes foram lançados e **falharam por limite de uso, sem fazer nada**. Nada foi alterado.
+**Concluído.** `docs/aceite/00-indice.md` traz o roteiro de homologação, os serviços externos de cada cenário, as
+**18 decisões que o cliente precisa tomar** e os 4 defeitos corrigidos na revisão. Os 5 documentos de área estão
+na tabela abaixo. Para refazer ou ampliar, use o mesmo prompt-base.
 
-Plano (manter): 5 áreas, 1 documento cada em `docs/aceite/`, e testes novos onde faltar:
+**Próximos passos possíveis (aguardam o dono):**
+1. As 18 decisões de `docs/aceite/00-indice.md`, seção 4 (ex.: tela de montagem de kit, "Esqueci minha senha",
+   revogar o token de acesso na troca de senha, meta da empresa igual para todos, auditoria de campos).
+2. O que falta da paridade (seção 8).
+3. Push da branch (só com autorização).
+
+Divisão usada (5 áreas, 1 documento cada em `docs/aceite/`):
 
 | Worktree | Documento | Prefixo | Área |
 |---|---|---|---|
@@ -245,11 +254,11 @@ O prompt-base, com a estrutura exata do documento de aceite e as regras, está e
 automatizada), matriz de cobertura, lacunas e testes adicionados, pendências. Máximo de 3 e2e novos por área, em
 `e2e/aceite-{area}.e2e.ts`, que o integrador roda e corrige.
 
-Depois dos 5: integrar (seção 6), rodar tudo, e criar `docs/aceite/00-indice.md` (visão geral, como o cliente deve
-conduzir a homologação, ordem sugerida, lista de cenários manuais que dependem de conta real, e quadro de
-cobertura total). Atualizar `docs/resumo-fases.md` com um ponteiro para `docs/aceite/`.
+Os e2e escritos pelos sub-agentes **nunca foram rodados por eles**: na integração, 5 dos 15 falharam por detalhes
+do próprio teste e foram ajustados. Rode sempre os `e2e/aceite-*.e2e.ts` depois de integrar.
 
-Se o limite de uso voltar a acabar, faça as áreas **uma de cada vez** (ou 2 em paralelo) em vez de 5.
+Se o limite de uso acabar, rode as áreas **uma de cada vez** (ou 2 em paralelo) em vez de 5. Se a rede cair, os
+agentes param sem commit: confira `git status` em cada worktree antes de relançar.
 
 ## 10. Armadilhas que já custaram tempo
 

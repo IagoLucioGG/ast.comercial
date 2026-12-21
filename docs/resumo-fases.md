@@ -169,6 +169,14 @@ para" e emite "Etiqueta adicionada"), e o cartão de status do editor de funil u
   obrigatório exigido pelo servidor e enviado logo após criar o registro; "Registrar interação" à mão no
   histórico de cliente, contato e negócio.
 
+## Aceite do cliente e revisão da cobertura, 21/12/2026 (commit `f7012b5`)
+
+Roteiro de homologação em `docs/aceite/` (comece por `00-indice.md`): 5 documentos, **174 cenários** com passos,
+resultado esperado e o teste que cobre cada um, mais 18 decisões que o cliente precisa tomar. A revisão acrescentou
+97 testes de integração, 35 de vitest e 15 e2e, e corrigiu 4 defeitos: webhook de entrada de Integrações sem
+empresa, gatilho errado em "Automações em execução", pedido gerado a partir de Documento e revisões simultâneas da
+mesma proposta. Resultado: backend 1.090, vitest 217, e2e 104.
+
 ## Lote 4, 20/12/2026 (commit `64f0bf0`): Fase 3
 
 Login pela Microsoft (SSO) ficou fora por decisão do cliente.

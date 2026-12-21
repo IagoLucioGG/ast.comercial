@@ -4,6 +4,7 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 import { useToast } from '@/composables/useToast'
 import { odataRequest, montarQuery } from '@/services/api'
 import { automacaoApi, mensagensDoErro, formatarData, type Catalogo } from './automacaoApi'
+import { NOMES_ENTIDADE, NOMES_GATILHO, NOMES_STATUS_FILA, nomeEnum } from './filaEnums'
 
 interface ItemFila {
   id: number; automacaoId: number; registroId: number | null; entidadeAlvo: string
@@ -12,7 +13,7 @@ interface ItemFila {
 }
 const catalogo = ref<Catalogo | null>(null)
 const toast = useToast()
-const nomesStatus = ['Pendente', 'EmExecucao', 'Concluido', 'Falha', 'FalhaDefinitiva', 'Cancelado']
+const nomesStatus = NOMES_STATUS_FILA
 const rotulos: Record<string, string> = {
   Pendente: 'Pendente', EmExecucao: 'Em execução', Concluido: 'Concluído', Falha: 'Falha',
   FalhaDefinitiva: 'Falha definitiva', Cancelado: 'Cancelado',
@@ -34,13 +35,8 @@ const nomes = ref<Map<number, string>>(new Map())
 let timer: ReturnType<typeof setInterval> | null = null
 
 // Enums chegam como número em Automacoes@Fila (confirmado em HTTP real): TipoGatilho e EntidadeAlvo do domínio.
-const nomesGatilho = ['Criado', 'Editado', 'CampoAlterado', 'Removido', 'EtapaMudou', 'StatusMudou', 'Concluido', 'Vencido',
-  'PropostaCriada', 'PropostaAprovada', 'PropostaEnviada', 'PropostaExpirada', 'EtiquetaAdicionada', 'EtiquetaRemovida', 'Periodicamente']
-const nomesEntidade = ['Cliente', 'Negocio', 'Funil', 'EtapaFunil', 'Atividade', 'Produto', 'Empresa', 'Usuario', 'Equipe',
-  'Departamento', 'Cargo', 'Proposta', 'ItemProposta', 'SecaoProposta', 'ParcelaProposta', 'PessoaContato']
-function nomeEnum(v: unknown, lista: string[]): string {
-  return typeof v === 'number' ? (lista[v] ?? String(v)) : String(v ?? '')
-}
+const nomesGatilho = NOMES_GATILHO
+const nomesEntidade = NOMES_ENTIDADE
 const rotuloGatilho = (g: string) => catalogo.value?.gatilhos.find((x) => x.valor === g)?.nome ?? g
 const rotuloEntidade = (e: string) => catalogo.value?.entidades.find((x) => x.valor === e)?.nome ?? e
 

@@ -140,6 +140,10 @@ public class IntegracoesController(IIntegracaoServico servico, AppDbContext db, 
         var integracao = await servico.ObterPorChaveWebhookAsync(chave, ct);
         if (integracao is null) return NotFound();
 
+        // Chamada anônima: sem isto os filtros globais (empresa e ativo) escondem os fluxos, os mapeamentos e os registros.
+        db.EmpresaIdAtual = integracao.EmpresaId;
+        db.UsuarioAtual = $"Integração ({integracao.Nome})";
+
         JsonElement payload;
         try
         {

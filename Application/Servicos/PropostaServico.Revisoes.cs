@@ -67,14 +67,22 @@ public partial class PropostaServico
         if (origem.IsTemplate || origem.Numero is null) throw new RegraNegocioException("Modelos de proposta não têm revisões.");
         await RevisoesProposta.ExigirUltimaAsync(db, origem, ct);
 
-        // Inclui as revisões excluídas: o índice único (número + revisão) vale para elas também.
-        var maior = await MesmoNumero(origem).MaxAsync(p => p.Revisao, ct) ?? 1;
-        var nova = CopiarCabecalho(origem);
-        (nova.Titulo, nova.ResponsavelId, nova.Numero, nova.Prefixo, nova.Revisao) =
-            (origem.Titulo, origem.ResponsavelId, origem.Numero, origem.Prefixo, maior + 1);
-
+        Proposta nova;
         await using (var transacao = await db.Database.BeginTransactionAsync(ct))
         {
+            // Trava por número de proposta: duas revisões ao mesmo tempo passam a ser feitas uma depois da outra.
+            // Depois da trava, confere de novo se a origem ainda é a revisão atual (a primeira acabou de criar a nova).
+            var chaveTrava = $"revisao-proposta:{origem.EmpresaId}:{origem.Tipo}:{origem.Numero}";
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({chaveTrava}, 0))", ct);
+            origem = await db.Propostas.AsNoTracking().FirstAsync(p => p.Id == id, ct);
+            await RevisoesProposta.ExigirUltimaAsync(db, origem, ct);
+
+            // Inclui as revisões excluídas: o índice único (número + revisão) vale para elas também.
+            var maior = await MesmoNumero(origem).MaxAsync(p => p.Revisao, ct) ?? 1;
+            nova = CopiarCabecalho(origem);
+            (nova.Titulo, nova.ResponsavelId, nova.Numero, nova.Prefixo, nova.Revisao) =
+                (origem.Titulo, origem.ResponsavelId, origem.Numero, origem.Prefixo, maior + 1);
+
             db.Propostas.Add(nova);
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateException)

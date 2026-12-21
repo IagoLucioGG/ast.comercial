@@ -1,7 +1,7 @@
 ﻿// Aceite de Segurança e Administração (docs/aceite/05-seguranca-administracao.md): usuários, perfis e equipes pelas telas.
 // Cada teste limpa o que criou, mesmo quando falha no meio.
 import { expect, test } from '@playwright/test'
-import { ADMIN, ESTADO_ADMIN, VENDEDOR, apiComo, ok, unico } from './apoio'
+import { ADMIN, ESTADO_ADMIN, VENDEDOR, apiComo, lista, ok, unico } from './apoio'
 
 test.use({ storageState: ESTADO_ADMIN })
 
@@ -40,11 +40,11 @@ test('ADM-24 e ADM-25: cria um usuário, desativa, acha na lista de inativos e r
     await expect(linha).toContainText('Ativo')
 
     // Conferido no servidor: o usuário está ativo de novo.
-    const lista = await ok<{ value: { Id: number; Ativo: boolean }[] }>(await api.get(`/odata/Usuarios@Todos?$filter=Email eq '${email}'&$select=Id,Ativo`))
-    expect(lista.value[0]?.Ativo).toBe(true)
+    const usuarios = lista<{ Id: number; Ativo: boolean }>(await ok(await api.get(`/odata/Usuarios@Todos?$filter=Email eq '${email}'&$select=Id,Ativo`)))
+    expect(usuarios[0]?.Ativo).toBe(true)
   } finally {
-    const lista = await api.get(`/odata/Usuarios@Todos?$filter=Email eq '${email}'&$select=Id`)
-    if (lista.ok()) for (const u of (await lista.json()).value as { Id: number }[]) await api.delete(`/odata/Usuarios(${u.Id})`)
+    const resp = await api.get(`/odata/Usuarios@Todos?$filter=Email eq '${email}'&$select=Id`)
+    if (resp.ok()) for (const u of lista<{ Id: number }>(await resp.json())) await api.delete(`/odata/Usuarios(${u.Id})`)
     await api.dispose()
   }
 })
@@ -63,7 +63,7 @@ test('ADM-15: duplica um perfil, renomeia e exclui', async ({ page }) => {
     const duplicar = page.getByRole('dialog', { name: `Duplicar "${vendedor.nome}"` })
     await duplicar.locator('#pf-nome').fill(copia)
     await duplicar.getByRole('button', { name: 'Salvar' }).click()
-    await expect(page.getByRole('heading', { level: 3, name: copia })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 3, name: copia, exact: true })).toBeVisible()
 
     await page.getByRole('button', { name: 'Renomear' }).click()
     const editar = page.getByRole('dialog', { name: 'Editar perfil' })
@@ -102,7 +102,8 @@ test('ADM-26: cria uma equipe, define o responsável e exclui', async ({ page })
     const painel = page.getByRole('dialog', { name: `Membros: ${nome}` })
     await painel.locator('#mb-usuario').selectOption({ label: `${VENDEDOR.nome} (${VENDEDOR.email})` })
     await painel.locator('#mb-papel').selectOption('Lider')
-    await painel.getByRole('button', { name: 'Adicionar', exact: true }).click()
+    // O nome acessível do botão inclui o ícone ("󰐕 Adicionar"): procura pelo fim do texto.
+    await painel.getByRole('button', { name: /Adicionar$/ }).click()
     await expect(painel).toContainText('1 membro(s)')
     await expect(painel.getByText('Responsável', { exact: true }).first()).toBeVisible()
     await painel.getByRole('button', { name: 'Fechar' }).first().click()

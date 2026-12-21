@@ -1,7 +1,7 @@
 // Aceite de campos, formulários externos e produtos: três fluxos de tela que não tinham teste de ponta a ponta.
 // Cenários CAM-xx de docs/aceite/03-campos-formularios-produtos.md.
 import { expect, test, type Page } from '@playwright/test'
-import { ADMIN, ESTADO_ADMIN, apiComo, lerDados, ok, unico } from './apoio'
+import { ADMIN, ESTADO_ADMIN, apiComo, lerDados, lista, ok, unico } from './apoio'
 
 const toast = (page: Page, texto: string) => page.getByRole('status').filter({ hasText: texto })
 const aspas = (texto: string) => encodeURIComponent(`Nome eq '${texto}'`)
@@ -60,7 +60,8 @@ test.describe('Aceite: formulário externo de ponta a ponta', () => {
       await expect(cartao).toContainText('1 envio')
       await cartao.getByRole('button', { name: 'Envios' }).click()
       const envios = page.getByRole('dialog', { name: `Envios recentes: ${nome}` })
-      await expect(envios.getByRole('link', { name: empresa })).toBeVisible()
+      // Cliente e negócio têm o mesmo nome (o título do negócio vem da empresa): dois links.
+      await expect(envios.getByRole('link', { name: empresa })).toHaveCount(2)
       await expect(envios).toContainText('(novo)')
       await envios.getByRole('button', { name: 'Fechar' }).click()
 
@@ -75,8 +76,9 @@ test.describe('Aceite: formulário externo de ponta a ponta', () => {
       } finally { await fora.close() }
     } finally {
       const api = await apiComo(ADMIN)
-      const lista = await ok<{ id: number; nome: string }[]>(await api.get('/api/formularios-externos'))
-      formularioId = lista.find((f) => f.nome === nome)?.id ?? 0
+      // GET /api/formularios-externos devolve { urlBase, itens }.
+      const formularios = lista<{ id: number; nome: string }>(await ok(await api.get('/api/formularios-externos')))
+      formularioId = formularios.find((f) => f.nome === nome)?.id ?? 0
       if (formularioId) await api.delete(`/api/formularios-externos/${formularioId}`)
       const clientes = await ok<{ value: { Id: number }[] }>(await api.get(`/odata/Clientes?$filter=${aspas(empresa)}`))
       for (const c of clientes.value) {

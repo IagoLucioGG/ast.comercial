@@ -78,6 +78,13 @@ export async function entrar(page: Page, usuario: { email: string; senha: string
   }
 }
 
+/** Lista de uma resposta: rotas OData padrão devolvem `{ value: [...] }`; as personalizadas (`@Todos`, `/api/...`), o array direto ou `{ itens }`. */
+export function lista<T>(corpo: unknown): T[] {
+  if (Array.isArray(corpo)) return corpo as T[]
+  const o = (corpo ?? {}) as { value?: unknown; itens?: unknown; Itens?: unknown }
+  return (Array.isArray(o.value) ? o.value : Array.isArray(o.itens) ? o.itens : Array.isArray(o.Itens) ? o.Itens : []) as T[]
+}
+
 export const unico = (prefixo: string) => `${prefixo} ${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`
 
 /** Desenha uma assinatura na área de assinatura do aceite (mouse com alguns traços). */

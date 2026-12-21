@@ -77,7 +77,8 @@ test.describe('Aceite: propostas e aprovações', () => {
       // O servidor também recusa criar proposta ligada ao negócio do funil bloqueado.
       const recusada = await api.post('/odata/Propostas', { data: { Titulo: unico('Proposta barrada'), ClienteId: cliente, NegocioId: semPropostas.negocio } })
       expect(recusada.status()).toBe(422)
-      expect(await recusada.text()).toContain('não permite gerar propostas')
+      // Lê o JSON: o texto cru vem com os acentos escapados (\u00E3).
+      expect(((await recusada.json()) as { erro: string }).erro).toContain('não permite gerar propostas')
 
       await page.goto(`/negocios/${semPropostas.negocio}`)
       await expect(page.getByText(semPropostas.titulo).first()).toBeVisible()
